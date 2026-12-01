@@ -34,28 +34,28 @@ export function appExperimentFlow(appId: string, selectedLanguage?: string): Exp
 function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
   const [onboarding, note] = map.tests;
   const nodes: ExperimentFlowNode[] = [
-    { id: "start", x: 36, y: 198, width: 0, label: "New install", kind: "start", tone: "blue" },
-    { id: "reviews", x: 405, y: 198, width: 170, label: "Reviews", detail: "Both Widget variants", tone: "neutral" },
-    { id: "widget-paywall", x: 910, y: 198, width: 200, label: "Widget paywall", detail: "Yearly trial · Recovery offer", tone: "orange" },
+    { id: "start", x: 36, y: 228, width: 0, label: "New install", kind: "start", tone: "blue" },
+    { id: "reviews", x: 430, y: 228, width: 160, label: "Reviews", tone: "neutral" },
+    { id: "widget-paywall", x: 920, y: 228, width: 200, label: "Widget paywall", detail: "Yearly trial · Recovery offer", tone: "orange" },
   ];
   const edges: ExperimentFlowEdge[] = [];
   onboarding.branches.forEach((branch, index) => {
-    nodes.push({ id: branch.id, x: 150, y: 130 + index * 136, width: 180,
+    nodes.push({ id: branch.id, x: 145, y: 110 + index * 118, width: 215,
       label: branch.label, tone: "blue", experimentId: onboarding.id, variantId: branch.id });
     edges.push({ from: "start", to: branch.id, label: formatPaywallAllocation(branch.percent) });
     edges.push({ from: branch.id, to: "reviews" });
   });
   note.branches.forEach((branch, index) => {
     const id = `note-${branch.id}`;
-    nodes.push({ id, x: 650, y: 130 + index * 136, width: 200, label: branch.id === "note" ? "Team note" : "Skip note",
+    nodes.push({ id, x: 650, y: 155 + index * 146, width: 200, label: branch.id === "note" ? "Team note" : "Skip note",
       detail: branch.id === "control" ? "All France users skip the note" : "Outside France",
       tone: "orange", experimentId: note.id, variantId: branch.id });
     edges.push({ from: "reviews", to: id, label: formatPaywallAllocation(branch.percent) });
     edges.push({ from: id, to: "widget-paywall" });
   });
-  return { width: 1160, height: 390, nodes, edges,
-    stages: [{ x: 150, label: "Onboarding flow" }, { x: 405, label: "Testimonials" },
-      { x: 650, label: "Note test · 50/50 outside France" }, { x: 910, label: "Paywall" }],
+  return { width: 1160, height: 425, nodes, edges,
+    stages: [{ x: 145, label: "Onboarding flow" }, { x: 430, label: "Testimonials" },
+      { x: 650, label: "Note test · 50/50 outside France" }, { x: 920, label: "Paywall" }],
     notes: map.notes };
 }
 

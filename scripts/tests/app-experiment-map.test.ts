@@ -86,14 +86,15 @@ test("Poky retires the engine comparison and routes every current offer to nativ
   assert.match(markup, /Current native paywalls/);
 });
 
-test("Versy maps only Full and Short Widget as onboarding routes", () => {
+test("Versy maps the global Full, Learn, and Short split", () => {
   const map = appExperimentMap("versy")!;
-  assert.deepEqual(map.tests.map((row) => row.id), ["versy_onboarding_widget_v5", "versy_paywall_note_v1"]);
-  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)), [[50, 50], [50, 50]]);
-  assert.deepEqual(map.tests[0].branches.map((branch) => branch.id), ["bible_widget", "bible_widget_shorter"]);
+  assert.deepEqual(map.tests.map((row) => row.id), ["versy_onboarding_widget_learn_v2", "versy_paywall_note_v1"]);
+  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)), [[50, 35, 15], [50, 50]]);
+  assert.deepEqual(map.tests[0].branches.map((branch) => branch.id), ["bible_widget", "bible_widget_learn", "bible_widget_shorter"]);
+  assert.match(map.tests[0].scope, /all countries/);
   assert.match(map.tests[1].scope, /outside France/);
   assert.deepEqual(map.tests[1].branches.map((branch) => branch.id), ["control", "note"]);
-  assert.equal(appExperimentFlow("versy")?.nodes.filter((node) => node.experimentId).length, 4);
+  assert.equal(appExperimentFlow("versy")?.nodes.filter((node) => node.experimentId).length, 5);
   assert.equal(activeABTestCount("versy"), 2);
 });
 
@@ -336,7 +337,7 @@ test("Glow's fixed IAM map does not present historical A/B metrics as current ro
 });
 
 test("the map language picker scopes the current onboarding experiment APPU", () => {
-  const localized = experiment("versy_onboarding_widget_v5", "appu", [
+  const localized = experiment("versy_onboarding_widget_learn_v2", "appu", [
     variant("bible_widget_shorter", { installs: 10, proceeds: 90 }), variant("bible_widget", { installs: 10, proceeds: 80 }),
   ]);
   localized.languageVariants = {

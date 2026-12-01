@@ -41,7 +41,7 @@ test("current funnel includes the optional benefits branch and explicit producti
 
 test("the iOS map shows the note split outside France and the France skip rule", () => {
   const flow = appExperimentFlow("versy")!;
-  for (const route of ["bible_widget", "bible_widget_shorter"]) {
+  for (const route of ["bible_widget", "bible_widget_learn", "bible_widget_shorter"]) {
     assert.deepEqual(flow.edges.filter((edge) => edge.from === route).map((edge) => edge.to), ["reviews"]);
   }
   assert.deepEqual(flow.edges.filter((edge) => edge.from === "reviews").map((edge) => [edge.to, edge.label]),
@@ -60,6 +60,9 @@ test("the iOS user journey hatches all three Scroll rows and keeps their preview
     appId: "versy", platform, report, windowLabel: "Last 7 days", funnelOnly: true,
   }));
   const ios = render("ios");
+  assert.match(ios, /id="versy-user-journey"/);
+  assert.match(ios, /New iOS installs · 50% Full · 35% Full Learn · 15% Shorter/);
+  assert.match(ios, /View screens for Bible Widget · Full · Learn/);
   assert.match(ios, /Hatched rows show retired Scroll routes/);
   assert.equal((ios.match(/analytics-hatched-row/g) ?? []).length, 3);
   assert.equal((ios.match(/aria-label="View screens for Bible Scroll[^"]*"/g) ?? []).length, 3);

@@ -4,6 +4,7 @@ import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons"
 import type { MobileAppExperiment, MobileAppExperimentSlice, MobileAppExperimentVariant } from "./mobile-app-analytics";
 import { parseScalarAssignment, VERSY_ANDROID_NOTE_ATTRIBUTE, VERSY_ANDROID_NOTE_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
+import { VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 
 export const VERSY_NOTE_EXPERIMENT = "versy_paywall_note_v1";
 export const VERSY_NOTE_ATTRIBUTE = "vn1_versy_paywall_note_v1";
@@ -17,7 +18,7 @@ export const VERSY_NOTE_FLOWS = [
 ] as const;
 export type VersyNoteAssignment = {
   schema: 1; experiment: typeof VERSY_NOTE_EXPERIMENT | typeof VERSY_ANDROID_NOTE_EXPERIMENT; allocation: "20_80" | "50_50";
-  variant: "control" | "note"; flow: typeof VERSY_NOTE_FLOWS[number]["key"];
+  variant: "control" | "note"; flow: typeof VERSY_NOTE_FLOWS[number]["key"] | typeof VERSY_WIDGET_LEARN_VARIANT;
   language: typeof VERSY_NOTE_LANGUAGES[number]; assignedAt: number;
   environment: "production"; randomized: true; access: "hard" | "dismissible"; yearlyProduct: string;
   viewedAt?: number; continuedAt?: number; paywallViewedAt?: number; noteRevision?: string;
@@ -36,7 +37,8 @@ export function parseVersyNoteAssignment(values: Record<string, string> | undefi
       r = { ...r, flow: routes[String(r.flow)] };
     }
     if (!object(r) || r.schema !== 1 || r.experiment !== (platform === "android" ? VERSY_ANDROID_NOTE_EXPERIMENT : VERSY_NOTE_EXPERIMENT) || !["20_80", "50_50"].includes(String(r.allocation))
-      || !["control", "note"].includes(String(r.variant)) || !VERSY_NOTE_FLOWS.some((f) => f.key === r.flow)
+      || !["control", "note"].includes(String(r.variant))
+      || !(VERSY_NOTE_FLOWS.some((f) => f.key === r.flow) || (platform === "ios" && r.flow === VERSY_WIDGET_LEARN_VARIANT))
       || !VERSY_NOTE_LANGUAGES.some((language) => language === r.language) || r.environment !== "production" || r.randomized !== true
       || !["hard", "dismissible"].includes(String(r.access)) || (platform === "ios" && (typeof r.yearlyProduct !== "string" || !r.yearlyProduct))
       || typeof r.assignedAt !== "number" || !Number.isFinite(r.assignedAt) || r.assignedAt <= 0 || r.assignedAt > asOf) return null;
@@ -105,6 +107,7 @@ export function buildVersyPaywallFlowHistory(
     const assignment = parseVersyNoteAssignment(values, asOf);
     // An invalid saved record is not evidence that the user skipped the note.
     if (!assignment) { if (values?.[VERSY_NOTE_ATTRIBUTE] !== undefined) invalid++; continue; }
+    if (assignment.flow === VERSY_WIDGET_LEARN_VARIANT) continue;
     // Keep every existing note participant, even when a mutable onboarding ID
     // no longer matches the historical flow report. The saved note route wins.
     selected.set(install.appUserId, { install, key: assignment.flow + (assignment.variant === "note" ? "_note" : ""),

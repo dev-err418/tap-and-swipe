@@ -1,4 +1,4 @@
-import { VERSY_META_ONBOARDING_EXPERIMENT, VERSY_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-onboarding-routes";
+import { VERSY_META_ONBOARDING_EXPERIMENT, VERSY_ONBOARDING_EXPERIMENT, VERSY_WIDGET_FRANCE_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_PREVIOUS_LEARN_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-onboarding-routes";
 import { buildVersyNoteReport, buildVersyPaywallFlowHistory, type VersyNoteReport } from "./versy-paywall-note";
 import { experimentInstallCohort, EXPERIMENT_MINIMUM_INSTALL_VERSION } from "./app-experiment-cohort";
 import { emptyVersionConversions, versionCohortConversions } from "./version-cohort-conversions";
@@ -57,7 +57,9 @@ export function buildVersyPaywallComparison(installs: Install[], events: Event[]
       const experiment = values.onboarding_experiment_id;
       const adRouted = experiment === VERSY_META_ONBOARDING_EXPERIMENT;
       if (!adRouted && experiment !== "scroll_the_bible_v1" && experiment !== VERSY_ONBOARDING_EXPERIMENT
-        && experiment !== VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT && experiment !== VERSY_WIDGET_ONBOARDING_EXPERIMENT) return [];
+        && experiment !== VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT && experiment !== VERSY_WIDGET_ONBOARDING_EXPERIMENT
+        && experiment !== VERSY_WIDGET_LEARN_EXPERIMENT && experiment !== VERSY_WIDGET_PREVIOUS_LEARN_EXPERIMENT
+        && experiment !== VERSY_WIDGET_FRANCE_LEARN_EXPERIMENT) return [];
       const variant = values.onboarding_variant === "scroll_the_bible" ? "bible_scroll"
         : values.onboarding_variant === "scroll_the_bible_animations" ? "bible_scroll_animations"
         : values.onboarding_variant === "scroll_the_bible_videos" ? "bible_scroll_videos"

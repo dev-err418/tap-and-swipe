@@ -33,8 +33,13 @@ test("glow and versy journeys follow each onboarding variant", () => {
   assert.equal(glow.variants[1].steps.some((step) => step.attribute.includes("affirmation_preview")), true);
 
   const versy = userJourneyDefinition("versy")!;
-  assert.deepEqual(versy.variants.map((variant) => variant.key), ["bible_widget", "bible_widget_shorter", "scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"]);
-  const [widget, shorter] = versy.variants;
+  assert.deepEqual(versy.variants.map((variant) => variant.key), ["bible_widget", "bible_widget_shorter", "bible_widget_learn", "scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"]);
+  const [widget, shorter, learn] = versy.variants;
+  assert.deepEqual(learn.steps.slice(1, 5).map((step) => step.label), [
+    "Bible reading experience", "Bible reading obstacle", "First topic", "Preferred study format",
+  ]);
+  assert.ok(learn.steps.every((step) => !/_(?:icon|theme)_screen_seen/.test(step.attribute)));
+  assert.equal(learn.steps.find((step) => step.attribute.endsWith("_teamNote_screen_seen"))?.branch, true);
   assert.equal(widget.steps[0].attribute, "versy_journey_bible_widget_entry_screen_seen");
   assert.equal(widget.steps.find((step) => step.paywall)?.attribute, "versy_journey_bible_widget_paywall_screen_seen");
   assert.equal(widget.steps.at(-1)?.branch, true);
@@ -195,6 +200,7 @@ test("a variant with no screen attributes stays out of the chart", () => {
   const report = buildUserJourney(userJourneyDefinition("versy")!, [
     { variant: "bible_widget_shorter", key: ASSIGNED_KEY, users: 12 },
   ]);
+  assert.equal(report.variants.find((variant) => variant.key === "bible_widget_learn")?.assigned, 0);
   const html = renderToStaticMarkup(createElement(UserJourneyFunnel, { report: { ...report, versions: undefined }, windowLabel: "Last 7 days" }));
   assert.match(html, /View screens for/);
   assert.doesNotMatch(html, /See graph|Funnel graph/);
@@ -217,7 +223,7 @@ test("journey sql stays inside the install window and the variant list", () => {
   assert.doesNotMatch(sql, /gp1_p_|__onboarding_complete_copy/);
   const versy = userJourneySql(51393, userJourneyDefinition("versy")!, "2026-09-18 00:00:00.000", "2026-09-25 00:00:00.000");
   assert.match(versy, /bible_widget_paywall_screen_seen/);
-  assert.match(versy, /'bible_widget', 'bible_widget_shorter'/);
+  assert.match(versy, /'bible_widget', 'bible_widget_shorter', 'bible_widget_learn'/);
   assert.doesNotMatch(versy, /onboarding_short_prayer/);
   assert.match(versy, /versy_onboarding_journey_variant/);
   assert.match(versy, /versy_onboarding_journey_schema/);

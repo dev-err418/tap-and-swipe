@@ -3,6 +3,7 @@ import test from "node:test";
 import { compactAppDataView } from "../../lib/app-analytics-data-view";
 import { buildAnalyticsMarkets } from "../../lib/analytics-markets";
 import type { MobileAppAnalytics } from "../../lib/mobile-app-analytics";
+import { ASSIGNED_KEY, buildUserJourney, userJourneyDefinition } from "../../lib/user-journey";
 
 const start = Date.parse("2026-10-01T00:00:00Z"), day = 86400000;
 test("compact app data preserves every selectable market and strict ROAS without mutating snapshots", () => {
@@ -23,4 +24,29 @@ test("compact app data preserves every selectable market and strict ROAS without
   assert.equal(compact.appleAdsKeywords!.rows[1].realizedRoas, null);
   assert.equal(report.appleAdsKeywords!.rows[1].realizedRoas, 999);
   assert.ok(JSON.stringify(compact).length < JSON.stringify(report).length / 4);
+});
+
+test("cached Versy iOS views keep Learn in the country journey table only", () => {
+  const definition = userJourneyDefinition("versy")!;
+  const journey = buildUserJourney({
+    ...definition, variants: definition.variants.filter(({ key }) => key !== "bible_widget_learn"),
+  }, [{ variant: "bible_widget", key: ASSIGNED_KEY, users: 12 }]);
+  const report = {
+    id: "versy", userJourney: journey,
+    experiments: [{ id: "versy_onboarding_widget_learn_fr_v1" }],
+    countryComparisons: { options: [{ code: "FR" }, { code: "ES" }],
+      slices: { FR: { userJourney: journey }, ES: { userJourney: journey } } },
+  } as unknown as MobileAppAnalytics;
+  const compact = compactAppDataView(report, true);
+  for (const updated of [
+    compact.userJourney, compact.countryComparisons?.slices.FR.userJourney, compact.countryComparisons?.slices.ES.userJourney,
+  ]) {
+    const widgetRows = updated?.variants.filter(({ family }) => family === "Bible Widget");
+    assert.deepEqual(widgetRows?.map(({ key, assigned }) => [key, assigned]), [
+      ["bible_widget", 12], ["bible_widget_shorter", 0], ["bible_widget_learn", 0],
+    ]);
+  }
+  assert.deepEqual(compact.experiments, []);
+  assert.equal(report.experiments.length, 1);
+  assert.ok(journey.variants.every(({ key }) => key !== "bible_widget_learn"));
 });

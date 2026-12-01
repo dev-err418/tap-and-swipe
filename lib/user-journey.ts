@@ -1,5 +1,6 @@
 import type { VersionConversions } from "./version-cohort-conversions";
 import { versionParts } from "./app-version";
+import { VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 export type UserJourneyStep = {
   attribute: string;
   label: string;
@@ -223,6 +224,19 @@ const VERSY_WIDGET_STEPS: UserJourneyStep[] = [
   ...(branch ? { branch: true } : {}),
 }));
 
+const VERSY_WIDGET_LEARN_STEPS = [
+  ...VERSY_WIDGET_STEPS.filter(({ attribute }) => attribute === "bible_widget_entry_screen_seen"),
+  ...[
+    ["bibleReadingExperience", "Bible reading experience"],
+    ["bibleLearningObstacle", "Bible reading obstacle"],
+    ["bibleLearningGoal", "First topic"],
+    ["bibleStudyFormat", "Preferred study format"],
+    ["learnPlan", "Bible learning introduction"],
+  ].map(([name, label]) => ({ attribute: `bible_widget_${name}_screen_seen`, label })),
+  ...["widget", "notifications", "notificationsDenied", "reviews", "teamNote", "premiumIntro", "trialReminder", "paywall", "recovery"]
+    .map((name) => VERSY_WIDGET_STEPS.find(({ attribute }) => attribute === `bible_widget_${name}_screen_seen`)!),
+];
+
 /** Poky's activeSequence; the animated intro is inserted just before the plan. */
 const POKY_STEPS: UserJourneyStep[] = [
   ["welcome", "Welcome"],
@@ -289,12 +303,13 @@ export function userJourneyDefinition(appId: "glow" | "poky" | "versy"): UserJou
       variantAttribute: "versy_onboarding_journey_variant",
       showEmptyVariants: true,
       cohortAttributes: { versy_onboarding_journey_schema: "2", versy_tracking_environment: "production" },
-      note: "Starting with iOS 1.3.8, new installs in every country start in Full or Short Widget. France skips the team note and the test continues elsewhere. The three historical Scroll paths remain available, including earlier forced assignments.",
+      note: `New iOS installs use this split in every country: ${VERSY_WIDGET_LEARN_ALLOCATION}. France skips the team note. The three historical Scroll paths remain available, including earlier forced assignments.`,
       variants: [
         { key: "bible_widget", label: "Full", family: "Bible Widget", steps: VERSY_WIDGET_STEPS },
         { key: "bible_widget_shorter", label: "Shorter", family: "Bible Widget", steps: VERSY_WIDGET_STEPS.filter(
           (step) => !["bible_widget_relationshipWithGod_screen_seen", "bible_widget_habit_screen_seen"].includes(step.attribute),
         ) },
+        { key: VERSY_WIDGET_LEARN_VARIANT, label: "Full · Learn", family: "Bible Widget", steps: VERSY_WIDGET_LEARN_STEPS },
         { key: "scroll_the_bible", label: "Bible Scroll", family: "Bible Scroll", steps: [
           ["welcome", "Welcome"], ["scrollingHours", "Scrolling hook"], ["fedYourSoul", "Verse swipe preview"],
           ["closeness", "Closeness to God"], ["familiarity", "Bible familiarity"],
@@ -318,7 +333,7 @@ export function userJourneyDefinition(appId: "glow" | "poky" | "versy"): UserJou
           ...(name === "trial" ? { paywall: true } : {}) })) })),
       ].map((variant) => ({ ...variant, steps: variant.steps.map((step) => ({
         ...step, attribute: `versy_journey_${step.attribute}`,
-        ...(step.attribute === "bible_widget_reviews_screen_seen" ? { branch: true } : {}),
+        ...(step.attribute === "bible_widget_reviews_screen_seen" && variant.key !== VERSY_WIDGET_LEARN_VARIANT ? { branch: true } : {}),
       })) })),
     };
   }

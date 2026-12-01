@@ -26,7 +26,7 @@ import {
 } from "@/lib/user-journey";
 import { cn } from "@/lib/utils";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
-import { isVersyScrollRoute } from "@/lib/versy-onboarding-routes";
+import { isVersyScrollRoute, VERSY_WIDGET_LEARN_ALLOCATION } from "@/lib/versy-onboarding-routes";
 import type { VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 
 const DROP_COLOR = "var(--analytics-orange)";
@@ -69,12 +69,14 @@ export default function UserJourneyFunnel({
   const family = variant.family ?? variant.label;
   const families = [...new Set(report.variants.map((row) => row.family ?? row.label))];
   const routes = report.variants.filter((row) => (row.family ?? row.label) === family);
-  const historicalRows = appId === "versy" && platform === "ios"
+  const isVersyIOS = appId === "versy" && platform === "ios";
+  const historicalRows = isVersyIOS
     ? report.variants.filter(({ key }) => isVersyScrollRoute(key)).map(({ key }) => key) : [];
 
   return (
     <Dialog open={graphOpen} onOpenChange={setGraphOpen}>
       <DashboardCard
+        id={isVersyIOS ? "versy-user-journey" : undefined}
         title={report.title}
         titleAccessory={<AppuReadinessIndicator cohorts={report.variants.map((row) => ({ version: row.key, installs: row.assigned, tracked: row.assigned, variants: [row], conversions: row.conversions }))} />}
         action={<span className="text-xs text-muted-foreground">{historicalRows.length > 0 && "Hatched rows show retired Scroll routes · "}{cohortLabel}</span>}
@@ -96,6 +98,7 @@ export default function UserJourneyFunnel({
             setGraphOpen(true);
           }}
         />
+        {isVersyIOS && <p className="mt-2 text-xs text-muted-foreground">New iOS installs · {VERSY_WIDGET_LEARN_ALLOCATION}</p>}
       </DashboardCard>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[min(96vw,1400px)]" onCloseAutoFocus={(event) => {
         event.preventDefault();

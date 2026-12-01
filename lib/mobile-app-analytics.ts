@@ -2,7 +2,7 @@ import { createOfferAccumulator, hasVersyProducts, offerProductResolver, type Wi
 import { VERSY_ANDROID_ATTRIBUTE_KEYS, VERSY_ANDROID_RECOVERY_EXPERIMENT, VERSY_ANDROID_YEARLY_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import { buildVersyAndroidJourney } from "./versy-android-journey";
-import { VERSY_ONBOARDING_REPORT, VERSY_ONBOARDING_V2_VARIANTS, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ROUTES } from "./versy-onboarding-routes";
+import { VERSY_ONBOARDING_REPORT, VERSY_ONBOARDING_V2_VARIANTS, VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ROUTES } from "./versy-onboarding-routes";
 import { versyNoteExperiment, VERSY_NOTE_ATTRIBUTE } from "./versy-paywall-note";
 import { VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-scroll-paywall-access";
 import { buildDailyAppReport } from "./daily-app-report";
@@ -421,15 +421,20 @@ async function getSuperwallAppAnalytics(
 ): Promise<MobileAppAnalytics> {
   const versyDetail = includeCountries && app.id === "versy";
   const cacheKey = `${app.id}:${period}:${includeCountries ? "detail" : "list"}${sessions ? "" : ":nosessions"}${includeReports ? "" : ":data"}:install-v${experimentMinimumInstallVersion(app.id) ?? "all"}${app.id === "poky" ? ":offer-merged-flows-us-hp-20261025" : app.id === "versy" ? ":yearly-recovery-prices-20261118" : ":yearly-trial3-20261023"}:${app.id === "poky" ? "keyword-cohorts-v2" : "keyword-cohorts-v3-matched-roas"}${versyDetail ? ":note-languages-v2:meta-onboarding" : ""}${includeCountries ? ":monthly-country-picker-v1" : ""}`;
-  const detailRevision = versyDetail ? ":spain-country-picker-v1" : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1" : "";
+  const iosLearnDetail = versyDetail && app.platform === "ios";
+  const detailRevision = iosLearnDetail ? ":spain-country-picker-v1:widget-learn-v2"
+    : versyDetail ? ":spain-country-picker-v1" : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1" : "";
   return analyticsSnapshot(`mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`, () =>
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
-    project: includeReports ? undefined : compactAppDataView,
+    project: includeReports ? undefined : (report) => compactAppDataView(report, iosLearnDetail),
     maxAgeMs: app.platform === "android" ? 90_000 : undefined,
     // Only the keyword ROAS definition changed; the rest of these saved reports is compatible.
     // The projection removes old estimates until the scheduler supplies a matched-period basis.
-    fallbackKeys: app.platform !== "android" && !includeCountries && !includeReports && app.id !== "poky"
-      ? [`mobile:${cacheKey.replace("keyword-cohorts-v3-matched-roas", "keyword-cohorts-v2")}`] : [],
+    fallbackKeys: iosLearnDetail
+      ? ["widget-learn-v1", "widget-learn-fr-v1"].map((revision) => `mobile:${cacheKey}:spain-country-picker-v1:${revision}`)
+        .concat(`mobile:${cacheKey}:spain-country-picker-v1`)
+      : app.platform !== "android" && !includeCountries && !includeReports && app.id !== "poky"
+        ? [`mobile:${cacheKey.replace("keyword-cohorts-v3-matched-roas", "keyword-cohorts-v2")}`] : [],
   });
 }
 
@@ -1256,8 +1261,14 @@ function versyExperiments(facts: AppFacts): MobileAppExperiment[] {
   };
   return [
     attributeExperiment(facts, {
+      ...currentOnboarding, id: VERSY_WIDGET_LEARN_EXPERIMENT, title: "Widget onboarding",
+      subtitle: `All countries · ${VERSY_WIDGET_LEARN_ALLOCATION}`,
+      variants: VERSY_WIDGET_LEARN_ROUTES.map(({ key, label }) => ({ key, label,
+        attributes: { onboarding_experiment_id: VERSY_WIDGET_LEARN_EXPERIMENT, onboarding_variant: key } })),
+    }),
+    attributeExperiment(facts, {
       ...currentOnboarding, id: VERSY_WIDGET_ONBOARDING_EXPERIMENT, title: "Full vs Short Widget onboarding",
-      subtitle: "iOS 1.3.8 · 50/50 in all countries",
+      subtitle: "Historical 50/50 · saved assignments",
       variants: VERSY_WIDGET_ROUTES.map(({ key, label }) => ({ key, label,
         attributes: { onboarding_experiment_id: VERSY_WIDGET_ONBOARDING_EXPERIMENT, onboarding_variant: key } })),
     }),
