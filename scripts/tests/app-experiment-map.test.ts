@@ -86,25 +86,15 @@ test("Poky retires the engine comparison and routes every current offer to nativ
   assert.match(markup, /Current native paywalls/);
 });
 
-test("Versy maps fixed hard Widget paywalls and one price without counting them as A/B tests", () => {
+test("Versy maps only Full and Short Widget as onboarding routes", () => {
   const map = appExperimentMap("versy")!;
-  assert.deepEqual(map.tests.map((row) => row.id), [
-    "versy-scroll-the-bible-v3", "versy_scroll_paywall_access_v1", "versy_yearly_price_fixed_4999_v1", "versy_paywall_note_v1",
-  ]);
-  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)),
-    [[100 / 3, 100 / 3, 100 / 3], [50, 50], [100], [50, 50]]);
-  assert.deepEqual(map.tests[0].branches.map((branch) => branch.id), ["scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"]);
-  assert.deepEqual(map.tests[1].branches.map((branch) => branch.id), ["hard", "dismissible"]);
-  assert.deepEqual(map.tests[2].branches.map((branch) => branch.id), [
-    "com.arthurbuildsstuff.bible.yearly_4999",
-  ]);
-  assert.match(map.tests[3].scope, /outside France/);
-  assert.deepEqual(map.tests[3].branches.map((branch) => branch.id), ["control", "note"]);
-  assert.equal(map.combinations?.length, 6);
-  assert.ok(map.combinations?.every((branch) => branch.id.startsWith("scroll_the_bible") && branch.percent === 100 / 6));
-  assert.ok(map.tests.every((row) => row.branches.every((branch) => branch.id !== "yearly_weekly")));
-  assert.equal(appExperimentFlow("versy")?.nodes.filter((node) => node.experimentId).length, 5);
-  assert.equal(activeABTestCount("versy"), 3);
+  assert.deepEqual(map.tests.map((row) => row.id), ["versy_onboarding_widget_v5", "versy_paywall_note_v1"]);
+  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)), [[50, 50], [50, 50]]);
+  assert.deepEqual(map.tests[0].branches.map((branch) => branch.id), ["bible_widget", "bible_widget_shorter"]);
+  assert.match(map.tests[1].scope, /outside France/);
+  assert.deepEqual(map.tests[1].branches.map((branch) => branch.id), ["control", "note"]);
+  assert.equal(appExperimentFlow("versy")?.nodes.filter((node) => node.experimentId).length, 4);
+  assert.equal(activeABTestCount("versy"), 2);
 });
 
 test("unsupported apps do not show invented experiments", () => {
@@ -114,14 +104,14 @@ test("unsupported apps do not show invented experiments", () => {
 test("active A/B counts include the new plan design and trial offer assignments", () => {
   assert.equal(activeABTestCount("glow"), 1);
   assert.equal(activeABTestCount("poky"), 4);
-  assert.equal(activeABTestCount("versy"), 3);
+  assert.equal(activeABTestCount("versy"), 2);
 });
 
 test("result cards follow the onboarding-to-paywall progression without mutating inputs", () => {
   for (const [app, expected] of Object.entries({
     glow: ["glow-onboarding-copy", "glow-native-paywall", "glow-yearly-price"],
     poky: ["poky-plan-design-v2-combinations", "poky-plan-design-combinations", "poky-animated-plan", "poky-trial-vs-current"],
-    versy: ["versy_paywall_note_v1", "versy-scroll-the-bible-v1", "versy-yearly-paywall-access-v1", "versy-scroll-benefits-v1", "versy-yearly-price-v3", "versy-yearly-paywall-configuration-v3"],
+    versy: ["versy_onboarding_widget_v5", "versy_paywall_note_v1", "versy-scroll-the-bible-v1", "versy-yearly-paywall-access-v1", "versy-scroll-benefits-v1", "versy-yearly-price-v3", "versy-yearly-paywall-configuration-v3"],
   })) {
     const input = [...expected].reverse().map((id) => ({ id }));
     assert.deepEqual(orderAppExperiments(app, input).map((row) => row.id), expected);
@@ -160,7 +150,7 @@ test("configured maps render their percentage badges without analytics data", ()
       assert.match(markup, />100%<\/text>/);
       assert.match(markup, /Trial introduction → reminder/);
       assert.match(markup, /Yearly price · France/);
-    } else assert.match(markup, app === "versy" ? />100%<\/text>/ : />50%<\/text>/);
+    } else assert.match(markup, />50%<\/text>/);
     assert.match(markup, /Start/);
     assert.match(markup, /onboarding/);
   }
@@ -346,11 +336,11 @@ test("Glow's fixed IAM map does not present historical A/B metrics as current ro
 });
 
 test("the map language picker scopes the current onboarding experiment APPU", () => {
-  const localized = experiment("versy-scroll-the-bible-v3", "appu", [
-    variant("scroll_the_bible_videos", { installs: 10, proceeds: 90 }), variant("scroll_the_bible", { installs: 10, proceeds: 80 }),
+  const localized = experiment("versy_onboarding_widget_v5", "appu", [
+    variant("bible_widget_shorter", { installs: 10, proceeds: 90 }), variant("bible_widget", { installs: 10, proceeds: 80 }),
   ]);
   localized.languageVariants = {
-    en: [variant("scroll_the_bible_videos", { installs: 10, proceeds: 1 }), variant("scroll_the_bible", { installs: 10, proceeds: 2 })],
+    en: [variant("bible_widget_shorter", { installs: 10, proceeds: 1 }), variant("bible_widget", { installs: 10, proceeds: 2 })],
   };
   const markup = renderToStaticMarkup(createElement(AppExperimentMap, {
     appId: "versy",

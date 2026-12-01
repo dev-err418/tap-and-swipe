@@ -2,7 +2,7 @@ import { createOfferAccumulator, hasVersyProducts, offerProductResolver, type Wi
 import { VERSY_ANDROID_ATTRIBUTE_KEYS, VERSY_ANDROID_RECOVERY_EXPERIMENT, VERSY_ANDROID_YEARLY_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import { buildVersyAndroidJourney } from "./versy-android-journey";
-import { VERSY_ONBOARDING_REPORT, VERSY_ONBOARDING_V2_VARIANTS } from "./versy-onboarding-routes";
+import { VERSY_ONBOARDING_REPORT, VERSY_ONBOARDING_V2_VARIANTS, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ROUTES } from "./versy-onboarding-routes";
 import { versyNoteExperiment, VERSY_NOTE_ATTRIBUTE } from "./versy-paywall-note";
 import { VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-scroll-paywall-access";
 import { buildDailyAppReport } from "./daily-app-report";
@@ -1255,10 +1255,16 @@ function versyExperiments(facts: AppFacts): MobileAppExperiment[] {
     showSessions: true, sessionsLabel: "Avg sessions / day",
   };
   return [
+    attributeExperiment(facts, {
+      ...currentOnboarding, id: VERSY_WIDGET_ONBOARDING_EXPERIMENT, title: "Full vs Short Widget onboarding",
+      subtitle: "iOS 1.3.8 · 50/50 in all countries",
+      variants: VERSY_WIDGET_ROUTES.map(({ key, label }) => ({ key, label,
+        attributes: { onboarding_experiment_id: VERSY_WIDGET_ONBOARDING_EXPERIMENT, onboarding_variant: key } })),
+    }),
     versyNoteExperiment(facts),
     attributeExperiment(facts, {
-      ...currentOnboarding, id: "versy-scroll-the-bible-v3", title: "Scroll onboarding · Current / Animations / Videos",
-      subtitle: "Equal thirds · independent 50/50 hard / current soft paywall",
+      ...currentOnboarding, id: "versy-scroll-the-bible-v3", title: "Historical Scroll onboarding · Current / Animations / Videos",
+      subtitle: "Former equal-thirds split and hard vs soft access test",
       variants: VERSY_ONBOARDING_V2_VARIANTS.filter((v) => v.key !== "bible_widget_shorter").map((v) => ({
         ...v, attributes: { ...v.attributes, onboarding_experiment_id: VERSY_SCROLL_ONBOARDING_EXPERIMENT },
       })),
@@ -1269,7 +1275,7 @@ function versyExperiments(facts: AppFacts): MobileAppExperiment[] {
         subtitle: "Bible Short 33.33% · Current / Animations / Videos 22.22% each · all countries",
         variants: VERSY_ONBOARDING_V2_VARIANTS,
       }),
-      planningNote: "Historical scroll_the_bible_v2 assignments only. New installs enter v3 with three equal Scroll routes and an independent 50/50 access test. Saved v2 Scroll users remain soft and Bible Short stays hard. Paywall reached measures the final screen; APPU includes non-payers.",
+      planningNote: "Historical scroll_the_bible_v2 assignments. Paywall reached measures the final screen. APPU includes non-payers.",
     },
     { ...attributeExperiment(audienceFacts("comparison"), currentOnboarding),
       planningNote: "Historical v1 equal-thirds assignments only. New v2 assignments are reported separately. Earlier saved assignments retain their original variants. Mexico and uncertain countries are reported separately. Country uses matching install and reported geo values; the app does not yet save immutable assignment geography. Paywall reached measures the final onboarding screen. Avg sessions / day is sessions per user per observed day since install, including free users and zero-session users; unavailable data shows a dash." },
@@ -1280,7 +1286,7 @@ function versyExperiments(facts: AppFacts): MobileAppExperiment[] {
         scoreMetrics: [],
       }), randomized: false,
       planningNote: audience === "mexico"
-        ? "Mexico receives Bible Scroll automatically. Descriptive results only; excluded from the randomized comparison."
+        ? "This historical cohort used an automatic Bible Scroll assignment in Mexico. Descriptive results only."
         : "Missing or conflicting country data. Descriptive results only; excluded from the randomized comparison.",
     })),
     attributeExperiment(facts, {
@@ -1318,7 +1324,7 @@ function versyExperiments(facts: AppFacts): MobileAppExperiment[] {
     attributeExperiment(facts, {
       id: "versy-scroll-benefits-v1",
       title: "Bible Scroll · Benefits screen",
-      subtitle: "Current flow vs added benefits screen · 50/50 · next app build",
+      subtitle: "Historical 50/50 comparison · Scroll with and without benefits",
       attributeKeys: ["scroll_benefits_experiment_id", "scroll_benefits_variant", "scroll_benefits_allocation"],
       variants: [
         { key: "control", label: "Current flow", attributes: {

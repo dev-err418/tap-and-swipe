@@ -39,6 +39,35 @@ const currentAssignment = (main: number, recovery: number, extra = {}) => ({
   ...extra,
 });
 
+test("the iOS recovery card hatches only the retired price and preserves the A/B results", () => {
+  const rollout = {
+    versy_tracking_environment: "production",
+    recovery_price_rollout_id: "versy_recovery_price_fixed_2499_v2",
+    recovery_price_rollout_product_id: VERSY_RECOVERY_PRICES[1].productID,
+    recovery_price_rollout_assigned_at: String(start),
+  };
+  const attributes = new Map<string, Record<string, string>>([
+    ["fixed", rollout],
+    ["upgraded", { ...currentAssignment(0, 0), ...rollout }],
+    ["original-24", currentAssignment(0, 1)],
+  ]);
+  const installs = [...attributes.keys()].map((id) => install(id, "1.3.8"));
+  const events = [event("fixed"), event("upgraded", { isRefund: true, netProceeds: -5 })];
+  const report = buildVersyYearlyPriceComparison(installs, events, attributes, asOf);
+  assert.deepEqual(report.recovery.rows.map((row) => row.installs), [1, 1]);
+  assert.equal(report.recovery.rows[0].conversions?.global.refunds, 1);
+  const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
+  assert.equal(html.match(/Recovery prices · A\/B test/g)?.length, 1);
+  assert.doesNotMatch(html, /Recovery price · €24\.99\/year/);
+  const rows = [...html.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>(€(?:19|24)\.99\/year)<\/th>/g)];
+  assert.deepEqual(rows.map(([, classes, price]) => [price, classes.includes("analytics-hatched-row")]), [
+    ["€24.99/year", false],
+    ["€19.99/year", true],
+  ]);
+  const android = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report, platform: "android" }));
+  assert.doesNotMatch(android, /€24\.99 current|analytics-hatched-row/);
+});
+
 test("three main arms cross independently with both recovery arms without mixing historical assignments", () => {
   const attributes = new Map<string, Record<string, string>>();
   for (let main = 0; main < 3; main++) for (let recovery = 0; recovery < 2; recovery++) {
@@ -69,7 +98,7 @@ test("three main arms cross independently with both recovery arms without mixing
   const mainIndex = html.indexOf("Yearly prices · A/B test"), recoveryIndex = html.indexOf("Recovery prices · A/B test");
   assert.ok(mainIndex >= 0 && recoveryIndex > mainIndex);
   assert.doesNotMatch(html, /Yearly price · historical fixed|Yearly prices · historical test/);
-  for (const label of ["€44.99/year", "€19.99/year", "€24.99/year", "Equal thirds", "50/50 · independent"]) assert.ok(html.includes(label), label);
+  for (const label of ["€44.99/year", "€19.99/year", "€24.99/year", "Equal thirds", "€24.99 current · historical 50/50"]) assert.ok(html.includes(label), label);
 });
 
 test("current tests reject invalid metadata independently and use their own assignment cutoff", () => {

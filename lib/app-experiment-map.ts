@@ -1,5 +1,4 @@
-import { VERSY_SCROLL_ACCESS_EXPERIMENT } from "./versy-scroll-paywall-access";
-import { VERSY_FIXED_YEARLY_PRICE } from "./versy-paywall-policy";
+import { VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ROUTES } from "./versy-onboarding-routes";
 import { GLOW_ONBOARDING_ID } from "./glow-onboarding-experience";
 import { GLOW_FRANCE_YEARLY_PRICES, GLOW_YEARLY_PRICE_EXPERIMENT } from "./native-paywall-allocation";
 import { POKY_NOTE_EXPERIMENT } from "./poky-paywall-note";
@@ -116,27 +115,11 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
   }
 
   if (appId === "versy") {
-    const yearlyPrices = [{ id: VERSY_FIXED_YEARLY_PRICE.productID, label: VERSY_FIXED_YEARLY_PRICE.label }];
     return {
       tests: [
         {
-          id: "versy-scroll-the-bible-v3", label: "Onboarding", scope: "Next app build · three equal Scroll variants", tone: "blue",
-          branches: [
-            { id: "scroll_the_bible", label: "Bible Scroll · Current", percent: 100 / 3 },
-            { id: "scroll_the_bible_animations", label: "Bible Scroll · Animations", percent: 100 / 3 },
-            { id: "scroll_the_bible_videos", label: "Bible Scroll · Videos", percent: 100 / 3 },
-          ],
-        },
-        {
-          id: VERSY_SCROLL_ACCESS_EXPERIMENT, label: "Scroll paywall access", scope: "Next app build · independent 50/50 within every Scroll variant", tone: "orange",
-          branches: [
-            { id: "hard", label: "Hard", percent: 50 },
-            { id: "dismissible", label: "Current soft", percent: 50 },
-          ],
-        },
-        {
-          id: VERSY_FIXED_YEARLY_PRICE.experiment, label: "Yearly price", scope: "Next app build · fixed $49.99 · 100% rollout", tone: "orange",
-          branches: yearlyPrices.map(({ id, label }) => ({ id, label, percent: 100 })),
+          id: VERSY_WIDGET_ONBOARDING_EXPERIMENT, label: "Onboarding", scope: "iOS 1.3.8 · all countries", tone: "blue",
+          branches: VERSY_WIDGET_ROUTES.map(({ key, label }) => ({ id: key, label, percent: 50 })),
         },
         {
           id: "versy_paywall_note_v1", label: "Team note", tone: "orange",
@@ -147,14 +130,9 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
           ],
         },
       ],
-      combinations: ["scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"].flatMap((flow) =>
-        ["hard", "dismissible"].map((access) => ({ id: `${flow}|${access}`, label: `${flow} · ${access}`, percent: 100 / 6 }))),
       notes: [
-        "New assignments use scroll_the_bible_v3: Current, Animations and Videos receive equal thirds in every country. Ad names no longer select Widget. Saved routes and experiment IDs remain unchanged.",
-        "At Welcome, a separate sticky 50/50 draw selects hard or current soft access within each Scroll variant. Both use the same Scroll timeline, yearly and weekly plans, prices and trial terms. Hard removes the close action; checkout cancellation opens recovery with no close action or swipe dismissal, requiring purchase or restore. Soft retains dismissible recovery. Existing Scroll users remain soft.",
-        "France continues directly from reviews to the paywall in iOS 1.3.8. The note test stays active outside France. France's saved assignments remain in its historical report.",
-        "The Scroll access comparison uses explicit production Welcome records and reports proceeds per mature install, including non-payers. Ongoing trial windows are excluded from both proceeds and denominator; actual trial expiry can extend the wait. Country and Meta breakdowns use the same saved cohort.",
-        "The fixed US $49.99 yearly SKU, localized StoreKit terms, weekly option and Daily Gift product are unchanged. Historical Widget and v2 onboarding reports remain separate from the new access test. App release and dashboard deployment are required before results arrive.",
+        "New iOS installs receive Full or Short Widget in equal proportions in every country. Incomplete Scroll onboarding resumes in Short Widget, with the original Scroll record kept for reporting.",
+        "France continues directly from reviews to the paywall. Outside France, the team note test remains active. France's saved assignments remain in its historical report.",
       ],
     };
   }

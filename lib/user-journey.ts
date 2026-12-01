@@ -289,7 +289,7 @@ export function userJourneyDefinition(appId: "glow" | "poky" | "versy"): UserJou
       variantAttribute: "versy_onboarding_journey_variant",
       showEmptyVariants: true,
       cohortAttributes: { versy_onboarding_journey_schema: "2", versy_tracking_environment: "production" },
-      note: "All languages and countries. These journeys start at Welcome. Full and Short Widget have separate paths, and older soft Widget journeys may skip reviews. Starting with iOS 1.3.8, France skips the team note and the test continues elsewhere. Current, Animations and Videos have separate paths. The funnel includes historical forced Scroll assignments.",
+      note: "Starting with iOS 1.3.8, new installs in every country start in Full or Short Widget. France skips the team note and the test continues elsewhere. The three historical Scroll paths remain available, including earlier forced assignments.",
       variants: [
         { key: "bible_widget", label: "Full", family: "Bible Widget", steps: VERSY_WIDGET_STEPS },
         { key: "bible_widget_shorter", label: "Shorter", family: "Bible Widget", steps: VERSY_WIDGET_STEPS.filter(

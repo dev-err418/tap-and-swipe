@@ -2,6 +2,11 @@
 export const VERSY_ONBOARDING_EXPERIMENT = "scroll_the_bible_v2";
 export const VERSY_META_ONBOARDING_EXPERIMENT = "versy_meta_ad_name_onboarding_v1";
 export const VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT = "versy_onboarding_widget_scroll_v4";
+export const VERSY_WIDGET_ONBOARDING_EXPERIMENT = "versy_onboarding_widget_v5";
+export const VERSY_WIDGET_ROUTES = [
+  { key: "bible_widget", label: "Bible Widget · Full" },
+  { key: "bible_widget_shorter", label: "Bible Widget · Shorter" },
+] as const;
 export const VERSY_ONBOARDING_REPORT = "versy-scroll-the-bible-v2";
 export const VERSY_ONBOARDING_ROUTES = [
   { key: "bible_widget_shorter", label: "Bible Short", percent: 100 / 3 },

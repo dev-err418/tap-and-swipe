@@ -7,7 +7,7 @@ import { buildAppCountryComparisons } from "../../lib/app-country-comparisons";
 import VersyPaywallComparisonPanel from "../../components/analytics/VersyPaywallComparisonPanel";
 import { VERSY_YEARLY_PRICES } from "../../lib/versy-yearly-price-cohorts";
 import { VERSY_HARD_PAYWALL_EXPERIMENT, VERSY_FIXED_YEARLY_PRICE } from "../../lib/versy-paywall-policy";
-import { VERSY_META_ONBOARDING_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "../../lib/versy-onboarding-routes";
+import { VERSY_META_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "../../lib/versy-onboarding-routes";
 
 const hour = 3_600_000, start = Date.parse("2026-10-20T00:00:00Z"), asOf = start + 72 * hour;
 const install = (appUserId: string, extra = {}) => ({ appUserId, country: "US", appVersion: "1.2.6", installedAt: start, ...extra });
@@ -26,10 +26,14 @@ const enrollment = (extra = {}) => JSON.stringify({ schema: 1, environment: "pro
   assignedAt: start, randomized: false, variantCount: 3, expectedProduct: VERSY_YEARLY_PRICES[0].productID, ...extra });
 
 test("current iOS route assignments without a note record remain in the paywall flow cohort", () => {
-  const attrs = new Map([["current", assignment({ onboarding_experiment_id: VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT })]]);
-  const report = buildVersyPaywallComparison([install("current", { appVersion: "1.3.8" })],
-    [event("current", { periodType: "normal", netProceeds: 20 })], attrs, asOf);
-  assert.equal(report.rows.find((row) => row.version === "hard")?.installs, 1);
+  const attrs = new Map([
+    ["current", assignment({ onboarding_experiment_id: VERSY_WIDGET_ONBOARDING_EXPERIMENT })],
+    ["legacy", assignment({ onboarding_experiment_id: VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT })],
+    ["migrated", assignment({ onboarding_experiment_id: "versy_onboarding_widget_migrated_scroll_v1" })],
+  ]);
+  const report = buildVersyPaywallComparison([...attrs.keys()].map((id) => install(id, { appVersion: "1.3.8" })),
+    [event("current", { periodType: "normal", netProceeds: 20 }), event("migrated", { periodType: "normal", netProceeds: 50 })], attrs, asOf);
+  assert.equal(report.rows.find((row) => row.version === "hard")?.installs, 2);
   assert.equal(report.noteExperiment?.flows.rows.find((row) => row.version === "bible_widget")?.conversions?.global.proceeds, 20);
   assert.ok(report.noteExperiment?.overall.rows.every((row) => row.installs === 0));
 });

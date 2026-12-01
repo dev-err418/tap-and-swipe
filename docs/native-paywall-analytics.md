@@ -666,7 +666,9 @@ The new screen is localized in English, French, German and Spanish. `--preview-n
 
 ### Versy team note (`versy_paywall_note_v1`, paused in France in iOS 1.3.8)
 
-iOS 1.3.8 skips the team note and stops enrollment in France across Full Widget, Short Widget and Bible Scroll. The 50/50 test continues in other markets. In the France iOS dashboard view, the flow table groups the hatched + note rows at the bottom and both tables in the merged note card hatch all their rows. The labels identify the French results as historical.
+iOS 1.3.8 skips the team note and stops enrollment in France on Full and Short Widget. The 50/50 test continues in other markets. In the France iOS dashboard view, the flow table groups the hatched + note rows at the bottom and both tables in the merged note card hatch all their rows. The labels identify the French results as historical.
+
+The iOS User journey table hatches all three historical Scroll rows in every market view. Their results and screen previews remain available. New installs use the `versy_onboarding_widget_v5` experiment, split evenly between Full and Short Widget. Users redirected from incomplete Scroll onboarding stay outside the new experiment.
 
 Eligible users receive an independent assignment at Welcome and enroll at reviews. The scalar Superwall user attribute `vn1_versy_paywall_note_v1` carries schema `1`, experiment ID, allocation `50_50` (or preserved legacy `20_80`), production environment, randomized `true`, variant `control`/`note`, flow, language (`en`/`es`/`pt`/`de`/`fr`), access, yearlyProduct and assignedAt (Unix milliseconds). Optional first timestamps include viewedAt, continuedAt and paywallViewedAt. Development, sandbox, corrupt and temporally inconsistent assignments are excluded.
 

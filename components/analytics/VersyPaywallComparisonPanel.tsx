@@ -10,8 +10,8 @@ export default function VersyPaywallComparisonPanel({ report, cohortLabel = expe
   report: VersyPaywallComparison | null; cohortLabel?: string | null; platform?: VersyAnalyticsPlatform; country?: string;
 }) {
   return <>
-    {report?.scrollAccess && <DashboardCard title="Scroll paywall · 50% hard / 50% current soft" contentClassName="pt-0">
-      {report.scrollAccess.overall.status === "empty" && <p className="pb-3 text-sm text-muted-foreground">Waiting for the next app release and new enrollments.</p>}
+    {report?.scrollAccess && <DashboardCard title="Historical Scroll paywall · Hard vs soft" contentClassName="pt-0">
+      {report.scrollAccess.overall.status === "empty" && <p className="pb-3 text-sm text-muted-foreground">No historical Scroll paywall enrollments in this view.</p>}
       <JourneyVersionComparison cohorts={report.scrollAccess.overall.rows} rowLabels={report.scrollAccess.overall.labels} rowHeading="Paywall"
         allUsersOnly showInstallPaid showRefundRate />
       <p className="pb-2 pt-4 text-xs font-medium">By Scroll variant</p>

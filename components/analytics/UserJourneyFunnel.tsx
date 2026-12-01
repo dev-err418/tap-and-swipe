@@ -26,6 +26,8 @@ import {
 } from "@/lib/user-journey";
 import { cn } from "@/lib/utils";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
+import { isVersyScrollRoute } from "@/lib/versy-onboarding-routes";
+import type { VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 
 const DROP_COLOR = "var(--analytics-orange)";
 
@@ -33,9 +35,11 @@ export default function UserJourneyFunnel({
   report,
   windowLabel,
   appId,
+  platform = "ios",
   funnelOnly = false,
 }: {
   appId?: "glow" | "poky" | "versy";
+  platform?: VersyAnalyticsPlatform;
   funnelOnly?: boolean;
   report: UserJourneyReport | null;
   windowLabel: string;
@@ -65,13 +69,15 @@ export default function UserJourneyFunnel({
   const family = variant.family ?? variant.label;
   const families = [...new Set(report.variants.map((row) => row.family ?? row.label))];
   const routes = report.variants.filter((row) => (row.family ?? row.label) === family);
+  const historicalRows = appId === "versy" && platform === "ios"
+    ? report.variants.filter(({ key }) => isVersyScrollRoute(key)).map(({ key }) => key) : [];
 
   return (
     <Dialog open={graphOpen} onOpenChange={setGraphOpen}>
       <DashboardCard
         title={report.title}
         titleAccessory={<AppuReadinessIndicator cohorts={report.variants.map((row) => ({ version: row.key, installs: row.assigned, tracked: row.assigned, variants: [row], conversions: row.conversions }))} />}
-        action={<span className="text-xs text-muted-foreground">{cohortLabel}</span>}
+        action={<span className="text-xs text-muted-foreground">{historicalRows.length > 0 && "Hatched rows show retired Scroll routes · "}{cohortLabel}</span>}
         contentClassName="pt-0"
       >
         <JourneyVersionComparison
@@ -83,6 +89,7 @@ export default function UserJourneyFunnel({
           showArpuGraph
           showRefundRate
           showInstallPaid
+          historicalRows={historicalRows.length ? historicalRows : undefined}
           onRowClick={(key, trigger) => {
             graphTrigger.current = trigger;
             setSelected(key);
@@ -188,7 +195,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
             {audiences.map(({ key: audience }) => <Fragment key={audience}>
               <th scope="col" className="min-w-24 border-l border-foreground/[0.06] px-3 py-3 text-right font-medium">Installs</th>
               {showAppuComparison ? <>
-                <th scope="col" className={cn("whitespace-nowrap px-3 py-3 text-right font-medium", showArpuGraph ? "min-w-[460px]" : "min-w-24")} title={`Observed APPU lift and approximate ${Math.round(APPU_CONFIDENCE_LEVEL * 100)}% interval versus the first populated row. Hover for details.`}>APPU lift</th>
+                <th scope="col" className={cn("whitespace-nowrap px-3 py-3 text-right font-medium", showArpuGraph ? "min-w-[460px]" : "min-w-24")} title={`Observed APPU lift and approximate ${Math.round(APPU_CONFIDENCE_LEVEL * 100)}% interval versus the baseline row. Hover for details.`}>APPU lift</th>
                 <th scope="col" className="min-w-20 whitespace-nowrap px-3 py-3 text-right font-medium" title="Estimated chance of highest APPU among populated rows in this audience">Win %</th>
               </> : null}
               <th scope="col" className="min-w-28 px-3 py-3 text-right font-medium" title="Average proceeds per user: net proceeds in USD / all installs in this cohort, including non-payers">APPU</th>

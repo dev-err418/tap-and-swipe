@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import UserJourneyFunnel from "../../components/analytics/UserJourneyFunnel";
 import { versyOnboardingAudience, versyOnboardingPaywallReached } from "../../lib/versy-onboarding-analytics";
 import { userJourneyDefinition, buildUserJourney, journeyDrops, largestDropAttributes, ASSIGNED_KEY } from "../../lib/user-journey";
 import { userJourneySql } from "../../lib/user-journey-queries";
@@ -38,16 +41,29 @@ test("current funnel includes the optional benefits branch and explicit producti
 
 test("the iOS map shows the note split outside France and the France skip rule", () => {
   const flow = appExperimentFlow("versy")!;
-  for (const route of ["scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"]) {
+  for (const route of ["bible_widget", "bible_widget_shorter"]) {
     assert.deepEqual(flow.edges.filter((edge) => edge.from === route).map((edge) => edge.to), ["reviews"]);
   }
   assert.deepEqual(flow.edges.filter((edge) => edge.from === "reviews").map((edge) => [edge.to, edge.label]),
     [["note-control", "50%"], ["note-note", "50%"]]);
   assert.match(flow.nodes.find((node) => node.id === "note-control")?.detail ?? "", /France users skip/);
   assert.match(flow.stages.find((stage) => stage.label.includes("Note test"))?.label ?? "", /50\/50 outside France/);
-  assert.deepEqual(flow.nodes.filter((node) => node.id.startsWith("price-")).map((node) => node.label), ["$49.99/year (7d)"]);
-  assert.ok(flow.nodes.filter((node) => /^(price-|access-)/.test(node.id)).every((node) => !node.experimentId));
+  assert.ok(flow.nodes.every((node) => !node.id.startsWith("scroll")));
+  assert.deepEqual(flow.edges.filter((edge) => edge.to === "widget-paywall").map((edge) => edge.from), ["note-control", "note-note"]);
   assert.ok(flow.nodes.every((node) => node.y < flow.height));
+});
+
+test("the iOS user journey hatches all three Scroll rows and keeps their previews accessible", () => {
+  const definition = userJourneyDefinition("versy")!;
+  const report = buildUserJourney(definition, definition.variants.map(({ key }) => ({ variant: key, key: ASSIGNED_KEY, users: 1 })));
+  const render = (platform: "ios" | "android") => renderToStaticMarkup(createElement(UserJourneyFunnel, {
+    appId: "versy", platform, report, windowLabel: "Last 7 days", funnelOnly: true,
+  }));
+  const ios = render("ios");
+  assert.match(ios, /Hatched rows show retired Scroll routes/);
+  assert.equal((ios.match(/analytics-hatched-row/g) ?? []).length, 3);
+  assert.equal((ios.match(/aria-label="View screens for Bible Scroll[^"]*"/g) ?? []).length, 3);
+  assert.doesNotMatch(render("android"), /analytics-hatched-row|retired Scroll routes/);
 });
 
 // The control cohort skips benefits; this must not reset the main-path baseline.
