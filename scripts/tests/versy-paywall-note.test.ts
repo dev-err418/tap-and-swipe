@@ -114,7 +114,12 @@ test("flow totals pool historical no-note users with new controls while A/B resu
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report }));
   assert.match(html, /Installed on v1\.2\.6\+/);
   const flowTable = html.split("Team note A/B test")[0];
-  assert.doesNotMatch(flowTable, /Win %|APPU lift/);
+  assert.match(flowTable, /Descriptive comparison/);
+  assert.match(flowTable, />APPU lift<\/th>/);
+  assert.match(flowTable, />Win %<\/th>/);
+  assert.match(flowTable, /aria-label="Bible Widget: APPU baseline\./);
+  assert.match(flowTable, /aria-label="Bible Widget \+ note: APPU lift \+28\.6%\./);
+  assert.equal((flowTable.match(/viewBox="0 0 360 32"/g) ?? []).length, VERSY_NOTE_FLOWS.length * 2);
 });
 
 test("invalid saved note assignments cannot be relabelled as historical users", () => {

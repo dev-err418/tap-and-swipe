@@ -682,8 +682,9 @@ experiment ID differs; their saved note flow takes precedence.
 Metrics are recalculated from combined users and transactions, including nonpayers,
 direct in-app purchases, linked renewals and refunds; they are not averages of the
 historical and current rates. Each install appears once. Invalid saved note records
-are excluded with a warning, never relabelled as historical users. These pooled
-flow rows are descriptive and have no A/B win-probability columns.
+are excluded with a warning, never relabelled as historical users. The pooled flow
+table shows descriptive APPU lift against the first populated flow and estimates
+each flow's chance of having the highest APPU when the sample supports it.
 
 The separate **Team note A/B test**, its dedicated experiment card, flow map and
 optional journey step remain enrollment-based. The current A/B comparison includes

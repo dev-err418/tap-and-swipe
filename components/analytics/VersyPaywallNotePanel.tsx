@@ -18,10 +18,13 @@ export default function VersyPaywallNotePanel({ report }: { report: VersyNoteRep
   const withNote = preview === "note" || !!preview?.endsWith("_note");
   return <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
     <DashboardCard title="Paywall flows · note variants" contentClassName="pt-0"
-      action={<span className="text-xs text-muted-foreground">{experimentCohortLabel("versy")}</span>}>
+      action={<span className="text-xs text-muted-foreground"
+        title="These results compare observed proceeds across flows and include historical users.">
+        Descriptive comparison · {experimentCohortLabel("versy")}
+      </span>}>
       {report.flows.warnings.map((warning) => <p key={warning} role="status" className="pb-2 text-xs text-muted-foreground">{warning}</p>)}
       <JourneyVersionComparison cohorts={report.flows.rows} rowLabels={report.flows.labels} rowHeading="Flow"
-        allUsersOnly showInstallPaid showRefundRate onRowClick={openPreview} />
+        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} />
     </DashboardCard>
     <DashboardCard title="Team note A/B test" contentClassName="pt-0">
       {report.overall.warnings.map((warning) => <p key={warning} role="status" className="text-xs text-muted-foreground">{warning}</p>)}
