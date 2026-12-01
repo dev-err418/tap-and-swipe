@@ -98,7 +98,7 @@ test("three main arms cross independently with both recovery arms without mixing
   const mainIndex = html.indexOf("Yearly prices · A/B test"), recoveryIndex = html.indexOf("Recovery prices · A/B test");
   assert.ok(mainIndex >= 0 && recoveryIndex > mainIndex);
   assert.doesNotMatch(html, /Yearly price · historical fixed|Yearly prices · historical test/);
-  for (const label of ["€44.99/year", "€19.99/year", "€24.99/year", "Equal thirds", "€24.99 current · historical 50/50"]) assert.ok(html.includes(label), label);
+  for (const label of ["€44.99/year", "€19.99/year", "€24.99/year", "Equal thirds"]) assert.ok(html.includes(label), label);
 });
 
 test("current tests reject invalid metadata independently and use their own assignment cutoff", () => {
@@ -267,12 +267,16 @@ test("recovery cohorts keep overall outcomes without presenting main-offer trial
   const recovery = html.slice(html.indexOf("Recovery prices · A/B test"));
   const main = html.slice(html.indexOf("Yearly prices · A/B test"), html.indexOf("Recovery prices · A/B test"));
   assert.doesNotMatch(recovery, /Trial start|Trial → paid/);
-  assert.match(recovery, /no trial · all offers/);
+  assert.doesNotMatch(recovery, /historical 50\/50|no trial · all offers|Installed on v1\.2\.6\+|Since 20 Nov 2026/);
   assert.match(recovery, /Install → paid/);
   assert.match(recovery, /33\.3%/);
   assert.match(recovery, /\$4\.00/);
   assert.match(main, /Trial start/);
   assert.match(main, /Trial → paid/);
+  assert.match(main, /Installed on v1\.2\.6\+/);
+  assert.match(main, /Since 20 Nov 2026/);
+  const android = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report, platform: "android" }));
+  assert.match(android, /50\/50 · independent · no trial · all offers/);
 });
 
 
@@ -316,7 +320,7 @@ test("only the current price tests reset at the rollout boundary, including coun
     countries: [{ country: "FR", proceeds: 12 }] });
   assert.deepEqual(countries.slices.FR.yearlyPriceComparison, report);
   const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
-  assert.equal((html.match(/dateTime="2026-11-20T00:00:00Z"/g) ?? []).length, 2);
-  assert.equal((html.match(/Since 20 Nov 2026, 00:00 UTC/g) ?? []).length, 2);
+  assert.equal((html.match(/dateTime="2026-11-20T00:00:00Z"/g) ?? []).length, 1);
+  assert.equal((html.match(/Since 20 Nov 2026, 00:00 UTC/g) ?? []).length, 1);
   assert.doesNotMatch(html, /Yearly price · historical fixed|Yearly prices · historical test/);
 });
