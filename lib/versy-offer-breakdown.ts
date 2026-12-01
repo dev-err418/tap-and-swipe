@@ -93,15 +93,16 @@ export function versyOfferRows(breakdown: OfferBreakdown = {}, platform: VersyAn
     return [...rows, ...(other.length ? [{ key: "other", label: "Other", detail: "Unclassified Play products", ...sum(other), children: [] }] : [])];
   }
   const yearly39 = `${PREFIX}yearly_3999_80`, yearly49 = `${PREFIX}yearly_4999`;
-  const weekly = `${PREFIX}Weekly`, recovery = `${PREFIX}YearlyDiscount`;
-  const known = new Set([yearly39, yearly49, weekly, recovery]);
+  const weekly = `${PREFIX}Weekly`;
+  const recovery = [`${PREFIX}YearlyDiscount`, `${PREFIX}yearly_2999`];
+  const known = new Set([yearly39, yearly49, weekly, ...recovery]);
   const other = Object.keys(breakdown).filter((id) => !known.has(id)
     && (breakdown[id].subscriptions > 0 || breakdown[id].proceeds !== 0 || breakdown[id].missingMoney));
   return [
     { key: "main", label: "Main offer", detail: "$39.99 + $49.99 yearly", ...sum([yearly39, yearly49]),
       children: [{ label: "$39.99 yearly", ...sum([yearly39]) }, { label: "$49.99 yearly", ...sum([yearly49]) }] },
     { key: "weekly", label: "Side offer", detail: "Weekly", ...sum([weekly]), children: [] },
-    { key: "recovery", label: "Recovery / daily gift", detail: "$16.99 yearly", ...sum([recovery]), children: [] },
+    { key: "recovery", label: "Recovery / daily gift", detail: "Discounted yearly", ...sum(recovery), children: [] },
     ...(other.length ? [{ key: "other", label: "Other / historical", detail: "Includes retired yearly products", ...sum(other), children: [] }] : []),
   ];
 }

@@ -41,7 +41,7 @@ export default function VersyOfferBreakdown({ breakdown, realizedAppu, users, pr
       <p className="text-xs leading-relaxed text-muted-foreground">Counts are paid subscriptions per product. Renewals add proceeds without adding subscriptions; free trials are excluded. APPU contribution divides each offer’s net proceeds by all {count(users)} users, including non-payers. Contributions add up to total APPU before rounding. Refunds reduce proceeds.</p>
       <p className="text-xs leading-relaxed text-muted-foreground">{platform === "android"
         ? "Offers are grouped by the purchased Google Play base plan. Pricing varies by country."
-        : "Prices are US reference prices. Recovery / daily gift uses the $16.99 discounted yearly product. Retired products, including the older $17.99 yearly plan, stay in Other / historical. This is a purchased-product breakdown; promotions on the same product remain with that product."}</p>
+        : "Prices shown are US reference prices. Recovery / daily gift includes both discounted yearly products. Retired products, including the older $17.99 yearly plan, appear under Other / historical. Promotions are grouped by the product purchased."}</p>
     </DialogContent>
   </Dialog>;
 }

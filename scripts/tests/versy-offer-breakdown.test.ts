@@ -72,17 +72,21 @@ test("missing authoritative money withholds the mix rather than displaying parti
   assert.doesNotMatch(html, /Paid subs|Share/);
 });
 
-test("retired $17.99 and unknown products remain separate from the current recovery offer", () => {
+test("both recovery products appear under Recovery and retired or unknown products appear under Other", () => {
   const target: WithOfferBreakdown = {};
   const add = createOfferAccumulator();
   add(target, charge("old", prefix + "yearly_2999_80", 15));
   add(target, charge("unknown", "new-product", -2, { isRefund: true }));
   add(target, charge("gift", products[3], 12));
+  add(target, charge("higher-recovery", prefix + "yearly_2999", 19));
   const rows = versyOfferRows(target.offerBreakdown);
-  assert.equal(rows[2].subscriptions, 1);
-  assert.equal(rows[2].proceeds, 12);
+  assert.equal(rows[2].subscriptions, 2);
+  assert.equal(rows[2].proceeds, 31);
   assert.equal(rows[3].subscriptions, 1);
   assert.equal(rows[3].proceeds, 13);
+  const html = renderToStaticMarkup(createElement(VersyOfferBreakdown, { enabled: true, users: 3, proceeds: 44,
+    breakdown: target.offerBreakdown }));
+  assert.match(html, /Main 0 · Weekly 0 · Recovery 2 · Other 1/);
 });
 
 test("missing product fields follow the exact charged product; an ambiguous plan-switch renewal stays unknown", () => {
