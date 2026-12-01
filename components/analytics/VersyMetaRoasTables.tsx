@@ -13,7 +13,6 @@ import { marketCountryLabel } from "@/lib/analytics-markets";
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const label = (day: string) => date.format(Date.parse(day));
-const hatching = "repeating-linear-gradient(125deg, transparent 0 11px, color-mix(in srgb, var(--foreground) 7%, transparent) 11px 12px)";
 const cell = "whitespace-nowrap border-l border-t border-foreground/[0.06] px-3 py-2 text-right tabular-nums";
 const sticky = "sticky left-0 z-10 w-[clamp(9rem,32vw,17rem)] min-w-[clamp(9rem,32vw,17rem)] max-w-[clamp(9rem,32vw,17rem)] border-t border-foreground/[0.06] bg-card px-3 py-2 text-left";
 
@@ -76,7 +75,7 @@ function Matrix({ report, country, weekly }: { report: Report; country: string; 
         const delta = weekly && isRoas && prior && !col.pending && !prior.pending && !overlapsGap(col, platform) && !overlapsGap(prior, platform)
           && previous != null && previous > 0 && value != null ? Number(((value / previous - 1) * 100).toFixed(1)) : null;
         return <td key={col.from} title={periodWinner ? `Highest campaign ROAS for this ${weekly ? "week" : "day"}` : undefined}
-          className={cn(cell, (periodWinner || belowTarget) && "text-analytics-highlight", periodWinner && "bg-analytics-highlight-bg")} style={col.pending ? { backgroundImage: hatching } : undefined}>{delta != null && <span className="mr-2 text-[10px] font-medium text-muted-foreground">{delta > 0 ? "↑" : delta < 0 ? "↓" : "→"} {Math.abs(delta)}%</span>}
+          className={cn(cell, col.pending && "analytics-hatched", (periodWinner || belowTarget) && "text-analytics-highlight", periodWinner && "bg-analytics-highlight-bg")}>{delta != null && <span className="mr-2 text-[10px] font-medium text-muted-foreground">{delta > 0 ? "↑" : delta < 0 ? "↓" : "→"} {Math.abs(delta)}%</span>}
           {value == null ? "—" : isRoas ? value.toFixed(2) + "×" : dollars.format(value)}</td>;
       })}
     </tr>;
@@ -86,8 +85,8 @@ function Matrix({ report, country, weekly }: { report: Report; country: string; 
       <div ref={region} className="min-w-0 overflow-x-auto scrollbar-none rounded-xl border border-foreground/[0.06]" role="region" aria-label={title} tabIndex={0}>
         <table className="w-full border-separate border-spacing-0 text-xs"><thead><tr className="bg-analytics-subtle">
           <th scope="col" className={`${sticky} z-20 border-t-0 bg-analytics-subtle font-medium`}>Country / campaign</th>
-          {columns.map(c => <th scope="col" key={c.from} data-day={c.from} style={{ backgroundImage: c.pending ? hatching : undefined }}
-            className={`${cell} ${weekly ? "min-w-32" : "min-w-24"} border-t-0 py-3 font-medium text-muted-foreground`}>
+          {columns.map(c => <th scope="col" key={c.from} data-day={c.from}
+            className={cn(cell, weekly ? "min-w-32" : "min-w-24", "border-t-0 py-3 font-medium text-muted-foreground", c.pending && "analytics-hatched")}>
             {label(c.from)}{weekly && " – " + label(c.to)}{weekly && (c.pending || overlapsGap(c)) && <span className="block text-[10px]">{c.pending ? "Unfinished" : "Attribution gap"}</span>}
           </th>)}
         </tr></thead><tbody>

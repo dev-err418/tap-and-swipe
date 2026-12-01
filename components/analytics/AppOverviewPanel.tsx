@@ -186,7 +186,7 @@ export default function AppOverviewPanel({
         <UserJourneyFunnel key={`${appId}:${country}`} appId={appId} report={selectedJourney} windowLabel={windowLabel} funnelOnly />
         {appId === "glow" && (country === "all" || country === "FR") ? <GlowPaywallCohortTables report={selectedGlowPaywalls} /> : null}
         {appId === "versy" ? <VersyYearlyPriceTable key={country} report={selectedYearlyPrices} cohortLabel={comparisonLabel} /> : null}
-        {appId === "versy" ? <VersyPaywallComparisonPanel key={`paywalls:${country}`} report={selectedVersyPaywalls} cohortLabel={comparisonLabel} /> : null}
+        {appId === "versy" ? <VersyPaywallComparisonPanel key={`paywalls:${country}`} report={selectedVersyPaywalls} cohortLabel={comparisonLabel} platform={platform} /> : null}
         {appId === "poky" ? <PokyPaywallFlowTable key={country} report={selectedPokyPaywalls} windowLabel={windowLabel} /> : null}
         {selectedTrialTiming ? <TrialCancelChart timing={selectedTrialTiming} windowLabel={comparisonLabel ?? windowLabel} /> : null}
         {platform === "ios" && (appId === "glow" || appId === "versy") ? <AppleAdsKeywordTable report={appleAdsKeywords} country={country} windowLabel={windowLabel} /> : null}

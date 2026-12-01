@@ -664,11 +664,11 @@ Tap & Swipe's shared analytics route adds the Poky team-note comparison independ
 The new screen is localized in English, French, German and Spanish. `--preview-note` enables it in the existing debug paywall previews without assignment or analytics writes. The app and dashboard need their normal releases; these source changes do not deploy either product. No new SDK, database, server, campaign or placement is required.
 
 
-### Versy team note (`versy_paywall_note_v1`, next app build)
+### Versy team note (`versy_paywall_note_v1`, retired in iOS 1.3.8)
 
-The note has its own sticky 50% treatment / 50% control draw for new assignments in every flow. Both variants keep the existing reviews (Widget full, Widget shorter and Bible Scroll). Treatment: reviews → team note → existing paywall flow; control: reviews → existing paywall flow. Existing 20/80 assignments keep their saved variant and allocation. Scroll benefits are standard. No App Store rating requests run during onboarding.
+iOS 1.3.8 skips the team note after reviews and stops note enrollment across Full Widget, Short Widget and Bible Scroll. The dashboard keeps historical assignments and purchases. The flow table groups the hatched + note rows at the bottom. The team-note comparison and image comparison hatch all their rows. Hatching uses the Meta ROAS pattern and the labels identify the data as historical. The Android note test retains its existing treatment.
 
-Welcome prepares an assignment; reaching reviews enrolls it and freezes route, access, language and yearly product. Users resuming an older onboarding are not retrospectively enrolled. The scalar Superwall user attribute `vn1_versy_paywall_note_v1` carries JSON: schema `1`, experiment ID, allocation `50_50` (or preserved legacy `20_80`), production environment, randomized `true`, variant `control`/`note`, flow, language (`en`/`es`/`pt`/`de`/`fr`), access, yearlyProduct and assignedAt (Unix milliseconds). Optional first timestamps: viewedAt, continuedAt, paywallViewedAt. Development, sandbox, corrupt and temporally inconsistent assignments are excluded.
+Earlier iOS builds prepared an independent assignment at Welcome and enrolled it at reviews. The scalar Superwall user attribute `vn1_versy_paywall_note_v1` carries JSON: schema `1`, experiment ID, allocation `50_50` (or preserved legacy `20_80`), production environment, randomized `true`, variant `control`/`note`, flow, language (`en`/`es`/`pt`/`de`/`fr`), access, yearlyProduct and assignedAt (Unix milliseconds). Optional first timestamps: viewedAt, continuedAt, paywallViewedAt. Development, sandbox, corrupt and temporally inconsistent assignments are excluded.
 
 The existing Superwall attribute query fetches this field. The Versy app detail keeps
 the overall onboarding paywall comparison first, followed by the always-visible
@@ -682,7 +682,7 @@ experiment ID differs; their saved note flow takes precedence.
 Metrics are recalculated from combined users and transactions, including nonpayers,
 direct in-app purchases, linked renewals and refunds; they are not averages of the
 historical and current rates. Each install appears once. Invalid saved note records
-are excluded with a warning, never relabelled as historical users. The pooled flow
+are excluded from the flow totals. The pooled flow
 table shows descriptive APPU lift against the first populated flow and estimates
 each flow's chance of having the highest APPU when the sample supports it.
 

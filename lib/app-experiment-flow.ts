@@ -32,7 +32,7 @@ export function appExperimentFlow(appId: string, selectedLanguage?: string): Exp
 }
 
 function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
-  const [onboarding, access, price, note] = map.tests;
+  const [onboarding, access, price] = map.tests;
   const nodes: ExperimentFlowNode[] = [
     { id: "start", x: 36, y: 280, width: 0, label: "New install", kind: "start", tone: "blue" },
     { id: "reviews", x: 410, y: 280, width: 170, label: "Reviews", detail: "Everyone · no rating prompt", tone: "neutral" },
@@ -44,27 +44,22 @@ function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
     edges.push({ from: "start", to: branch.id, label: formatPaywallAllocation(branch.percent) });
     edges.push({ from: branch.id, to: "reviews" });
   });
-  note.branches.forEach((branch, index) => {
-    const id = `note-${branch.id}`;
-    nodes.push({ id, x: 650, y: 212 + index * 136, width: 200, label: branch.id === "note" ? "Team note" : "Skip note",
-      detail: "Keep assigned onboarding route", tone: "orange", experimentId: note.id, variantId: branch.id });
-    edges.push({ from: "reviews", to: id, label: formatPaywallAllocation(branch.percent) });
-    access.branches.forEach((mode) => edges.push({ from: id, to: `access-${mode.id}`, label: `${mode.percent}%` }));
-  });
   access.branches.forEach((branch, index) => {
-    nodes.push({ id: `access-${branch.id}`, x: 950, y: 76 + index * 136, width: 190,
+    const id = `access-${branch.id}`;
+    nodes.push({ id, x: 700, y: 212 + index * 136, width: 190,
       label: branch.label, detail: "Same Scroll UI · yearly + weekly", tone: "orange" });
+    edges.push({ from: "reviews", to: id, label: formatPaywallAllocation(branch.percent) });
   });
   price.branches.forEach((branch, index) => {
     const id = `price-${index}`;
-    nodes.push({ id, x: 1230, y: 212 + index * 136, width: 190,
+    nodes.push({ id, x: 980, y: 280 + index * 136, width: 190,
       label: branch.label, detail: "100% rollout · next app build", tone: "orange" });
     access.branches.map((mode) => `access-${mode.id}`).forEach((from) =>
       edges.push({ from, to: id, label: formatPaywallAllocation(branch.percent) }));
   });
-  return { width: 1470, height: 570, nodes, edges,
+  return { width: 1220, height: 470, nodes, edges,
     stages: [{ x: 150, label: "Onboarding flow" }, { x: 410, label: "Testimonials" },
-      { x: 650, label: "Team note · 50/50" }, { x: 950, label: "Existing paywall flow" }, { x: 1230, label: "Yearly price" }],
+      { x: 700, label: "Existing paywall flow" }, { x: 980, label: "Yearly price" }],
     notes: map.notes };
 }
 

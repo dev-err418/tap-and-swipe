@@ -18,6 +18,7 @@ import {
 } from "@/components/analytics/dashboard-surface";
 import { analyzeExperiment, type ExperimentAnalysis, type ExperimentArm } from "@/lib/experiment-stats";
 import { normalizedSessions, sessionsPerUserDay } from "@/lib/experiment-session-rate";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -74,13 +75,15 @@ export default function AppExperimentCard({
   return (
     <VersyOffersScope enabled={experiment.id.startsWith("versy")}><AppExperimentLayout
       title={experiment.title}
-      titleAccessory={warningAnalysis ? <ExperimentWarningBadge analysis={warningAnalysis} /> : null}
+      titleAccessory={experiment.retired ? <span className="text-xs font-normal text-muted-foreground">Retired</span>
+        : warningAnalysis ? <ExperimentWarningBadge analysis={warningAnalysis} /> : null}
       action={
         topCountries.length > 0 ? <CountryFilter value={country} countries={topCountries} onValueChange={setCountry} /> : null
       }
     >
       {scored.map((item) => (
-        <ExperimentStats key={item.key} analysis={item.analysis} title={item.title} titleClassName="font-bold" showReadiness={experiment.randomized !== false || !!experiment.planningNote} historical={experiment.randomized === false} />
+        <ExperimentStats key={item.key} analysis={item.analysis} title={item.title} titleClassName="font-bold"
+          showReadiness={!experiment.retired && (experiment.randomized !== false || !!experiment.planningNote)} historical={experiment.randomized === false} />
       ))}
       {experiment.planningNote && ((experiment.id.startsWith("versy-") || experiment.id === "versy_paywall_note_v1") || experiment.id === "poky-native-recovery-holdout" || experiment.id === "poky-trial-vs-current") ? (
         <p className="border-b border-foreground/[0.08] px-4 py-3 text-xs text-muted-foreground">{experiment.planningNote}</p>
@@ -125,7 +128,7 @@ export default function AppExperimentCard({
               ) : null}
       </>}>
             {variants.map((row, index) => (
-              <tr key={row.key} className="border-b border-foreground/[0.07]">
+              <tr key={row.key} className={cn("border-b border-foreground/[0.07]", experiment.retired && "analytics-hatched-row")}>
                 <Td>
                   <ExperimentVariantLabel index={index}>{row.label}</ExperimentVariantLabel>
                 </Td>

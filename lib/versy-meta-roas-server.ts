@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { analyticsSnapshot } from "./analytics-snapshot";
 import { getVersyAcquisitionFacts } from "./mobile-app-analytics";
-import { organicDays, roasDays } from "./versy-meta-roas";
+import { organicDays, roasDays, VERSY_META_SPAIN_CAMPAIGN } from "./versy-meta-roas";
 import { fetchVersyCampaignDays } from "./versy-meta-roas-queries";
 import { DAYS, type Campaign, type Report } from "./versy-acquisition-report";
 import { buildTrend, fetchCohorts, fetchDelivery, parisDay, shift, type Cohort, type Delivery } from "./versy-meta-delivery";
@@ -17,7 +17,7 @@ const knownCampaigns: Campaign[] = [
   ["120255385345590450", "FR - Qualified Trials (2h) - Versy"],
   ["120255534469740450", "FR - iOS - Initial Conv (30m) - Versy"],
   ["120255552638450450", "FR - Android - Initial Conv (30m) - Versy"],
-  ["120255574973160450", "ES - iOS - Initial Conv - Versy"],
+  [VERSY_META_SPAIN_CAMPAIGN.id, VERSY_META_SPAIN_CAMPAIGN.name],
   ["120255581722590450", "FR - iOS - Initial Conv - Versy"],
 ].map(([id, label]) => ({ id, label, country: label.slice(0, 2), platform: label.includes("Android") ? "android" : "ios" }));
 

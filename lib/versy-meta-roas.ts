@@ -1,5 +1,7 @@
 import { versionCohortConversions } from "./version-cohort-conversions";
 
+export const VERSY_META_SPAIN_CAMPAIGN = { id: "120255574973160450", name: "ES - iOS - Initial Conv - Versy" } as const;
+
 export const VERSY_META_MARKETS = [
   { code: "FR", name: "France", flag: "🇫🇷", campaigns: [
     { id: "120255328753620450", name: "FR - Trials - Versy" },
@@ -9,6 +11,7 @@ export const VERSY_META_MARKETS = [
   { code: "DE", name: "Germany", flag: "🇩🇪", campaigns: [
     { id: "120255328782510450", name: "DE - Trials - Versy - Copy" },
   ] },
+  { code: "ES", name: "Spain", flag: "🇪🇸", campaigns: [VERSY_META_SPAIN_CAMPAIGN] },
 ] as const;
 export type RoasMarket = { code: string; campaigns: readonly { id: string }[] };
 const DAY = 86_400_000;

@@ -7,7 +7,7 @@ import { buildAppCountryComparisons } from "../../lib/app-country-comparisons";
 import VersyPaywallComparisonPanel from "../../components/analytics/VersyPaywallComparisonPanel";
 import { VERSY_YEARLY_PRICES } from "../../lib/versy-yearly-price-cohorts";
 import { VERSY_HARD_PAYWALL_EXPERIMENT, VERSY_FIXED_YEARLY_PRICE } from "../../lib/versy-paywall-policy";
-import { VERSY_META_ONBOARDING_EXPERIMENT } from "../../lib/versy-onboarding-routes";
+import { VERSY_META_ONBOARDING_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "../../lib/versy-onboarding-routes";
 
 const hour = 3_600_000, start = Date.parse("2026-10-20T00:00:00Z"), asOf = start + 72 * hour;
 const install = (appUserId: string, extra = {}) => ({ appUserId, country: "US", appVersion: "1.2.6", installedAt: start, ...extra });
@@ -24,6 +24,15 @@ const enrollment = (extra = {}) => JSON.stringify({ schema: 1, environment: "pro
   experiment: "versy_onboarding_outcomes_v1", experimentName: "Onboarding outcomes",
   variant: "bible_widget", variantName: "Bible Widget", paywall: "bible_widget", language: "en",
   assignedAt: start, randomized: false, variantCount: 3, expectedProduct: VERSY_YEARLY_PRICES[0].productID, ...extra });
+
+test("current iOS route assignments without a note record remain in the paywall flow cohort", () => {
+  const attrs = new Map([["current", assignment({ onboarding_experiment_id: VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT })]]);
+  const report = buildVersyPaywallComparison([install("current", { appVersion: "1.3.8" })],
+    [event("current", { periodType: "normal", netProceeds: 20 })], attrs, asOf);
+  assert.equal(report.rows.find((row) => row.version === "hard")?.installs, 1);
+  assert.equal(report.noteExperiment?.flows.rows.find((row) => row.version === "bible_widget")?.conversions?.global.proceeds, 20);
+  assert.ok(report.noteExperiment?.overall.rows.every((row) => row.installs === 0));
+});
 
 test("fixed hard rollout includes both Widgets, preserves original outcomes and leaves Scroll dismissible", () => {
   const fixed = {
@@ -201,17 +210,17 @@ test("expiry and missing data are explicit, and no immature user is counted as a
 
 test("country slicing rebuilds the comparison, retaining anonymous transaction follow-ups", () => {
   const report = buildAppCountryComparisons({ appId: "versy", asOf, journey: null,
-    countries: [{ country: "US", proceeds: 0 }, { country: "FR", proceeds: 0 }, { country: "DE", proceeds: 0 }],
-    installs: [install("us"), install("fr", { country: "FR" }), install("de", { country: "DE" })],
-    attributes: new Map([["us", assignment()], ["fr", assignment({ country: "FR" })], ["de", assignment({ country: "DE" })]]),
-    events: [event("us"), event("fr"), event("de"), event("", { originalTransactionId: "us", name: "cancellation", eventTs: start + 30 * hour })],
+    countries: [{ country: "ES", proceeds: 0 }, { country: "FR", proceeds: 0 }, { country: "DE", proceeds: 0 }],
+    installs: [install("es", { country: "ES" }), install("fr", { country: "FR" }), install("de", { country: "DE" })],
+    attributes: new Map([["es", assignment({ country: "ES" })], ["fr", assignment({ country: "FR" })], ["de", assignment({ country: "DE" })]]),
+    events: [event("es"), event("fr"), event("de"), event("", { originalTransactionId: "es", name: "cancellation", eventTs: start + 30 * hour })],
   });
-  assert.equal(report.slices.US.versyPaywallComparison!.checkpoints.hard[1].uncancelledTrials, 0);
+  assert.equal(report.slices.ES.versyPaywallComparison!.checkpoints.hard[1].uncancelledTrials, 0);
   assert.equal(report.slices.FR.versyPaywallComparison!.checkpoints.hard[1].uncancelledTrials, 1);
   assert.equal(report.slices.DE.versyPaywallComparison!.status, "ready");
   assert.equal(report.slices.DE.versyPaywallComparison!.rows[0].conversions!.global.trials, 1);
   assert.equal(report.slices.DE.versyPaywallComparison!.noteExperiment!.flows.rows.find((row) => row.version === "bible_widget")!.installs, 1);
-  const html = renderToStaticMarkup(createElement(VersyPaywallComparisonPanel, { report: report.slices.US.versyPaywallComparison! }));
+  const html = renderToStaticMarkup(createElement(VersyPaywallComparisonPanel, { report: report.slices.ES.versyPaywallComparison! }));
   assert.ok(html.indexOf("Onboarding paywalls") < html.indexOf("Paywall flows · note variants"));
   assert.match(html, /Hard Widget/);
   assert.match(html, /Installed on v1\.2\.6\+/);

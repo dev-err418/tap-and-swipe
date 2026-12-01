@@ -5,8 +5,9 @@ import { DashboardCard } from "./DashboardCard";
 import { JourneyVersionComparison } from "./UserJourneyFunnel";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
 import type { VersyPaywallComparison } from "@/lib/versy-paywall-comparison";
-export default function VersyPaywallComparisonPanel({ report, cohortLabel = experimentCohortLabel("versy") }: {
-  report: VersyPaywallComparison | null; cohortLabel?: string | null;
+import type { VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
+export default function VersyPaywallComparisonPanel({ report, cohortLabel = experimentCohortLabel("versy"), platform = "ios" }: {
+  report: VersyPaywallComparison | null; cohortLabel?: string | null; platform?: VersyAnalyticsPlatform;
 }) {
   return <>
     {report?.scrollAccess && <DashboardCard title="Scroll paywall · 50% hard / 50% current soft" contentClassName="pt-0">
@@ -27,6 +28,6 @@ export default function VersyPaywallComparisonPanel({ report, cohortLabel = expe
           allUsersOnly showInstallPaid showRefundRate />
       </>}
   </DashboardCard>
-    {report?.noteExperiment && <VersyPaywallNotePanel report={report.noteExperiment} />}
+    {report?.noteExperiment && <VersyPaywallNotePanel report={report.noteExperiment} retired={platform === "ios"} />}
   </>;
 }

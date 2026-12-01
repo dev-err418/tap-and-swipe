@@ -98,12 +98,12 @@ test("Versy maps fixed hard Widget paywalls and one price without counting them 
   assert.deepEqual(map.tests[2].branches.map((branch) => branch.id), [
     "com.arthurbuildsstuff.bible.yearly_4999",
   ]);
-  assert.equal(map.tests[3].planned, true);
+  assert.equal(map.tests[3].retired, true);
   assert.deepEqual(map.tests[3].branches.map((branch) => branch.id), ["control", "note"]);
   assert.equal(map.combinations?.length, 6);
   assert.ok(map.combinations?.every((branch) => branch.id.startsWith("scroll_the_bible") && branch.percent === 100 / 6));
   assert.ok(map.tests.every((row) => row.branches.every((branch) => branch.id !== "yearly_weekly")));
-  assert.equal(appExperimentFlow("versy")?.nodes.filter((node) => node.experimentId).length, 5);
+  assert.equal(appExperimentFlow("versy")?.nodes.filter((node) => node.experimentId).length, 3);
   assert.equal(activeABTestCount("versy"), 2);
 });
 

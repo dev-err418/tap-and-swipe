@@ -8,7 +8,7 @@ import { JourneyVersionComparison } from "./UserJourneyFunnel";
 import type { VersyNoteReport } from "@/lib/versy-paywall-note";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
 
-export default function VersyPaywallNotePanel({ report }: { report: VersyNoteReport }) {
+export default function VersyPaywallNotePanel({ report, retired = true }: { report: VersyNoteReport; retired?: boolean }) {
   const [preview, setPreview] = useState<string | null>(null);
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
   const openPreview = (key: string, trigger: HTMLButtonElement) => {
@@ -16,37 +16,40 @@ export default function VersyPaywallNotePanel({ report }: { report: VersyNoteRep
     setPreview(key);
   };
   const withNote = preview === "note" || !!preview?.endsWith("_note");
+  const historicalRows = retired ? report.flows.rows.filter((row) => row.version.endsWith("_note")).map((row) => row.version) : undefined;
   return <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
     <DashboardCard title="Paywall flows · note variants" contentClassName="pt-0"
       action={<span className="text-xs text-muted-foreground"
         title="These results compare observed proceeds across flows and include historical users.">
-        Descriptive comparison · {experimentCohortLabel("versy")}
+        {retired && "Hatched rows show retired note variants · "}{experimentCohortLabel("versy")}
       </span>}>
-      {report.flows.warnings.map((warning) => <p key={warning} role="status" className="pb-2 text-xs text-muted-foreground">{warning}</p>)}
       <JourneyVersionComparison cohorts={report.flows.rows} rowLabels={report.flows.labels} rowHeading="Flow"
-        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} />
+        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} historicalRows={historicalRows} />
     </DashboardCard>
-    <DashboardCard title="Team note A/B test" contentClassName="pt-0">
-      {report.overall.warnings.map((warning) => <p key={warning} role="status" className="text-xs text-muted-foreground">{warning}</p>)}
+    <DashboardCard id={retired ? "versy-team-note-test" : undefined} title="Team note A/B test" contentClassName="pt-0"
+      action={retired && <span className="text-xs text-muted-foreground">Retired in iOS 1.3.8 · Historical results</span>}>
       <JourneyVersionComparison cohorts={report.overall.rows} rowLabels={report.overall.labels} rowHeading="Note treatment"
-        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} />
-      <p className="mt-2 text-xs text-muted-foreground">Note seen: {report.reached.note.note} · Continued: {report.reached.note.continued} · Reached paywall: {report.reached.note.paywall}</p>
-      <button type="button" className="mt-3 text-sm underline underline-offset-4" onClick={(event) => openPreview("note", event.currentTarget)}>Preview reviews and note</button>
-    </DashboardCard>
-    <DashboardCard title="Old note vs new note" contentClassName="pt-0"
-      action={<span className="text-xs text-muted-foreground">Note viewers only · Before/after</span>}>
-      {!report.imageVersions || report.imageVersions.status === "unavailable"
-        ? <p role="status" className="py-2 text-sm text-muted-foreground">Note image reporting is unavailable. Refresh to retry.</p>
-        : <>
-          {report.imageVersions.warnings.map((warning) => <p key={warning} role="status" className="pb-2 text-xs text-muted-foreground">{warning}</p>)}
-          <JourneyVersionComparison cohorts={report.imageVersions.rows} rowLabels={report.imageVersions.labels} rowHeading="Note image"
-            allUsersOnly showInstallPaid showRefundRate />
-        </>}
+        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} historicalRows={retired ? "all" : undefined} />
+      <section className="mt-4 space-y-3 border-t border-foreground/[0.08] pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h3 className="text-xs font-semibold text-foreground">Old note vs new note</h3>
+          <span className="text-xs text-muted-foreground">Note viewers only · Before/after</span>
+        </div>
+        {!report.imageVersions || report.imageVersions.status === "unavailable"
+          ? <p role="status" className="py-2 text-sm text-muted-foreground">Note image reporting is unavailable. Refresh to retry.</p>
+          : <>
+            {report.imageVersions.warnings.map((warning) => <p key={warning} role="status" className="text-xs text-muted-foreground">{warning}</p>)}
+            <JourneyVersionComparison cohorts={report.imageVersions.rows} rowLabels={report.imageVersions.labels} rowHeading="Note image"
+              allUsersOnly showInstallPaid showRefundRate historicalRows={retired ? "all" : undefined} />
+          </>}
+      </section>
     </DashboardCard>
     <DialogContent className="max-h-[95dvh] overflow-auto sm:max-w-3xl"
       onCloseAutoFocus={(event) => { event.preventDefault(); previewTrigger.current?.focus(); }}>
       <DialogHeader><DialogTitle>{withNote ? "Reviews → note → paywall" : "Reviews → paywall"}</DialogTitle>
-        <DialogDescription>Both variants keep the existing reviews without an App Store rating prompt. {withNote ? "The team note follows for 50% of new assignments." : "50% of new assignments skip the team note."} Then the user continues through their assigned Widget or Bible Scroll paywall flow. Screens shown in English.</DialogDescription>
+        <DialogDescription>{retired
+          ? "Historical iOS test preview. Both arms showed reviews before the assigned Widget or Bible Scroll paywall flow. iOS 1.3.8 skips the team note."
+          : "Both variants show reviews before the assigned Widget or Bible Scroll paywall flow. The note arm also shows the team note."} Screens shown in English.</DialogDescription>
       </DialogHeader>
       <div className="flex gap-4 overflow-x-auto">
         {["reviews", ...(withNote ? ["team-note"] : [])].map((screen, index) => <figure key={screen} className="min-w-0 flex-1">

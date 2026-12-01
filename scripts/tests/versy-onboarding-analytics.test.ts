@@ -36,20 +36,15 @@ test("current funnel includes the optional benefits branch and explicit producti
   assert.equal(report.variants.find((row) => row.key === "scroll_the_bible")?.completionShare, 0.4);
 });
 
-test("both note variants keep their route-specific paywall", () => {
+test("the active iOS map connects reviews directly to the paywall routes", () => {
   const flow = appExperimentFlow("versy")!;
-  for (const route of ["scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos", "bible_widget_shorter"]) {
+  for (const route of ["scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"]) {
     assert.deepEqual(flow.edges.filter((edge) => edge.from === route).map((edge) => edge.to), ["reviews"]);
   }
-  for (const id of ["note-control", "note-note"]) {
-    assert.equal(flow.edges.find((edge) => edge.from === id && edge.to === "scroll-trial")?.label, "Scroll");
-    assert.deepEqual(flow.edges.filter((edge) => edge.from === id && edge.to.startsWith("access-")).map((edge) => edge.label), ["Widget · 100%"]);
-  }
-  assert.equal(flow.edges.filter((edge) => edge.from === "scroll-trial").length, 1);
-  assert.deepEqual(flow.edges.filter((edge) => edge.from === "start").map((edge) => edge.label), ["33.33%", "22.22%", "22.22%", "22.22%"]);
+  assert.deepEqual(flow.edges.filter((edge) => edge.from === "reviews").map((edge) => [edge.to, edge.label]),
+    [["access-hard", "50%"], ["access-dismissible", "50%"]]);
+  assert.ok(flow.nodes.every((node) => !node.id.startsWith("note-")));
   assert.deepEqual(flow.nodes.filter((node) => node.id.startsWith("price-")).map((node) => node.label), ["$49.99/year (7d)"]);
-  assert.equal(flow.nodes.find((node) => node.id === "scroll-trial")?.detail, "Dismissible · yearly + weekly");
-  assert.ok(!flow.nodes.some((node) => node.id === "access-dismissible"));
   assert.ok(flow.nodes.filter((node) => /^(price-|access-)/.test(node.id)).every((node) => !node.experimentId));
   assert.ok(flow.nodes.every((node) => node.y < flow.height));
 });

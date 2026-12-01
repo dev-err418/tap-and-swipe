@@ -27,8 +27,19 @@ test("top three countries rank period proceeds, excluding unknown countries with
   assert.deepEqual(analyticsCountryOptions("poky", []), []);
 });
 
+test("Versy puts Spain in the former US shortcut while keeping the other ranked markets", () => {
+  const rows = [
+    { country: "FR", proceeds: 300 }, { country: "US", proceeds: 200 },
+    { country: "DE", proceeds: 100 }, { country: "es", proceeds: 20 },
+  ];
+  assert.deepEqual(analyticsCountryOptions("versy", rows), [
+    { code: "FR", proceeds: 300 }, { code: "ES", proceeds: 20 }, { code: "DE", proceeds: 100 },
+  ]);
+});
+
 for (const appId of ["glow", "poky", "versy"] as const) {
   test(`${appId} country comparisons preserve nonpayers and anonymous subscription outcomes without cross-country leakage`, () => {
+    const firstCountry = appId === "versy" ? "ES" : "US";
     const secondCountry = appId === "versy" ? "FR" : "MX";
     const definition = userJourneyDefinition(appId)!;
     const variant = definition.variants[0].key;
@@ -47,23 +58,23 @@ for (const appId of ["glow", "poky", "versy"] as const) {
       { variant, key: ASSIGNED_KEY, users: assigned }, { variant, key: definition.variants[0].steps[0].attribute, users: assigned },
     ]);
     const report = buildAppCountryComparisons({ appId, asOf,
-      countries: [{ country: "US", proceeds: 10 }, { country: secondCountry, proceeds: 30 },
+      countries: [{ country: firstCountry, proceeds: 10 }, { country: secondCountry, proceeds: 30 },
         ...(appId === "versy" ? [{ country: "MX", proceeds: 100 }] : [])],
-      installs: [install("payer", "US", definition.minimumInstallVersion ?? experimentMinimumInstallVersion(appId)),
-        install("free", "US", definition.minimumInstallVersion ?? experimentMinimumInstallVersion(appId)),
+      installs: [install("payer", firstCountry, definition.minimumInstallVersion ?? experimentMinimumInstallVersion(appId)),
+        install("free", firstCountry, definition.minimumInstallVersion ?? experimentMinimumInstallVersion(appId)),
         install("second-payer", secondCountry, definition.minimumInstallVersion ?? experimentMinimumInstallVersion(appId)),
-        install("old", "FR", "1.0.0"), install("old", "US", experimentMinimumInstallVersion(appId), start + day)],
+        install("old", "FR", "1.0.0"), install("old", firstCountry, experimentMinimumInstallVersion(appId), start + day)],
       events: [event("payer", { periodType: "trial", netProceeds: 0, expiresAt: start + 8 * day }),
         event("", { originalTransactionId: "payer", transactionId: "paid", name: "renewal", netProceeds: 12, eventTs: start + 8 * day }),
         event("", { originalTransactionId: "payer", transactionId: "paid", name: "cancellation", isRefund: true, netProceeds: -2, eventTs: start + 9 * day }),
         event("second-payer")],
       attributes: new Map(["payer", "free", "second-payer", "old"].map((id) => [id, attrs])),
-      journey: journey(3), journeyCountries: { US: journey(2), [secondCountry]: journey(1) },
+      journey: journey(3), journeyCountries: { [firstCountry]: journey(2), [secondCountry]: journey(1) },
     });
     assert.deepEqual(report.options, appId === "versy"
-      ? [{ code: "MX", proceeds: 100 }, { code: "FR", proceeds: 30 }, { code: "US", proceeds: 10 }]
+      ? [{ code: "MX", proceeds: 100 }, { code: "FR", proceeds: 30 }, { code: "ES", proceeds: 10 }]
       : [{ code: "MX", proceeds: 30 }, { code: "US", proceeds: 10 }]);
-    for (const [code, installs, proceeds] of [["US", 2, 10], [secondCountry, 1, 30]] as const) {
+    for (const [code, installs, proceeds] of [[firstCountry, 2, 10], [secondCountry, 1, 30]] as const) {
       const slice = report.slices[code];
       assert.equal(slice.userJourney!.variants[0].assigned, installs);
       assert.equal(slice.userJourney!.variants[0].steps[0].users, installs);
@@ -72,22 +83,21 @@ for (const appId of ["glow", "poky", "versy"] as const) {
       const metric = comparison.rows[0].conversions!.global;
       assert.equal(metric.installs, installs);
       assert.equal(metric.proceeds, proceeds);
-      assert.equal(metric.refunds, code === "US" ? 1 : 0);
+      assert.equal(metric.refunds, code === firstCountry ? 1 : 0);
       if (appId === "glow") {
         assert.equal(slice.paywallCohortComparisons!.prices.rows[0].conversions!.global.proceeds, proceeds);
         assert.equal(slice.paywallCohortComparisons!.flowPrices.rows[0].conversions!.global.proceeds, proceeds);
       }
-      if (appId !== "poky") assert.equal(slice.trialCancelTiming!.trials, code === "US" ? 1 : 0);
+      if (appId !== "poky") assert.equal(slice.trialCancelTiming!.trials, code === firstCountry ? 1 : 0);
     }
     assert.doesNotMatch(JSON.stringify(report), /appUserId|originalTransactionId|transactionId/);
     const html = renderToStaticMarkup(createElement(AppOverviewPanel, { appId, installs: 3, windowLabel: "Last 7 days",
       trend: [], countries: [], plans: [], retention: [], countryComparisons: report }));
     assert.match(html, /role="group" aria-label="Country"/);
     assert.match(html, /aria-pressed="true"[^>]*><span[^>]*>🌍<\/span>All countries/);
-    assert.match(html, /United States/);
     if (appId === "versy") {
-      assert.match(html, /All countries[\s\S]*Mexico[\s\S]*France[\s\S]*United States/);
-      assert.doesNotMatch(html, /🇩🇪/);
+      assert.match(html, /All countries[\s\S]*Mexico[\s\S]*France[\s\S]*Spain/);
+      assert.doesNotMatch(html, /United States|🇩🇪/);
     } else {
       assert.match(html, /Mexico[\s\S]*United States/);
     }
@@ -148,7 +158,8 @@ for (const appId of ["glow", "poky", "versy"] as const) {
       money("US", null, 1), money("US", Number.NaN, 1),
     ], now);
     assert.deepEqual(analyticsCountryOptions(appId, rows), [
-      { code: "JP", proceeds: 80 }, { code: "CA", proceeds: 70 }, { code: "GB", proceeds: 50 },
+      { code: "JP", proceeds: 80 }, { code: "CA", proceeds: 70 },
+      appId === "versy" ? { code: "ES", proceeds: 0 } : { code: "GB", proceeds: 50 },
     ]);
   });
 }

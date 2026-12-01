@@ -158,6 +158,7 @@ export type MobileAppExperiment = {
   elapsedDays?: number;
   /** False for descriptive version/cohort comparisons that are not randomized trials. */
   randomized?: boolean;
+  retired?: boolean;
   planningNote?: string;
   languageComparisons?: { language: string; label: string; variants: MobileAppExperimentVariant[] }[];
   languageVariants?: Record<string, MobileAppExperimentVariant[]>;
@@ -421,7 +422,7 @@ async function getSuperwallAppAnalytics(
 ): Promise<MobileAppAnalytics> {
   const versyDetail = includeCountries && app.id === "versy";
   const cacheKey = `${app.id}:${period}:${includeCountries ? "detail" : "list"}${sessions ? "" : ":nosessions"}${includeReports ? "" : ":data"}:install-v${experimentMinimumInstallVersion(app.id) ?? "all"}${app.id === "poky" ? ":offer-merged-flows-us-hp-20261025" : app.id === "versy" ? ":yearly-recovery-prices-20261118" : ":yearly-trial3-20261023"}:${app.id === "poky" ? "keyword-cohorts-v2" : "keyword-cohorts-v3-matched-roas"}${versyDetail ? ":note-languages-v2:meta-onboarding" : ""}${includeCountries ? ":monthly-country-picker-v1" : ""}`;
-  const detailRevision = includeCountries && app.id === "glow" ? ":france-prices-no-note-v1" : "";
+  const detailRevision = versyDetail ? ":spain-country-picker-v1" : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1" : "";
   return analyticsSnapshot(`mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`, () =>
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
     project: includeReports ? undefined : compactAppDataView,

@@ -138,7 +138,7 @@ function journeyVariantLabel(variant: UserJourneyVariantResult) {
   return variant.family && variant.family !== variant.label ? `${variant.family} · ${variant.label}` : variant.label;
 }
 
-export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, onRowClick, clickableRows }: {
+export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, onRowClick, clickableRows, historicalRows }: {
   cohorts: JourneyVersionCohort[];
   showOfferBreakdown?: boolean;
   allUsersOnly?: boolean;
@@ -152,6 +152,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
   showArpuGraph?: boolean;
   onRowClick?: (key: string, trigger: HTMLButtonElement) => void;
   clickableRows?: readonly string[];
+  historicalRows?: "all" | readonly string[];
 }) {
   const audiences = allUsersOnly ? [{ key: "global", label: "All users" }] as const : splitAdSources
     ? [{ key: "global", label: "All users" }, { key: "metaAds", label: "Meta Ads" }, { key: "asa", label: "ASA" }, { key: "nonAds", label: "Organic" }] as const
@@ -168,6 +169,10 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
     ...(showInstallPaid ? ["installPaid"] as const : []),
   ];
   if (!cohorts.length) return <p className="text-sm text-muted-foreground">No known first-seen versions in this install window.</p>;
+  const isHistorical = (version: string) => historicalRows === "all" || historicalRows?.includes(version);
+  const displayCohorts = historicalRows && historicalRows !== "all"
+    ? [...cohorts.filter(({ version }) => !isHistorical(version)), ...cohorts.filter(({ version }) => isHistorical(version))]
+    : cohorts;
   return <Tooltip.Provider delayDuration={150}><div className="space-y-3">
     <div className="min-w-0 overflow-x-auto rounded-xl border border-foreground/[0.06] scrollbar-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={rowHeading === "First version" ? "Conversions by first-seen version" : `Conversions by ${rowHeading.toLowerCase()}`} tabIndex={0}>
       <table className="w-full text-left text-xs" style={{ minWidth: 136 + audiences.length * ((216 + fields.length * 112) + (showAppuComparison ? showArpuGraph ? 540 : 176 : 0) + (showRefundRate ? 112 : 0)) }}>
@@ -199,7 +204,8 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
           </tr>
         </thead>
         <tbody className="[&>tr>td]:py-2 [&>tr>th]:py-2">
-          {cohorts.map((cohort) => <tr key={cohort.version} className="border-t border-foreground/[0.06]">
+          {displayCohorts.map((cohort) => <tr key={cohort.version} className={cn("border-t border-foreground/[0.06]",
+            isHistorical(cohort.version) && "analytics-hatched-row")}>
             <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card px-4 py-4 font-medium">
               {onRowClick && (!clickableRows || clickableRows.includes(cohort.version)) ? <button type="button" aria-haspopup="dialog" aria-label={`View screens for ${labelFor(cohort.version)}`}
                 className="cursor-pointer rounded-sm text-left underline decoration-foreground/20 underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import VersyPaywallNotePanel from "../../components/analytics/VersyPaywallNotePanel";
 import { buildVersyNoteReport, parseVersyNoteAssignment, versyNoteExperiment, VERSY_NOTE_ATTRIBUTE, VERSY_NOTE_EXPERIMENT, VERSY_NOTE_FLOWS, type VersyNoteAssignment } from "../../lib/versy-paywall-note";
-import { appExperimentFlow } from "../../lib/app-experiment-flow";
+import { appExperimentMap } from "../../lib/app-experiment-map";
 import { buildAppCountryComparisons } from "../../lib/app-country-comparisons";
 import { buildVersyPaywallComparison, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE } from "../../lib/versy-paywall-comparison";
 
@@ -36,7 +36,7 @@ test("old versus new note compares actual first views, retains nonbuyers and exc
     ["unknown", attrs({ viewedAt: start + 2000, noteRevision: "future-image" })],
     ["sandbox", attrs({ viewedAt: start + 2000 }, "sandbox")],
   ]);
-  const installs = [...attributes.keys()].map((id) => ({ ...install(id), appVersion: "1.3.6" }));
+  const installs = [...attributes.keys()].map((id) => ({ ...install(id, start, "ES"), appVersion: "1.3.6" }));
   const events = [event("old"), event("new"),
     event("new", { name: "renewal", transactionId: "old-renewal", eventTs: start + 3 * day }),
     event("new", { originalTransactionId: "new-chain", transactionId: "new", eventTs: start + 4 * day, netProceeds: 20 }),
@@ -48,14 +48,15 @@ test("old versus new note compares actual first views, retains nonbuyers and exc
   assert.equal(report.imageVersions.rows[1].conversions!.global.refunds, 1);
   assert.equal(report.imageVersions.warnings.length, 1);
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report }));
+  assert.equal((html.match(/data-slot="card"/g) ?? []).length, 2);
   const block = html.slice(html.indexOf("Old note vs new note"));
   assert.match(block, /Note viewers only/);
   assert.match(block, /Old note/);
   assert.match(block, /New note/);
   assert.doesNotMatch(block, /Win %|APPU lift|readiness/);
   const country = buildAppCountryComparisons({ appId: "versy", installs, events, attributes,
-    countries: [{ country: "US", proceeds: 27 }], asOf, journey: null });
-  assert.deepEqual(country.slices.US.versyPaywallComparison!.noteExperiment!.imageVersions, report.imageVersions);
+    countries: [{ country: "ES", proceeds: 27 }], asOf, journey: null });
+  assert.deepEqual(country.slices.ES.versyPaywallComparison!.noteExperiment!.imageVersions, report.imageVersions);
 });
 
 test("note image comparison waits for new exposures and filters by view date", () => {
@@ -114,7 +115,15 @@ test("flow totals pool historical no-note users with new controls while A/B resu
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report }));
   assert.match(html, /Installed on v1\.2\.6\+/);
   const flowTable = html.split("Team note A/B test")[0];
-  assert.match(flowTable, /Descriptive comparison/);
+  assert.match(flowTable, /Hatched rows show retired note variants/);
+  assert.equal((flowTable.match(/analytics-hatched-row/g) ?? []).length, VERSY_NOTE_FLOWS.length);
+  assert.deepEqual([...flowTable.matchAll(/aria-label="View screens for ([^"]+)"/g)].map((match) => match[1]), [
+    ...VERSY_NOTE_FLOWS.map(({ label }) => label),
+    ...VERSY_NOTE_FLOWS.map(({ label }) => `${label} + note`),
+  ]);
+  assert.match(html, /Retired in iOS 1\.3\.8 · Historical results/);
+  const active = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, retired: false }));
+  assert.doesNotMatch(active, /analytics-hatched-row|Retired in iOS/);
   assert.match(flowTable, />APPU lift<\/th>/);
   assert.match(flowTable, />Win %<\/th>/);
   assert.match(flowTable, /aria-label="Bible Widget: APPU baseline\./);
@@ -129,6 +138,9 @@ test("invalid saved note assignments cannot be relabelled as historical users", 
   ]), asOf).noteExperiment!;
   assert.equal(report.flows.rows.find((r) => r.version === "bible_widget")!.installs, 1);
   assert.equal(report.flows.warnings.length, 1);
+  assert.equal(report.overall.warnings.length, 1);
+  const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report }));
+  assert.doesNotMatch(html, /invalid team-note assignments were excluded|Note seen:|Continued:|Reached paywall:|Preview reviews and note/);
   assert.deepEqual(report.overall.rows.map((r) => r.installs), [0, 0]);
 });
 
@@ -152,12 +164,14 @@ test("French note assignments and their trials are counted in the France picker 
   assert.deepEqual(experiment.languageVariants?.fr.map((row) => [row.installs, row.trials]), [[1, 0], [1, 1]]);
 });
 
-test("reviews are shared before the 50/50 test and both arms keep the existing paywall paths", () => {
-  const flow = appExperimentFlow("versy")!;
-  assert.deepEqual(flow.edges.filter((e) => e.from === "reviews").map((e) => [e.to, e.label]), [["note-control", "50%"], ["note-note", "50%"]]);
-  for (const treatment of ["note-control", "note-note"]) {
-    assert.deepEqual(flow.edges.filter((e) => e.from === treatment).map((e) => e.to), ["access-hard", "access-dismissible"]);
-  }
+test("the historical note report retains its two randomized arms without a live allocation", () => {
+  const definition = appExperimentMap("versy")?.tests.find((test) => test.id === VERSY_NOTE_EXPERIMENT);
+  assert.equal(definition?.retired, true);
+  assert.deepEqual(definition?.branches.map((branch) => [branch.id, branch.percent]), [["control", 50], ["note", 50]]);
+  const report = versyNoteExperiment({ installs: [], events: [], attributes: new Map(), startMs: start, endMs: end }, asOf);
+  assert.equal(report.retired, true);
+  assert.equal(report.randomized, true);
+  assert.deepEqual(report.variants.map((variant) => variant.key), ["control", "note"]);
 });
 
 test("strict production records reject missing, corrupt, future and impossible milestones", () => {

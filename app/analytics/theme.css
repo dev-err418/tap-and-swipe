@@ -33,6 +33,10 @@
 
 .analytics-canvas { background-color: var(--background); }
 
+.analytics-canvas :is(.analytics-hatched, .analytics-hatched-row > th, .analytics-hatched-row > td) {
+  background-image: repeating-linear-gradient(125deg, transparent 0 11px, color-mix(in srgb, var(--foreground) 7%, transparent) 11px 12px);
+}
+
 :root:has(.analytics-canvas) .dashboard-tooltip-shadow {
   box-shadow: 0 4px 24px rgb(0 0 0 / 16%), 0 0 0 1px var(--border);
 }

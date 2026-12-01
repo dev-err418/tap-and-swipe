@@ -96,14 +96,14 @@ test("current tests reject invalid metadata independently and use their own assi
 });
 
 test("country filters apply to both new price tests", () => {
-  const attributes = new Map([["fr", currentAssignment(1, 0)], ["de", currentAssignment(2, 1)], ["us", currentAssignment(0, 1)]]);
+  const attributes = new Map([["fr", currentAssignment(1, 0)], ["de", currentAssignment(2, 1)], ["es", currentAssignment(0, 1)]]);
   const result = buildAppCountryComparisons({ appId: "versy", asOf, journey: null, attributes,
     installs: [...attributes.keys()].map((id) => ({ ...install(id), country: id.toUpperCase() })),
-    countries: [{ country: "FR", proceeds: 12 }, { country: "DE", proceeds: 12 }, { country: "US", proceeds: 12 }], events: [],
+    countries: [{ country: "FR", proceeds: 12 }, { country: "DE", proceeds: 12 }, { country: "ES", proceeds: 12 }], events: [],
   });
   assert.deepEqual(result.slices.FR.yearlyPriceComparison!.current.rows.map((r) => r.installs), [0, 1, 0]);
   assert.deepEqual(result.slices.DE.yearlyPriceComparison!.recovery.rows.map((r) => r.installs), [0, 1]);
-  assert.deepEqual(result.slices.US.yearlyPriceComparison!.current.rows.map((r) => r.installs), [1, 0, 0]);
+  assert.deepEqual(result.slices.ES.yearlyPriceComparison!.current.rows.map((r) => r.installs), [1, 0, 0]);
 });
 
 test("fixed rollout is isolated from both historical price arms, including after an upgrade", () => {
@@ -133,14 +133,14 @@ test("fixed rollout is isolated from both historical price arms, including after
 });
 
 test("country slices retain the same fixed-versus-historical separation", () => {
-  const attributes = new Map([["us-fixed", fixedAssignment()], ["fr-fixed", fixedAssignment()], ["us-old", assignment(1)]]);
+  const attributes = new Map([["es-fixed", fixedAssignment()], ["fr-fixed", fixedAssignment()], ["es-old", assignment(1)]]);
   const result = buildAppCountryComparisons({ appId: "versy", asOf, journey: null, attributes,
-    installs: [...attributes.keys()].map((id) => ({ ...install(id), country: id.startsWith("fr") ? "FR" : "US" })),
-    countries: [{ country: "US", proceeds: 12 }, { country: "FR", proceeds: 6 }],
+    installs: [...attributes.keys()].map((id) => ({ ...install(id), country: id.startsWith("fr") ? "FR" : "ES" })),
+    countries: [{ country: "ES", proceeds: 12 }, { country: "FR", proceeds: 6 }],
     events: [],
   });
-  assert.deepEqual(result.slices.US.yearlyPriceComparison!.rows.map((r) => r.installs), [0, 1]);
-  assert.equal(result.slices.US.yearlyPriceComparison!.rollout.rows[0].installs, 1);
+  assert.deepEqual(result.slices.ES.yearlyPriceComparison!.rows.map((r) => r.installs), [0, 1]);
+  assert.equal(result.slices.ES.yearlyPriceComparison!.rollout.rows[0].installs, 1);
   assert.equal(result.slices.FR.yearlyPriceComparison!.rollout.rows[0].installs, 1);
 });
 

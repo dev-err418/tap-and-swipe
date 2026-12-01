@@ -3,8 +3,8 @@ import { marketCountry } from "./analytics-markets";
 
 export type AnalyticsCountryOption = { code: string; proceeds: number };
 
-/** Rank normalized countries by net proceeds, using the same rule for every app. */
-export function analyticsCountryOptions(_appId: "glow" | "poky" | "versy", countries: { country: string; proceeds: number }[]): AnalyticsCountryOption[] {
+/** Rank normalized countries by net proceeds. Versy reserves the US shortcut for Spain. */
+export function analyticsCountryOptions(appId: "glow" | "poky" | "versy", countries: { country: string; proceeds: number }[]): AnalyticsCountryOption[] {
   const totals = new Map<string, number>();
   for (const row of countries) {
     const code = marketCountry(row.country);
@@ -12,8 +12,14 @@ export function analyticsCountryOptions(_appId: "glow" | "poky" | "versy", count
       totals.set(code, (totals.get(code) ?? 0) + row.proceeds);
     }
   }
-  return [...totals].map(([code, proceeds]) => ({ code, proceeds }))
-    .sort((a, b) => b.proceeds - a.proceeds || a.code.localeCompare(b.code)).slice(0, 3);
+  const ranked = [...totals].map(([code, proceeds]) => ({ code, proceeds }))
+    .sort((a, b) => b.proceeds - a.proceeds || a.code.localeCompare(b.code));
+  if (appId !== "versy") return ranked.slice(0, 3);
+
+  const options = ranked.filter(({ code }) => code !== "US" && code !== "ES").slice(0, 2);
+  const usIndex = ranked.findIndex(({ code }) => code === "US");
+  options.splice(usIndex >= 0 ? usIndex : options.length, 0, { code: "ES", proceeds: totals.get("ES") ?? 0 });
+  return options;
 }
 
 /** Rank transaction proceeds in the last 30 days, independent of install or UI date filters. */
