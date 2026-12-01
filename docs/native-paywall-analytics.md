@@ -670,6 +670,8 @@ iOS 1.3.8 skips the team note and stops enrollment in France on Full and Short W
 
 The iOS User journey table hatches all three historical Scroll rows in every market view. Their results and screen previews remain available. New installs use the `versy_onboarding_widget_v5` experiment, split evenly between Full and Short Widget. Users redirected from incomplete Scroll onboarding stay outside the new experiment.
 
+In Onboarding paywalls, Hard Widget is the current access mode for both Widget routes. The three historical Scroll rows and Dismissible Widget are hatched in all iOS market views and keep their original metrics.
+
 Eligible users receive an independent assignment at Welcome and enroll at reviews. The scalar Superwall user attribute `vn1_versy_paywall_note_v1` carries schema `1`, experiment ID, allocation `50_50` (or preserved legacy `20_80`), production environment, randomized `true`, variant `control`/`note`, flow, language (`en`/`es`/`pt`/`de`/`fr`), access, yearlyProduct and assignedAt (Unix milliseconds). Optional first timestamps include viewedAt, continuedAt and paywallViewedAt. Development, sandbox, corrupt and temporally inconsistent assignments are excluded.
 
 The existing Superwall attribute query fetches this field. The Versy app detail keeps

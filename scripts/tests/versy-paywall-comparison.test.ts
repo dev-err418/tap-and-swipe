@@ -226,7 +226,18 @@ test("country slicing rebuilds the comparison, retaining anonymous transaction f
   assert.equal(report.slices.DE.versyPaywallComparison!.noteExperiment!.flows.rows.find((row) => row.version === "bible_widget")!.installs, 1);
   const html = renderToStaticMarkup(createElement(VersyPaywallComparisonPanel, { report: report.slices.ES.versyPaywallComparison! }));
   assert.ok(html.indexOf("Onboarding paywalls") < html.indexOf("Paywall flows · note variants"));
-  assert.match(html, /Hard Widget/);
+  const paywallCard = html.slice(html.indexOf('id="versy-onboarding-paywalls"'), html.indexOf("Paywall flows · note variants"));
+  const rows = [...paywallCard.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>([^<]+)<\/th>/g)];
+  assert.deepEqual(rows.map(([, classes, label]) => [label, classes.includes("analytics-hatched-row")]), [
+    ["Hard Widget", false],
+    ["Dismissible Widget", true],
+    ["Bible Scroll · Current", true],
+    ["Bible Scroll · Animations", true],
+    ["Bible Scroll · Videos", true],
+  ]);
+  const androidReport = buildVersyPaywallComparison([], [], new Map(), asOf, "android");
+  const androidHtml = renderToStaticMarkup(createElement(VersyPaywallComparisonPanel, { report: androidReport, platform: "android" }));
+  assert.doesNotMatch(androidHtml, /Hatched rows are retired|analytics-hatched-row/);
   assert.match(html, /Installed on v1\.2\.6\+/);
   assert.doesNotMatch(html, /7-day trials|excludes Mexico/);
   assert.doesNotMatch(html, /<details|<summary/);
