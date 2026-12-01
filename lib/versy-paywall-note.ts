@@ -197,9 +197,9 @@ export function versyNoteExperiment(facts: Facts, asOf = Date.now(), platform: V
     return m.missingMoney || m.missingProceeds || m.missingInstallMoney;
   });
   return { unavailableReason: incomplete ? "Some transaction amounts or identities are missing. Results are withheld until the data is complete." : undefined,
-    id: platform === "android" ? VERSY_ANDROID_NOTE_EXPERIMENT : VERSY_NOTE_EXPERIMENT, title: "Team note before paywalls", subtitle: "50% with note · 50% without · reviews in both variants", retired: platform === "ios",
+    id: platform === "android" ? VERSY_ANDROID_NOTE_EXPERIMENT : VERSY_NOTE_EXPERIMENT, title: "Team note before paywalls", subtitle: "50% with note · 50% without · reviews in both variants",
     planningNote: platform === "android" ? "Includes Android users assigned at the reviews or trial introduction, including exits before the paywall."
-      : "Retired in iOS 1.3.8. This report follows saved 50/50 assignments from earlier builds, including non-payers and dropouts. Earlier 20/80 assignments appear in the flow totals. Purchases, linked renewals and refunds continue to accrue to subscriptions started after enrollment.",
+      : "Outside France, iOS 1.3.8 keeps the 50/50 note test. France skips the note and keeps its historical results. This report includes saved 50/50 assignments, non-payers and dropouts. Earlier 20/80 assignments appear in the flow totals. Purchases, linked renewals and refunds accrue to subscriptions started after enrollment.",
     variants: incomplete ? [] : variants(), languageVariants: incomplete ? {} : languageVariants, randomized: true, scoreMetrics: ["appu", "download_paid"],
     showUsers: true, showInstalls: false, showTrials: true, showCompletion: true, completionLabel: "Reached paywall",
     paidRateLabel: "Assigned → paid", trialRateLabel: "Assigned → trial" };

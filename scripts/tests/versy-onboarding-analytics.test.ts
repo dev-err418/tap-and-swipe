@@ -36,14 +36,15 @@ test("current funnel includes the optional benefits branch and explicit producti
   assert.equal(report.variants.find((row) => row.key === "scroll_the_bible")?.completionShare, 0.4);
 });
 
-test("the active iOS map connects reviews directly to the paywall routes", () => {
+test("the iOS map shows the note split outside France and the France skip rule", () => {
   const flow = appExperimentFlow("versy")!;
   for (const route of ["scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"]) {
     assert.deepEqual(flow.edges.filter((edge) => edge.from === route).map((edge) => edge.to), ["reviews"]);
   }
   assert.deepEqual(flow.edges.filter((edge) => edge.from === "reviews").map((edge) => [edge.to, edge.label]),
-    [["access-hard", "50%"], ["access-dismissible", "50%"]]);
-  assert.ok(flow.nodes.every((node) => !node.id.startsWith("note-")));
+    [["note-control", "50%"], ["note-note", "50%"]]);
+  assert.match(flow.nodes.find((node) => node.id === "note-control")?.detail ?? "", /France users skip/);
+  assert.match(flow.stages.find((stage) => stage.label.includes("Note test"))?.label ?? "", /50\/50 outside France/);
   assert.deepEqual(flow.nodes.filter((node) => node.id.startsWith("price-")).map((node) => node.label), ["$49.99/year (7d)"]);
   assert.ok(flow.nodes.filter((node) => /^(price-|access-)/.test(node.id)).every((node) => !node.experimentId));
   assert.ok(flow.nodes.every((node) => node.y < flow.height));

@@ -112,7 +112,7 @@ test("flow totals pool historical no-note users with new controls while A/B resu
     assert.equal(report.flows.rows.reduce((sum, r) => sum + r.conversions!.global[field], 0),
       comparison.rows.reduce((sum, r) => sum + r.conversions!.global[field], 0) + (field === "installs" ? 1 : 0));
   }
-  const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report }));
+  const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, country: "FR" }));
   assert.match(html, /Installed on v1\.2\.6\+/);
   const flowTable = html.split("Team note A/B test")[0];
   assert.match(flowTable, /Hatched rows show retired note variants/);
@@ -121,9 +121,11 @@ test("flow totals pool historical no-note users with new controls while A/B resu
     ...VERSY_NOTE_FLOWS.map(({ label }) => label),
     ...VERSY_NOTE_FLOWS.map(({ label }) => `${label} + note`),
   ]);
-  assert.match(html, /Retired in iOS 1\.3\.8 · Historical results/);
-  const active = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, retired: false }));
-  assert.doesNotMatch(active, /analytics-hatched-row|Retired in iOS/);
+  assert.match(html, /Retired in France in iOS 1\.3\.8 · Historical results/);
+  for (const [platform, country] of [["ios", "all"], ["ios", "ES"], ["ios", "DE"], ["android", "FR"]] as const) {
+    const active = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, platform, country }));
+    assert.doesNotMatch(active, /analytics-hatched-row|Historical results/);
+  }
   assert.match(flowTable, />APPU lift<\/th>/);
   assert.match(flowTable, />Win %<\/th>/);
   assert.match(flowTable, /aria-label="Bible Widget: APPU baseline\./);
@@ -164,12 +166,12 @@ test("French note assignments and their trials are counted in the France picker 
   assert.deepEqual(experiment.languageVariants?.fr.map((row) => [row.installs, row.trials]), [[1, 0], [1, 1]]);
 });
 
-test("the historical note report retains its two randomized arms without a live allocation", () => {
+test("the note test retains both randomized arms outside France", () => {
   const definition = appExperimentMap("versy")?.tests.find((test) => test.id === VERSY_NOTE_EXPERIMENT);
-  assert.equal(definition?.retired, true);
+  assert.match(definition?.scope ?? "", /50\/50 outside France/);
   assert.deepEqual(definition?.branches.map((branch) => [branch.id, branch.percent]), [["control", 50], ["note", 50]]);
   const report = versyNoteExperiment({ installs: [], events: [], attributes: new Map(), startMs: start, endMs: end }, asOf);
-  assert.equal(report.retired, true);
+  assert.match(report.planningNote ?? "", /France skips the note and keeps its historical results/);
   assert.equal(report.randomized, true);
   assert.deepEqual(report.variants.map((variant) => variant.key), ["control", "note"]);
 });

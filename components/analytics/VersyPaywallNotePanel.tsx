@@ -7,8 +7,11 @@ import { DashboardCard } from "./DashboardCard";
 import { JourneyVersionComparison } from "./UserJourneyFunnel";
 import type { VersyNoteReport } from "@/lib/versy-paywall-note";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
+import type { VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 
-export default function VersyPaywallNotePanel({ report, retired = true }: { report: VersyNoteReport; retired?: boolean }) {
+export default function VersyPaywallNotePanel({ report, country = "all", platform = "ios" }: {
+  report: VersyNoteReport; country?: string; platform?: VersyAnalyticsPlatform;
+}) {
   const [preview, setPreview] = useState<string | null>(null);
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
   const openPreview = (key: string, trigger: HTMLButtonElement) => {
@@ -16,6 +19,7 @@ export default function VersyPaywallNotePanel({ report, retired = true }: { repo
     setPreview(key);
   };
   const withNote = preview === "note" || !!preview?.endsWith("_note");
+  const retired = platform === "ios" && country === "FR";
   const historicalRows = retired ? report.flows.rows.filter((row) => row.version.endsWith("_note")).map((row) => row.version) : undefined;
   return <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
     <DashboardCard title="Paywall flows · note variants" contentClassName="pt-0"
@@ -26,8 +30,8 @@ export default function VersyPaywallNotePanel({ report, retired = true }: { repo
       <JourneyVersionComparison cohorts={report.flows.rows} rowLabels={report.flows.labels} rowHeading="Flow"
         allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} historicalRows={historicalRows} />
     </DashboardCard>
-    <DashboardCard id={retired ? "versy-team-note-test" : undefined} title="Team note A/B test" contentClassName="pt-0"
-      action={retired && <span className="text-xs text-muted-foreground">Retired in iOS 1.3.8 · Historical results</span>}>
+    <DashboardCard id={platform === "ios" ? "versy-team-note-test" : undefined} title="Team note A/B test" contentClassName="pt-0"
+      action={retired && <span className="text-xs text-muted-foreground">Retired in France in iOS 1.3.8 · Historical results</span>}>
       <JourneyVersionComparison cohorts={report.overall.rows} rowLabels={report.overall.labels} rowHeading="Note treatment"
         allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} historicalRows={retired ? "all" : undefined} />
       <section className="mt-4 space-y-3 border-t border-foreground/[0.08] pt-4">
@@ -48,7 +52,7 @@ export default function VersyPaywallNotePanel({ report, retired = true }: { repo
       onCloseAutoFocus={(event) => { event.preventDefault(); previewTrigger.current?.focus(); }}>
       <DialogHeader><DialogTitle>{withNote ? "Reviews → note → paywall" : "Reviews → paywall"}</DialogTitle>
         <DialogDescription>{retired
-          ? "Historical iOS test preview. Both arms showed reviews before the assigned Widget or Bible Scroll paywall flow. iOS 1.3.8 skips the team note."
+          ? "Historical France iOS preview. Both arms showed reviews before the assigned Widget or Bible Scroll paywall flow. Starting with iOS 1.3.8, France skips the team note."
           : "Both variants show reviews before the assigned Widget or Bible Scroll paywall flow. The note arm also shows the team note."} Screens shown in English.</DialogDescription>
       </DialogHeader>
       <div className="flex gap-4 overflow-x-auto">

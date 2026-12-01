@@ -158,7 +158,6 @@ export type MobileAppExperiment = {
   elapsedDays?: number;
   /** False for descriptive version/cohort comparisons that are not randomized trials. */
   randomized?: boolean;
-  retired?: boolean;
   planningNote?: string;
   languageComparisons?: { language: string; label: string; variants: MobileAppExperimentVariant[] }[];
   languageVariants?: Record<string, MobileAppExperimentVariant[]>;
