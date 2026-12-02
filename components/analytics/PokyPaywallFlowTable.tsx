@@ -8,7 +8,6 @@ import { JourneyVersionComparison } from "./UserJourneyFunnel";
 import type { PokyPaywallFlowComparison } from "@/lib/poky-paywall-flow-cohorts";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
 import { AppuReadinessIndicator } from "./AppuReadinessIndicator";
-import { POKY_NOTE_FLOWS } from "@/lib/poky-paywall-note";
 
 const BASE_FLOW_PREVIEWS = {
   current: {
@@ -45,48 +44,25 @@ const BASE_FLOW_PREVIEWS = {
   },
 } as const;
 
-type BaseFlow = keyof typeof BASE_FLOW_PREVIEWS;
-type Flow = BaseFlow | `${BaseFlow}_note`;
+type Flow = keyof typeof BASE_FLOW_PREVIEWS;
 function previewFor(flow: Flow) {
-  const withNote = flow.endsWith("_note");
-  const base = (withNote ? flow.slice(0, -5) : flow) as BaseFlow;
-  const preview = BASE_FLOW_PREVIEWS[base];
-  return { title: preview.title + (withNote ? " + note" : ""),
-    description: withNote ? `A note from the Poky team, then ${preview.description}` : preview.description,
-    screens: [
-      ...(withNote ? [{ src: "/analytics/poky/paywall-flows/note/team-note.jpg", label: "A note from the team" }] : []),
-      ...preview.screens.map((screen) => ({ label: screen.label,
-        src: `/analytics/poky/paywall-flows/${base}/${screen.file}.${base.startsWith("trial_7d") ? "jpg" : "png"}` })),
-    ] };
+  const { title, description, screens } = BASE_FLOW_PREVIEWS[flow];
+  const extension = flow.startsWith("trial_7d") ? "jpg" : "png";
+  return { title, description, screens: screens.map(({ file, label }) => ({
+    label, src: `/analytics/poky/paywall-flows/${flow}/${file}.${extension}`,
+  })) };
 }
 
 export default function PokyPaywallFlowTable({ report, windowLabel }: { report: PokyPaywallFlowComparison | null; windowLabel: string }) {
   const [selectedFlow, setSelectedFlow] = useState<Flow | null>(null);
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
   const preview = selectedFlow ? previewFor(selectedFlow) : null;
-  const note = report?.noteExperiment;
   const openPreview = (key: string, trigger: HTMLButtonElement) => {
-    const base = key.endsWith("_note") ? key.slice(0, -5) : key;
-    if (!(base in BASE_FLOW_PREVIEWS)) return;
+    if (!Object.hasOwn(BASE_FLOW_PREVIEWS, key)) return;
     previewTrigger.current = trigger;
     setSelectedFlow(key as Flow);
   };
   return <Dialog open={selectedFlow !== null} onOpenChange={(open) => { if (!open) setSelectedFlow(null); }}>
-    {note ? <DashboardCard title="Team note A/B test" contentClassName="pt-0">
-      {note.overall.warnings.map((warning) => <p key={warning} role="status" className="text-xs text-muted-foreground">{warning}</p>)}
-      <JourneyVersionComparison cohorts={note.overall.rows} rowLabels={note.overall.labels} rowHeading="Note treatment"
-        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate />
-      <p className="mt-2 text-xs text-muted-foreground">Note seen: {note.reached.note.note} · Continued: {note.reached.note.continued} · Reached paywall: {note.reached.note.paywall}</p>
-      <details className="mt-4">
-        <summary className="cursor-pointer text-sm font-medium">Compare note variants within each paywall flow</summary>
-        {POKY_NOTE_FLOWS.map(({ key, label }) => <section key={key} className="mt-4">
-          <h3 className="mb-2 text-sm font-medium">{label}</h3>
-          <JourneyVersionComparison cohorts={note.flows.rows.filter((r) => r.version === key || r.version === `${key}_note`)}
-            rowLabels={note.flows.labels} rowHeading="Paywall flow" allUsersOnly showAppuComparison showInstallPaid showRefundRate
-            onRowClick={openPreview} />
-        </section>)}
-      </details>
-    </DashboardCard> : null}
     <DashboardCard title="Paywall flows" contentClassName="pt-0"
     titleAccessory={report && report.status !== "unavailable" ? <AppuReadinessIndicator cohorts={report.rows} /> : null}
     action={<span className="text-xs text-muted-foreground">{experimentCohortLabel("poky") ?? windowLabel}</span>}>

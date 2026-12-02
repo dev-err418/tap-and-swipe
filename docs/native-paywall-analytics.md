@@ -643,26 +643,11 @@ and refunds and purchases elsewhere in the app. The table is labelled **Onboardi
 paywalls**, with explicit all-country/all-trial coverage. It is not directly
 comparable to an all-version onboarding variant report.
 
-## Team note experiment (next app release)
+## Poky team note retirement
 
-`poky_paywall_note_v1` adds an independent, sticky **80% note / 20% original flow** assignment. It applies to HP, three-day trial, current seven-day trial and mascot seven-day trial, across both plan-intro routes. The existing offer assignment, trial eligibility, prices, recovery routing and entitlement checks remain unchanged. The note appears before the first screen of the assigned paywall sequence; Continue advances without initiating a purchase or unlocking access. Once Continue is saved, reopening the flow does not repeat the note. Leaving before Continue shows it again. Recovery and debug previews never enroll or display a production note.
-
-Enrollment happens during the existing splash assignment preparation for non-premium users, with a fallback on direct main/trial entry. The assignment is persisted before exposure under `poky.paywall.note.assignment.v1` and republished through the existing Superwall user-attribute queue as scalar JSON in `pn1_poky_paywall_note_v1`. Its fields are:
-
-- `schema: 1`, `experiment: "poky_paywall_note_v1"`, `allocation: "20_80"`
-- `variant: "control" | "note"`
-- `flow: "current" | "trial" | "trial_7d" | "trial_7d_mascot"`
-- Frozen `language`, `assignedAt` (Unix milliseconds), and `isTemporaryUSOverride`
-- Optional first `viewedAt`, `continuedAt`, `paywallViewedAt` timestamps (Unix milliseconds)
-
-The outer `poky_tracking_environment` attribute follows the existing receipt/environment queue. No name, health data, answers or purchase-price estimates are added. Unreadable or unsupported saved records are left untouched and never rerandomized. Milestones require the current presentation and preserve their first timestamp. A note exposure does not set `onboarding_paywall_screen_seen` or record a native paywall view; those occur only after Continue when the assigned paywall actually mounts.
-
-`flow` describes routing at enrollment. A user enrolled during the temporary US override is labeled HP, with `isTemporaryUSOverride: true`; their original offer remains saved. When the override ends, normal offer routing resumes without rewriting the note cohort. Treat results as assignment-based comparisons, not a claim that every later exposure used the initial flow.
-
-Tap & Swipe's shared analytics route adds the Poky team-note comparison independently of the existing Glow note test. It shows the overall 20/80 comparison and HP / three-day / both seven-day pairs with and without the note. Missing old records never become controls. Both groups retain assigned nonpayers and pre-paywall dropouts. Only production records are included, with the established v1.1.5+ first-install eligibility floor. Data tables use the selected install window; the A/B card uses assignment date. Net proceeds, linked renewals and refunds come from existing server purchase events for subscription chains started after assignment. Free trials are not paid conversions. Existing base-offer reports continue unchanged.
-
-The new screen is localized in English, French, German and Spanish. `--preview-note` enables it in the existing debug paywall previews without assignment or analytics writes. The app and dashboard need their normal releases; these source changes do not deploy either product. No new SDK, database, server, campaign or placement is required.
-
+Poky’s analytics displays the standard paywall flow table and previews for HP,
+three-day trial, current seven-day trial, and mascot seven-day trial. The
+dashboard no longer queries the separate team note assignment attribute.
 
 ### Versy team note (`versy_paywall_note_v1`, paused in France in iOS 1.3.8)
 

@@ -80,12 +80,12 @@ test("Poky Data shows all six clickable onboarding rows, then paywall flows, wit
     paywallFlowComparison: buildPokyPaywallFlowComparison(installs, [], attributes, start, end, asOf) }));
   for (const label of ["No intro · Plan A", "No intro · Plan B", "Animated intro · Plan A", "Animated intro · Plan B", "No intro · Plan B v2", "Animated intro · Plan B v2",
     "HP (hard paywall)", "3-day trial", "APPU lift", "Win %", "Refund rate"]) assert.ok(html.includes(label), label);
-  assert.equal((html.match(/aria-label="View screens for/g) ?? []).length, 18);
+  assert.equal((html.match(/aria-label="View screens for/g) ?? []).length, 10);
   assert.match(html, /aria-label="View screens for HP \(hard paywall\)"/);
   assert.match(html, /aria-label="View screens for 3-day trial"/);
   assert.equal((html.match(/Installed on v1\.1\.5\+/g) ?? []).length, 2);
   assert.ok(html.indexOf("Paywall flows") > html.indexOf("User journey"));
-  assert.doesNotMatch(html, /Yearly prices|Price points/);
+  assert.doesNotMatch(html, /Yearly prices|Price points|Team note|\+ note/i);
 });
 
 test("seven-day trials include nonpayers, direct purchases, linked renewals and refunds", () => {
@@ -139,7 +139,7 @@ test("dashboard fills the main table from collected results before the four-way 
   const html = renderToStaticMarkup(createElement(PokyPaywallFlowTable, { report, windowLabel: "All time" }));
   assert.equal(report.status, "ready");
   assert.deepEqual(report.rows.map((row) => row.installs), [0, 1, 0, 0]);
-  assert.match(html, /HP 50% · Trials 50% · Trial users split equally between 3-day, 7-day current and 7-day mascot/);
+  assert.match(html, /Installed on v1\.1\.5\+/);
   assert.doesNotMatch(html, /Waiting for new assignments|Previous paywall flows/);
   assert.match(html, /View screens for 7-day trial/);
 });

@@ -35,7 +35,6 @@ import { pokyExperimentStart } from "./poky-experiment-window";
 import type { NativePaywallReport } from "./native-paywall-analytics";
 import { isMobileMoneyEvent } from "./mobile-app-money";
 import { POKY_TRIAL_OFFER_ATTRIBUTE_KEYS, pokyTrialOfferExperiment } from "./poky-trial-offer";
-import { pokyNoteExperiment } from "./poky-paywall-note";
 import { POKY_PLAN_DESIGN_V2_ID, POKY_PLAN_DESIGN_V2_ATTRIBUTE_KEYS, POKY_PLAN_DESIGN_V2_VARIANTS } from "./poky-plan-design";
 import { buildPokyPaywallFlowComparison } from "./poky-paywall-flow-cohorts";
 import { buildAppCountryComparisons, type AppCountryComparisons } from "./app-country-comparisons";
@@ -423,7 +422,9 @@ async function getSuperwallAppAnalytics(
   const cacheKey = `${app.id}:${period}:${includeCountries ? "detail" : "list"}${sessions ? "" : ":nosessions"}${includeReports ? "" : ":data"}:install-v${experimentMinimumInstallVersion(app.id) ?? "all"}${app.id === "poky" ? ":offer-merged-flows-us-hp-20261025" : app.id === "versy" ? ":yearly-recovery-prices-20261118" : ":yearly-trial3-20261023"}:${app.id === "poky" ? "keyword-cohorts-v2" : "keyword-cohorts-v3-matched-roas"}${versyDetail ? ":note-languages-v2:meta-onboarding" : ""}${includeCountries ? ":monthly-country-picker-v1" : ""}`;
   const iosLearnDetail = versyDetail && app.platform === "ios";
   const detailRevision = iosLearnDetail ? ":spain-country-picker-v1:widget-learn-v2"
-    : versyDetail ? ":spain-country-picker-v1" : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1" : "";
+    : versyDetail ? ":spain-country-picker-v1"
+    : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1"
+    : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1" : "";
   return analyticsSnapshot(`mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`, () =>
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
     project: includeReports ? undefined : (report) => compactAppDataView(report, iosLearnDetail),
@@ -1385,10 +1386,6 @@ function versyExperiments(facts: AppFacts): MobileAppExperiment[] {
 function pokyExperiments(facts: AppFacts): MobileAppExperiment[] {
   const scopedFacts = { ...facts, startMs: pokyExperimentStart(facts.startMs) };
   return [
-    pokyNoteExperiment({ ...scopedFacts,
-      installs: facts.migrationHistory?.installs ?? scopedFacts.installs,
-      events: facts.migrationHistory?.events ?? scopedFacts.events,
-    }),
     attributeExperiment(scopedFacts, {
       id: "poky-plan-design-combinations",
       title: "Historical plan intro × plan design",

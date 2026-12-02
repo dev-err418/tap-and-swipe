@@ -1,7 +1,6 @@
 import { VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES } from "./versy-onboarding-routes";
 import { GLOW_ONBOARDING_ID } from "./glow-onboarding-experience";
 import { GLOW_FRANCE_YEARLY_PRICES, GLOW_YEARLY_PRICE_EXPERIMENT } from "./native-paywall-allocation";
-import { POKY_NOTE_EXPERIMENT } from "./poky-paywall-note";
 import { POKY_OFFER_VARIANTS } from "./poky-onboarding-offer";
 
 export type ExperimentMapBranch = { id: string; label: string; percent: number };
@@ -93,10 +92,6 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
             { id: "recovery", label: "Recovery paywall", percent: 100 },
           ],
         },
-        {
-          id: POKY_NOTE_EXPERIMENT, label: "Team note", scope: "Next app build · independent of the base offer", tone: "orange", planned: true,
-          branches: [{ id: "control", label: "Original flow", percent: 20 }, { id: "note", label: "With team note", percent: 80 }],
-        },
       ],
       combinations: plan.branches.flatMap((intro) => planDesign.branches.map((design) => ({
         id: `${intro.id}-${design.id}`,
@@ -105,7 +100,6 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
       }))),
       notes: [
         "Results start September 20, 2026 at 16:00 GMT+2. Everyone now uses the Warm experience.",
-        "The next app build assigns 80% a team note before the existing paywall sequence, and 20% the original sequence. This independent, saved assignment applies to HP, 3-day, 7-day current and 7-day mascot flows, including both plan-intro journeys. The new note comparison includes pre-paywall dropouts and keeps historical offer assignments separate.",
         "The v4 onboarding offer assigns HP 50% and trials 50%, divided equally between three-day, seven-day current and seven-day mascot (exactly 1/6 of all new assignments each). Both seven-day presentations share the same product and price. Trial arms skip High/Name and recovery. Saved v1, v2 and v3 assignments keep their original allocation and join matching flow rows; the mascot remains separate. The US-only HP override remains through October 29, with normal saved offer routing resuming October 30 at device-local midnight.",
         "The next app build assigns Plan B v2 80% and Plan A 20%, independently of the 50/50 intro: 40% B v2 and 10% A per intro route. Plan B v2 skips loading and temporarily reuses the current Plan B UI. Saved Plan B users move to v2; saved A stays A. Migrated users are excluded from the fresh v2 comparison. The original four journey rows and v1 results remain available.",
         "The updated app uses native paywalls for everyone, including former Superwall cohorts. The Superwall/native comparison is retired; historical assignments remain stored.",
