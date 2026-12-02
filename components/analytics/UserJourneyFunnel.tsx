@@ -18,6 +18,7 @@ import {
 } from "@/components/analytics/dashboard-surface";
 import {
   GLOW_NO_NOTE_ONBOARDING_INSTALL_VERSION,
+  isPokyRetiredJourneyRoute,
   journeyDrops,
   largestDropAttributes,
   type UserJourneyReport,
@@ -70,8 +71,10 @@ export default function UserJourneyFunnel({
   const families = [...new Set(report.variants.map((row) => row.family ?? row.label))];
   const routes = report.variants.filter((row) => (row.family ?? row.label) === family);
   const isVersyIOS = appId === "versy" && platform === "ios";
-  const historicalRows = isVersyIOS
-    ? report.variants.filter(({ key }) => isVersyScrollRoute(key)).map(({ key }) => key) : [];
+  const isHistoricalRoute = appId === "poky" ? isPokyRetiredJourneyRoute : isVersyIOS ? isVersyScrollRoute : null;
+  const historicalRows = isHistoricalRoute
+    ? report.variants.filter(({ key }) => isHistoricalRoute(key)).map(({ key }) => key) : [];
+  const retiredRoutes = appId === "poky" ? "Plan A and original Plan B routes" : "Scroll routes";
 
   return (
     <Dialog open={graphOpen} onOpenChange={setGraphOpen}>
@@ -79,7 +82,7 @@ export default function UserJourneyFunnel({
         id={isVersyIOS ? "versy-user-journey" : undefined}
         title={report.title}
         titleAccessory={<AppuReadinessIndicator cohorts={report.variants.map((row) => ({ version: row.key, installs: row.assigned, tracked: row.assigned, variants: [row], conversions: row.conversions }))} />}
-        action={<span className="text-xs text-muted-foreground">{historicalRows.length > 0 && "Hatched rows show retired Scroll routes · "}{cohortLabel}</span>}
+        action={<span className="text-xs text-muted-foreground">{historicalRows.length > 0 && `Hatched rows show retired ${retiredRoutes} · `}{cohortLabel}</span>}
         contentClassName="pt-0"
       >
         <JourneyVersionComparison

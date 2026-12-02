@@ -93,23 +93,18 @@ function pokyFlow(map: AppExperimentMapDefinition, selectedLanguage?: string): E
       statsTarget: { experimentId: recovery.id } },
   ];
   const edges: ExperimentFlowEdge[] = [];
+  const [design] = planDesign.branches;
   plan.branches.forEach((intro, introIndex) => {
     const introId = `intro-${intro.id}`;
     const isAnimated = intro.id === "animated_plan";
-    const cohortKey = (design: string) => `${isAnimated ? "animated" : "no_intro"}_${design}`;
-    const variants = planDesign.branches.map((design) => cohortKey(design.id));
-    nodes.push({ id: introId, x: 160, y: introIndex === 0 ? 190 : 470, width: 154,
-      label: intro.label, tone: "blue", cohortMetric: { experiment: planDesign.id, variants } });
+    const childId = `plan-${isAnimated ? "animated" : "no_intro"}_${design.id}`;
+    const y = introIndex === 0 ? 190 : 470;
+    nodes.push({ id: introId, x: 160, y, width: 154,
+      label: intro.label, tone: "blue", cohortMetric: { experiment: plan.id, variants: [intro.id] },
+      statsTarget: { experimentId: plan.id } });
     edges.push({ from: "start", to: introId, label: `${intro.percent}%` });
-    planDesign.branches.forEach((design, designIndex) => {
-      const id = cohortKey(design.id);
-      const childId = `plan-${id}`;
-      const y = introIndex === 0 ? 120 + designIndex * 130 : 410 + designIndex * 130;
-      nodes.push({ id: childId, x: 398, y, width: 180,
-        label: `${isAnimated ? "Intro" : "No intro"} + ${design.label}`,
-        tone: "blue", cohortMetric: { experiment: planDesign.id, variants: [id] } });
-      edges.push({ from: introId, to: childId, label: `${design.percent}%` }, { from: childId, to: "language" });
-    });
+    nodes.push({ id: childId, x: 398, y, width: 180, label: design.label, tone: "blue" });
+    edges.push({ from: introId, to: childId, label: `${design.percent}%` }, { from: childId, to: "language" });
   });
   const offers = [
     ...english.branches.map((branch, index) => ({
@@ -124,11 +119,10 @@ function pokyFlow(map: AppExperimentMapDefinition, selectedLanguage?: string): E
   const visibleOffers = selectedLanguage
     ? offers.filter((offer) => offer.languageCode === selectedLanguage)
     : offers;
-  const offerAllocationLabel = (percent: number) => Math.abs(percent - 50 / 3) < 1e-9 ? "16⅔%" : formatPaywallAllocation(percent);
   offer.branches.forEach((branch, index) => {
     nodes.push({ id: `offer-${branch.id}`, x: 814, y: index === 0 ? 480 : 76 + (index - 1) * 130, width: 174,
       label: branch.label, tone: "orange", experimentId: offer.id, variantId: branch.id });
-    edges.push({ from: "language", to: `offer-${branch.id}`, label: offerAllocationLabel(branch.percent) });
+    edges.push({ from: "language", to: `offer-${branch.id}`, label: formatPaywallAllocation(branch.percent) });
   });
   const firstOfferY = 448 - (visibleOffers.length - 1) * 50;
   visibleOffers.forEach((offer, index) => {
@@ -151,7 +145,7 @@ function pokyFlow(map: AppExperimentMapDefinition, selectedLanguage?: string): E
   return {
     width: 1730, height: 700, nodes, edges,
     stages: [
-      { x: 160, label: "Plan intro" }, { x: 398, label: "Plan A/B" },
+      { x: 160, label: "Plan intro" }, { x: 398, label: "Plan design" },
       { x: 618, label: "Audience" }, { x: 814, label: "Offer" },
       { x: 1054, label: "Current native paywalls" }, { x: 1320, label: "Current recovery trigger" }, { x: 1540, label: "Recovery" },
     ],

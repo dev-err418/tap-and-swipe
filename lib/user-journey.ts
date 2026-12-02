@@ -265,6 +265,10 @@ const POKY_STEPS: UserJourneyStep[] = [
   ...(name === "starting_point" ? { branch: true } : {}),
 }));
 
+export function isPokyRetiredJourneyRoute(key: string) {
+  return ["control_plan_a", "control_plan_b", "animated_plan_a", "animated_plan_b"].includes(key);
+}
+
 function pokyVariant(key: string, label: string, animated: boolean, plan: string, skipLoading = false): UserJourneyVariant {
   return {
     key,
@@ -346,7 +350,7 @@ export function userJourneyDefinition(appId: "glow" | "poky" | "versy"): UserJou
         poky_onboarding_journey_schema: "1",
         poky_tracking_environment: "production",
       },
-      note: "Original Plan A and Plan B journeys are preserved. The updated app assigns Plan A 20% / Plan B v2 80%, independently of the 50/50 intro. Plan B v2 skips Creating plan; upgraded Plan B journeys keep their historical records. Earlier visits cannot be reconstructed. Paywall seen includes native, trial and Superwall onboarding paywalls.",
+      note: "Plan B v2 is the current design in both 50/50 intro routes and skips Creating plan. Hatched Plan A and original Plan B routes show historical results. Paywall seen includes native, trial and Superwall onboarding paywalls.",
       variants: [
         pokyVariant("control_plan_a", "No intro · Plan A", false, "Plan A"),
         pokyVariant("control_plan_b", "No intro · Plan B", false, "Plan B"),

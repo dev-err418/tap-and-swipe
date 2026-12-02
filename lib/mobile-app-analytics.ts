@@ -424,7 +424,7 @@ async function getSuperwallAppAnalytics(
   const detailRevision = iosLearnDetail ? ":spain-country-picker-v1:widget-learn-v2"
     : versyDetail ? ":spain-country-picker-v1"
     : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1"
-    : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1" : "";
+    : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";
   return analyticsSnapshot(`mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`, () =>
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
     project: includeReports ? undefined : (report) => compactAppDataView(report, iosLearnDetail),
@@ -1402,8 +1402,8 @@ function pokyExperiments(facts: AppFacts): MobileAppExperiment[] {
     }),
     attributeExperiment(scopedFacts, {
       id: POKY_PLAN_DESIGN_V2_ID,
-      title: "Plan intro × Plan B v2",
-      subtitle: "Plan A 20% / Plan B v2 80% · each with or without intro · migrated users excluded",
+      title: "Historical plan intro × Plan B v2",
+      subtitle: "Retired Plan A 20% / Plan B v2 80% split · each with or without intro",
       attributeKeys: ["onboarding_plan_variant", ...POKY_PLAN_DESIGN_V2_ATTRIBUTE_KEYS],
       variants: POKY_PLAN_DESIGN_V2_VARIANTS,
       scoreMetrics: ["appu_d7", "appu_d14"],

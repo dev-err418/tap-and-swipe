@@ -71,15 +71,14 @@ Dashboard files:
 - `lib/mobile-app-analytics.ts`: loads this report for Glow and Poky's detail views.
 
 Poky uses the same contract from `peptides/Subscription/PokyNativePaywallAnalytics.swift`.
-Its v4 onboarding offer assigns fresh installs 50% to HP and 50% to trials,
-with exactly one third of trial users in each of the three-day, current seven-day
-and mascot seven-day flows (1/6 of all new assignments each). Purchases and restores
+Its v5 onboarding offer assigns 25% of fresh installs to each of the four flows:
+HP, three-day trial, current seven-day trial, and mascot seven-day trial. Purchases and restores
 use the existing Superwall SDK with observer mode disabled, alongside verified
 StoreKit access. No trial campaign or placement is registered. All trial arms skip
 High/Name and recovery. The primary `poky-trial-vs-current` card accepts
-`poky_onboarding_trial_v4` / `50_50_trials_equal` scalar assignments (`current`,
+`poky_onboarding_trial_v5` / `25_25_25_25` scalar assignments (`current`,
 `trial`, `trial_7d`, `trial_7d_mascot`) and pools matching flow rows from v1 / `50_50`,
-v2 / `25_25_50` and v3 / `25_25_25_25`. Each record must match its original
+v2 / `25_25_50`, v3 / `25_25_25_25` and v4 / `50_50_trials_equal`. Each record must match its original
 experiment, allocation and allowed variants. All assigned nonviewers, trial starts,
 renewals and refunds are included; returning `legacy` assignments and temporary
 US HP override exposures are excluded. The current flow now uses only native
@@ -404,7 +403,7 @@ historical engine assignments until users update.
 The analytics route no longer requests `poky_paywall_engine_assignment_v1` or builds
 the `poky-superwall-vs-native` result card. The experiment map connects the current
 offer directly to its localized native paywalls, with no engine or Superwall recovery
-branch. Poky's active A/B count is four. Native paywall views and purchase attribution
+branch. Poky's active A/B count is three. Native paywall views and purchase attribution
 continue using the existing `gp1_` records; missing native assignments are never
 inferred from an old engine assignment.
 
@@ -415,36 +414,20 @@ a live randomized comparison after users switch to native paywalls.
 
 # Poky plan intro × plan design
 
-The next app build uses `onboarding_plan_design_v2`: Plan A 20% and Plan B v2
-80%, independently of the existing 50/50 animated intro assignment. The four
-fresh cohorts are 10% A / 40% B v2 for each intro route. B v2 skips the Creating
-plan loading screen, retains the animated intro when assigned, and temporarily
-reuses Plan B's content until its separate UI redesign.
+The app uses Plan B v2 on both sides of the existing 50/50 intro assignment.
+Plan B v2 skips Creating plan and shows Notifications before the plan sequence.
+Fresh installs publish `onboarding_plan_design_v2_variant=plan_b_v2` and
+`onboarding_plan_design_v2_allocation=0_100`.
 
-V2 publishes `onboarding_plan_design_v2_experiment`,
-`onboarding_plan_design_v2_variant` (`plan_a` / `plan_b_v2`), and
-`onboarding_plan_design_v2_allocation` (`20_80` for fresh assignments).
-The `poky-plan-design-v2-combinations` comparison requires the exact experiment,
-fresh `20_80` design allocation and `50_50` intro allocation. Migrated or legacy
-users never enter this fresh comparison.
+The historical `poky-plan-design-v2-combinations` comparison reads the original
+`20_80` design assignments and the `50_50` intro assignment. The historical
+`poky-plan-design-combinations` comparison uses the original v1 design fields
+and their `50_50` allocation. These reports continue to use each cohort's saved
+assignment identity.
 
-Saved v1 Plan B renders B v2 in the updated app; saved A remains A. Their v1
-assignment and allocation stay unchanged, while v2 is marked `migrated`.
-The historical `poky-plan-design-combinations` comparison remains on the
-original `onboarding_plan_design_variant` and `50_50` allocation. It must not
-be relabeled using the new v2 fields.
-
-The Data tab retains all four original journey IDs and adds `control_plan_b_v2`
-and `animated_plan_b_v2`. Only these new rows omit Creating plan. Existing
-old-B journey IDs are preserved and stop receiving screen/paywall-seen flags
-after migration, preventing the new route from contaminating old funnels.
-Plan A keeps its existing design and shares its journey rows across releases.
-Paywall tests and their independent assignments remain separate.
-
-All current onboarding routes now show Notifications before the plan sequence.
-`notifications_screen_seen` records only the screen visit, never permission status
-or the medication shown in its local preview. It is optional in the mixed-release
-Plan A rows and required for the new B v2 rows; historical Plan B rows stay intact.
+User journey displays `control_plan_b_v2` and `animated_plan_b_v2` first. The
+four original Plan A and Plan B rows are hatched and keep their metrics and screen
+previews. Retired journeys stop receiving screen and paywall flags on update.
 
 ### Glow onboarding recovery (October 2026)
 
@@ -485,15 +468,13 @@ only. The joint table uses the same compact metrics and version-based install co
 
 ### Poky compact Data comparisons
 
-Poky Data shows all four tracked onboarding combinations (No intro × Plan A/B,
-Animated intro × Plan A/B), including empty rows. Clicking a row opens its screen
-funnel. Paywall flows prepares four rows for fresh `poky_onboarding_trial_v4`
-assignments with allocation `50_50_trials_equal`: `current` is HP, `trial` is the 3-day
+Poky User journey shows the two active Plan B v2 routes and four clickable
+historical rows, including empty rows. Paywall flows displays four rows for `poky_onboarding_trial_v5`
+assignments with allocation `25_25_25_25`. The `current` variant is HP, `trial` is the 3-day
 trial, `trial_7d` is the current 7-day presentation and `trial_7d_mascot` is its
-mascot presentation (HP 50%, each trial exactly 1/6 for new assignments). Matching
-flow identities are pooled across v1 / `50_50`, v2 / `25_25_50`, v3 /
-`25_25_25_25` and v4 / `50_50_trials_equal`: HP and three-day trial retain their collected results, while v2's
-`trial_7d` joins the current seven-day presentation. The mascot remains separate.
+mascot presentation. Matching flow identities are pooled across all five releases.
+HP and three-day trial retain their collected results, and v2's `trial_7d` joins
+the current seven-day presentation. The mascot remains separate.
 Each release must still match its original experiment ID, allocation and allowed
 variants; no saved assignments or timestamps are rewritten. The same pooling
 applies to country slices and the paywall experiment report. Until a new flow
@@ -704,15 +685,10 @@ or treatment dates, and excludes this branch from main-path drop-off rankings.
 Name now follows gender; goal weight proceeds directly to the goal summary and
 weekly pace. The analytics definition follows this order in every plan variant.
 
-### Poky offer allocation v4
+### Poky offer allocation v5
 
-The new app split is 50% HP / 50% trials. Each trial design receives exactly one
-third of trial users, or 16⅔% of all new assignments. Map edges show 50% / 16⅔% /
-16⅔% / 16⅔%, and the table explains the nested split. The independent note split
-remains 80% / 20%. Existing assignments and attributed purchases keep their original
-identities. The US-only HP override remains through October 29, with normal saved
-offer routing resuming October 30 at device-local midnight. This changes code configuration for the next
-app build, not existing installations.
+The experiment map shows 25% per paywall flow for new eligible installs.
+Existing assignments and attributed purchases keep their original identities.
 
 ## October 29, 2026: Versy fixed price and hard Widget paywalls
 

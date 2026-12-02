@@ -59,18 +59,15 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
       ],
     };
     const planDesign: ExperimentMapTest = {
-      id: "poky-plan-design-v2-combinations", label: "Plan A / B v2", scope: "Next app build · new assignments · Plan B v2 skips loading", tone: "blue",
-      branches: [
-        { id: "plan_a", label: "Plan A", percent: 20 },
-        { id: "plan_b_v2", label: "Plan B v2", percent: 80 },
-      ],
+      id: "poky-plan-design-v2-combinations", label: "Plan design", scope: "Plan B v2 for both intro routes · skips loading", tone: "blue",
+      branches: [{ id: "plan_b_v2", label: "Plan B v2", percent: 100 }],
     };
     return {
       tests: [
         plan,
         planDesign,
         {
-          id: "poky-trial-vs-current", label: "Onboarding offer", scope: "New installs · HP 50% / trials 50% · each trial gets ⅓ of trial users", tone: "orange",
+          id: "poky-trial-vs-current", label: "Onboarding offer", scope: "New installs · four equal 25% groups", tone: "orange",
           branches: POKY_OFFER_VARIANTS.map(({ key, label, percent }) => ({
             id: key, label: key === "current" ? "Current paywall flow" : key === "trial" ? "3-day trial · native" : label, percent,
           })),
@@ -100,8 +97,8 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
       }))),
       notes: [
         "Results start September 20, 2026 at 16:00 GMT+2. Everyone now uses the Warm experience.",
-        "The v4 onboarding offer assigns HP 50% and trials 50%, divided equally between three-day, seven-day current and seven-day mascot (exactly 1/6 of all new assignments each). Both seven-day presentations share the same product and price. Trial arms skip High/Name and recovery. Saved v1, v2 and v3 assignments keep their original allocation and join matching flow rows; the mascot remains separate. The US-only HP override remains through October 29, with normal saved offer routing resuming October 30 at device-local midnight.",
-        "The next app build assigns Plan B v2 80% and Plan A 20%, independently of the 50/50 intro: 40% B v2 and 10% A per intro route. Plan B v2 skips loading and temporarily reuses the current Plan B UI. Saved Plan B users move to v2; saved A stays A. Migrated users are excluded from the fresh v2 comparison. The original four journey rows and v1 results remain available.",
+        "The v5 onboarding offer assigns 25% each to HP, three-day trial, seven-day current and seven-day mascot. Both seven-day presentations share the same product and price. Trial arms skip High/Name and recovery. Saved v1–v4 assignments join matching flow rows under their original allocation.",
+        "Both 50/50 intro routes use Plan B v2 and skip the Creating plan screen. User journey displays the retired Plan A and original Plan B routes as historical.",
         "The updated app uses native paywalls for everyone, including former Superwall cohorts. The Superwall/native comparison is retired; historical assignments remain stored.",
         "Every non-trial user is eligible for native recovery after cancelling a main purchase, once per install. Former holdouts are included; trial paywalls skip automatic recovery. The home-screen shortcut is separate.",
       ],

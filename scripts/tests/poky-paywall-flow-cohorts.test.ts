@@ -5,15 +5,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import AppOverviewPanel from "../../components/analytics/AppOverviewPanel";
 import PokyPaywallFlowTable from "../../components/analytics/PokyPaywallFlowTable";
 import { buildPokyPaywallFlowComparison } from "../../lib/poky-paywall-flow-cohorts";
-import { POKY_ONBOARDING_OFFER_EXPERIMENT } from "../../lib/poky-trial-offer";
-import { isPokyOfferAssignment } from "../../lib/poky-onboarding-offer";
+import { isPokyOfferAssignment, POKY_OFFER_ALLOCATION, POKY_ONBOARDING_OFFER_EXPERIMENT } from "../../lib/poky-onboarding-offer";
 import { buildUserJourney, userJourneyDefinition } from "../../lib/user-journey";
 import { withJourneyConversions } from "../../lib/journey-cohort-conversions";
 
 const day = 86_400_000, start = Date.parse("2026-10-01T00:00:00Z"), end = start + 7 * day, asOf = start + 20 * day;
 const install = (appUserId: string, installedAt = start) => ({ appUserId, installedAt, appVersion: "1.1.5" });
 const assignment = (variant = "current", extra = {}) => ({ poky_tracking_environment: "production",
-  onboarding_offer_experiment: POKY_ONBOARDING_OFFER_EXPERIMENT, onboarding_offer_allocation: "50_50_trials_equal",
+  onboarding_offer_experiment: POKY_ONBOARDING_OFFER_EXPERIMENT, onboarding_offer_allocation: POKY_OFFER_ALLOCATION,
   onboarding_offer_variant: variant, onboarding_offer_assigned_at: String(start + 1000), ...extra });
 type Event = Parameters<typeof buildPokyPaywallFlowComparison>[1][number];
 const event = (appUserId: string, extra: Partial<Event> = {}): Event => ({ appUserId, originalTransactionId: appUserId,
@@ -68,7 +67,7 @@ test("the all-time paywall cohort includes v1.1.5 through current releases and d
   assert.deepEqual(report.rows.map((row) => row.installs), [4, 0, 0, 0]);
 });
 
-test("Poky Data shows all six clickable onboarding rows, then paywall flows, without a price table", () => {
+test("Poky User journey shows two active Plan B v2 routes above four clickable historical rows", () => {
   const definition = userJourneyDefinition("poky")!;
   const installs = definition.variants.map((variant) => install(variant.key));
   const attributes = new Map(definition.variants.map((variant) => [variant.key, { ...definition.cohortAttributes,
@@ -81,6 +80,16 @@ test("Poky Data shows all six clickable onboarding rows, then paywall flows, wit
   for (const label of ["No intro · Plan A", "No intro · Plan B", "Animated intro · Plan A", "Animated intro · Plan B", "No intro · Plan B v2", "Animated intro · Plan B v2",
     "HP (hard paywall)", "3-day trial", "APPU lift", "Win %", "Refund rate"]) assert.ok(html.includes(label), label);
   assert.equal((html.match(/aria-label="View screens for/g) ?? []).length, 10);
+  assert.match(html, /Hatched rows show retired Plan A and original Plan B routes/);
+  const rows = [...html.matchAll(/<tr class="([^"]*)"[^>]*><th scope="row"[^>]*><button[^>]*aria-label="View screens for ((?:No intro|Animated intro)[^"]*)"/g)];
+  assert.deepEqual(rows.map(([, classes, route]) => [route, classes.includes("analytics-hatched-row")]), [
+    ["No intro · Plan B v2", false],
+    ["Animated intro · Plan B v2", false],
+    ["No intro · Plan A", true],
+    ["No intro · Plan B", true],
+    ["Animated intro · Plan A", true],
+    ["Animated intro · Plan B", true],
+  ]);
   assert.match(html, /aria-label="View screens for HP \(hard paywall\)"/);
   assert.match(html, /aria-label="View screens for 3-day trial"/);
   assert.equal((html.match(/Installed on v1\.1\.5\+/g) ?? []).length, 2);
@@ -121,6 +130,7 @@ test("pooling only accepts the variant and allocation actually shipped in each r
     ["poky_onboarding_trial_v2", "25_25_50", ["current", "trial", "trial_7d"]],
     ["poky_onboarding_trial_v3", "25_25_25_25", ["current", "trial", "trial_7d", "trial_7d_mascot"]],
     ["poky_onboarding_trial_v4", "50_50_trials_equal", ["current", "trial", "trial_7d", "trial_7d_mascot"]],
+    ["poky_onboarding_trial_v5", "25_25_25_25", ["current", "trial", "trial_7d", "trial_7d_mascot"]],
   ] as const) {
     for (const variant of ["current", "trial", "trial_7d", "trial_7d_mascot", "unknown"]) {
       const attrs = assignment(variant, { onboarding_offer_experiment: experiment, onboarding_offer_allocation: allocation });
