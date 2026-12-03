@@ -8,6 +8,7 @@ import { JourneyVersionComparison } from "./UserJourneyFunnel";
 import type { VersyNoteReport } from "@/lib/versy-paywall-note";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
 import type { VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
+import { isVersyScrollRoute } from "@/lib/versy-onboarding-routes";
 
 export default function VersyPaywallNotePanel({ report, country = "all", platform = "ios" }: {
   report: VersyNoteReport; country?: string; platform?: VersyAnalyticsPlatform;
@@ -21,14 +22,16 @@ export default function VersyPaywallNotePanel({ report, country = "all", platfor
   const withNote = preview === "note" || !!preview?.endsWith("_note");
   const retired = platform === "ios" && country === "FR";
   const historicalRows = retired ? report.flows.rows.filter((row) => row.version.endsWith("_note")).map((row) => row.version) : undefined;
+  const scrollRows = platform === "ios" ? report.flows.rows.filter(({ version }) => isVersyScrollRoute(version)).map(({ version }) => version) : [];
   return <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
     <DashboardCard title="Paywall flows · note variants" contentClassName="pt-0"
       action={<span className="text-xs text-muted-foreground"
         title="These results compare observed proceeds across flows and include historical users.">
-        {retired && "Hatched rows show retired note variants · "}{experimentCohortLabel("versy")}
+        {(retired || scrollRows.length > 0) && "Hatched rows are retired · "}{experimentCohortLabel("versy")}
       </span>}>
       <JourneyVersionComparison cohorts={report.flows.rows} rowLabels={report.flows.labels} rowHeading="Flow"
-        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} historicalRows={historicalRows} />
+        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview}
+        historicalRows={historicalRows} hatchedRows={scrollRows} />
     </DashboardCard>
     <DashboardCard id={platform === "ios" ? "versy-team-note-test" : undefined} title="Team note A/B test" contentClassName="pt-0"
       action={retired && <span className="text-xs text-muted-foreground">Retired in France in iOS 1.3.8 · Historical results</span>}>

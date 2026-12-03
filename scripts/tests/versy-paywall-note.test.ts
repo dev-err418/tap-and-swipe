@@ -115,17 +115,21 @@ test("flow totals pool historical no-note users with new controls while A/B resu
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, country: "FR" }));
   assert.match(html, /Installed on v1\.2\.6\+/);
   const flowTable = html.split("Team note A/B test")[0];
-  assert.match(flowTable, /Hatched rows show retired note variants/);
-  assert.equal((flowTable.match(/analytics-hatched-row/g) ?? []).length, VERSY_NOTE_FLOWS.length);
-  assert.deepEqual([...flowTable.matchAll(/aria-label="View screens for ([^"]+)"/g)].map((match) => match[1]), [
-    ...VERSY_NOTE_FLOWS.map(({ label }) => label),
-    ...VERSY_NOTE_FLOWS.map(({ label }) => `${label} + note`),
-  ]);
+  const flowRows = (markup: string) => [...markup.split("Team note A/B test")[0].matchAll(/<tr class="([^"]+)"><th scope="row"[^>]*><button[^>]*aria-label="View screens for ([^"]+)"/g)]
+    .map(([, classes, label]) => [label, classes.includes("analytics-hatched-row")]);
+  const baseRows = VERSY_NOTE_FLOWS.map(({ label }) => [label, label.startsWith("Bible Scroll · ")]);
+  const noteRows = (hatched: boolean) => VERSY_NOTE_FLOWS.map(({ label }) => [`${label} + note`, hatched]);
+  assert.match(flowTable, /Hatched rows are retired/);
+  assert.deepEqual(flowRows(flowTable), [...baseRows, ...noteRows(true)]);
   assert.match(html, /Retired in France in iOS 1\.3\.8 · Historical results/);
-  for (const [platform, country] of [["ios", "all"], ["ios", "ES"], ["ios", "DE"], ["android", "FR"]] as const) {
-    const active = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, platform, country }));
-    assert.doesNotMatch(active, /analytics-hatched-row|Historical results/);
+  const activeNoteRows = noteRows(false);
+  for (const country of ["all", "ES", "DE"]) {
+    const active = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, country }));
+    assert.deepEqual(flowRows(active), baseRows.flatMap((row, i) => [row, activeNoteRows[i]]));
+    assert.doesNotMatch(active.split("Team note A/B test")[1], /analytics-hatched-row|Historical results/);
   }
+  const android = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, platform: "android", country: "FR" }));
+  assert.doesNotMatch(android, /analytics-hatched-row|Hatched rows|Historical results/);
   assert.match(flowTable, />APPU lift<\/th>/);
   assert.match(flowTable, />Win %<\/th>/);
   assert.match(flowTable, /aria-label="Bible Widget: APPU baseline\./);

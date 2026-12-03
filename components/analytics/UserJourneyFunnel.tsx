@@ -151,7 +151,7 @@ function journeyVariantLabel(variant: UserJourneyVariantResult) {
   return variant.family && variant.family !== variant.label ? `${variant.family} · ${variant.label}` : variant.label;
 }
 
-export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, onRowClick, clickableRows, historicalRows }: {
+export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, onRowClick, clickableRows, historicalRows, hatchedRows }: {
   cohorts: JourneyVersionCohort[];
   showOfferBreakdown?: boolean;
   allUsersOnly?: boolean;
@@ -166,6 +166,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
   onRowClick?: (key: string, trigger: HTMLButtonElement) => void;
   clickableRows?: readonly string[];
   historicalRows?: "all" | readonly string[];
+  hatchedRows?: readonly string[];
 }) {
   const audiences = allUsersOnly ? [{ key: "global", label: "All users" }] as const : splitAdSources
     ? [{ key: "global", label: "All users" }, { key: "metaAds", label: "Meta Ads" }, { key: "asa", label: "ASA" }, { key: "nonAds", label: "Organic" }] as const
@@ -218,7 +219,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
         </thead>
         <tbody className="[&>tr>td]:py-2 [&>tr>th]:py-2">
           {displayCohorts.map((cohort) => <tr key={cohort.version} className={cn("border-t border-foreground/[0.06]",
-            isHistorical(cohort.version) && "analytics-hatched-row")}>
+            (isHistorical(cohort.version) || hatchedRows?.includes(cohort.version)) && "analytics-hatched-row")}>
             <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card px-4 py-4 font-medium">
               {onRowClick && (!clickableRows || clickableRows.includes(cohort.version)) ? <button type="button" aria-haspopup="dialog" aria-label={`View screens for ${labelFor(cohort.version)}`}
                 className="cursor-pointer rounded-sm text-left underline decoration-foreground/20 underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
