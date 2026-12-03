@@ -89,7 +89,7 @@ test("Poky retires the engine comparison and routes every current offer to nativ
 test("Versy maps the global Full, Learn, and Short split", () => {
   const map = appExperimentMap("versy")!;
   assert.deepEqual(map.tests.map((row) => row.id), ["versy_onboarding_widget_learn_v2", "versy_paywall_note_v1"]);
-  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)), [[50, 35, 15], [50, 50]]);
+  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)), [[50, 35, 15], [100 / 3, 200 / 3]]);
   assert.deepEqual(map.tests[0].branches.map((branch) => branch.id), ["bible_widget", "bible_widget_learn", "bible_widget_shorter"]);
   assert.match(map.tests[0].scope, /all countries/);
   assert.match(map.tests[1].scope, /outside France/);

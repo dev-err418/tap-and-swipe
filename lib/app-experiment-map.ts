@@ -114,16 +114,16 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
         },
         {
           id: "versy_paywall_note_v1", label: "Team note", tone: "orange",
-          scope: "iOS 1.3.8 · 50/50 outside France",
+          scope: "iOS · France 2:1 · 50/50 outside France",
           branches: [
-            { id: "control", label: "Reviews → paywall", percent: 50 },
-            { id: "note", label: "Reviews → note → paywall", percent: 50 },
+            { id: "control", label: "Reviews → paywall", percent: 100 / 3 },
+            { id: "note", label: "Reviews → note → paywall", percent: 200 / 3 },
           ],
         },
       ],
       notes: [
         `New iOS installs in every country use this split: ${VERSY_WIDGET_LEARN_ALLOCATION}. Incomplete Scroll onboarding resumes in Short Widget, with the original Scroll record kept for reporting.`,
-        "France continues directly from reviews to the paywall. Outside France, the team note test remains active. France's saved assignments remain in its historical report.",
+        "On all three routes in France, two-thirds see the team note after reviews and one-third skip it. The split is 50/50 outside France.",
       ],
     };
   }

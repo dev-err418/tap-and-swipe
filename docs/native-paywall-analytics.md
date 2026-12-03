@@ -630,15 +630,15 @@ Poky’s analytics displays the standard paywall flow table and previews for HP,
 three-day trial, current seven-day trial, and mascot seven-day trial. The
 dashboard no longer queries the separate team note assignment attribute.
 
-### Versy team note (`versy_paywall_note_v1`, paused in France in iOS 1.3.8)
+### Versy team note (`versy_paywall_note_v1`)
 
-iOS 1.3.8 skips the team note and stops enrollment in France on Full and Short Widget. The 50/50 test continues in other markets. In the France iOS dashboard view, the flow table groups the hatched + note rows at the bottom and both tables in the merged note card hatch all their rows. The labels identify the French results as historical.
+iOS 1.3.8 paused enrollment in France. The next iOS build restores the test on Full Widget, Full Widget Learn and Shorter Widget, with two-thirds assigned to note and one-third to control. Other markets keep the 50/50 test. Both French arms are active in Tap & Swipe. The retired iOS Scroll rows stay hatched with and without the note.
 
-The iOS User journey table hatches all three historical Scroll rows in every market view. Their results and screen previews remain available. New installs use the `versy_onboarding_widget_v5` experiment, split evenly between Full and Short Widget. Users redirected from incomplete Scroll onboarding stay outside the new experiment.
+The iOS User journey table hatches all three historical Scroll rows in every market view. Their results and screen previews remain available. New installs use `versy_onboarding_widget_learn_v2`, split 50% Full, 35% Full Learn and 15% Shorter. Incomplete Scroll onboarding resumes in Shorter Widget with its original assignment saved for reporting.
 
-In Onboarding paywalls, Hard Widget is the current access mode for both Widget routes. The three historical Scroll rows and Dismissible Widget are hatched in all iOS market views and keep their original metrics.
+In Onboarding paywalls, Hard Widget is the current access mode for all three Widget routes. The three historical Scroll rows and Dismissible Widget are hatched in all iOS market views and keep their original metrics.
 
-Eligible users receive an independent assignment at Welcome and enroll at reviews. The scalar Superwall user attribute `vn1_versy_paywall_note_v1` carries schema `1`, experiment ID, allocation `50_50` (or preserved legacy `20_80`), production environment, randomized `true`, variant `control`/`note`, flow, language (`en`/`es`/`pt`/`de`/`fr`), access, yearlyProduct and assignedAt (Unix milliseconds). Optional first timestamps include viewedAt, continuedAt and paywallViewedAt. Development, sandbox, corrupt and temporally inconsistent assignments are excluded.
+Eligible users receive an independent assignment at Welcome and enroll at reviews. The scalar Superwall user attribute `vn1_versy_paywall_note_v1` carries schema `1`, experiment ID, allocation (`1_2` for France, `50_50`, or legacy `20_80`), production environment, randomized `true`, variant `control`/`note`, flow, language (`en`/`es`/`pt`/`de`/`fr`), access, yearlyProduct and assignedAt (Unix milliseconds). Optional first timestamps include viewedAt, continuedAt and paywallViewedAt. Development, sandbox, corrupt and temporally inconsistent assignments are excluded.
 
 The existing Superwall attribute query fetches this field. The Versy app detail keeps
 the overall onboarding paywall comparison first, followed by the always-visible
@@ -657,10 +657,11 @@ table shows descriptive APPU lift against the first populated flow and estimates
 each flow's chance of having the highest APPU when the sample supports it.
 
 The separate **Team note A/B test**, its dedicated experiment card, flow map and
-optional journey step remain enrollment-based. The current A/B comparison includes
-only saved `50_50` assignments; both allocation eras remain in descriptive flow
-totals. Historical users never become randomized controls. Review and note
-dropouts remain in this test's denominator.
+optional journey step remain enrollment-based. The `1_2` and `50_50` tests have
+separate comparisons. The all-country 50/50 table includes older French
+assignments. All three allocation eras appear in descriptive flow totals.
+Historical users never become randomized controls. Review and note dropouts
+remain in each test's denominator.
 A/B date filters use enrollment; the all-time flow table uses eligible installs.
 New subscription chains beginning after note enrollment, their linked renewals
 and refunds follow the saved arm. Unknown amounts withhold the A/B winner; the

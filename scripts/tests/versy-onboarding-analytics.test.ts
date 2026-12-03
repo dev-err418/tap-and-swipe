@@ -39,15 +39,15 @@ test("current funnel includes the optional benefits branch and explicit producti
   assert.equal(report.variants.find((row) => row.key === "scroll_the_bible")?.completionShare, 0.4);
 });
 
-test("the iOS map shows the note split outside France and the France skip rule", () => {
+test("the iOS map shows the France note split and 50/50 elsewhere", () => {
   const flow = appExperimentFlow("versy")!;
   for (const route of ["bible_widget", "bible_widget_learn", "bible_widget_shorter"]) {
     assert.deepEqual(flow.edges.filter((edge) => edge.from === route).map((edge) => edge.to), ["reviews"]);
   }
   assert.deepEqual(flow.edges.filter((edge) => edge.from === "reviews").map((edge) => [edge.to, edge.label]),
-    [["note-control", "50%"], ["note-note", "50%"]]);
-  assert.match(flow.nodes.find((node) => node.id === "note-control")?.detail ?? "", /France users skip/);
-  assert.match(flow.stages.find((stage) => stage.label.includes("Note test"))?.label ?? "", /50\/50 outside France/);
+    [["note-control", "33.33%"], ["note-note", "66.67%"]]);
+  assert.match(flow.nodes.find((node) => node.id === "note-control")?.detail ?? "", /50% outside France/);
+  assert.match(flow.stages.find((stage) => stage.label.includes("Note test"))?.label ?? "", /France/);
   assert.ok(flow.nodes.every((node) => !node.id.startsWith("scroll")));
   assert.deepEqual(flow.edges.filter((edge) => edge.to === "widget-paywall").map((edge) => edge.from), ["note-control", "note-note"]);
   assert.ok(flow.nodes.every((node) => node.y < flow.height));

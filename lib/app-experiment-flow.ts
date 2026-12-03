@@ -48,14 +48,14 @@ function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
   note.branches.forEach((branch, index) => {
     const id = `note-${branch.id}`;
     nodes.push({ id, x: 650, y: 155 + index * 146, width: 200, label: branch.id === "note" ? "Team note" : "Skip note",
-      detail: branch.id === "control" ? "All France users skip the note" : "Outside France",
+      detail: "50% outside France",
       tone: "orange", experimentId: note.id, variantId: branch.id });
     edges.push({ from: "reviews", to: id, label: formatPaywallAllocation(branch.percent) });
     edges.push({ from: id, to: "widget-paywall" });
   });
   return { width: 1160, height: 425, nodes, edges,
     stages: [{ x: 145, label: "Onboarding flow" }, { x: 430, label: "Testimonials" },
-      { x: 650, label: "Note test · 50/50 outside France" }, { x: 920, label: "Paywall" }],
+      { x: 650, label: "Note test · France" }, { x: 920, label: "Paywall" }],
     notes: map.notes };
 }
 

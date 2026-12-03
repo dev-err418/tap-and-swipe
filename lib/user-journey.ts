@@ -307,7 +307,7 @@ export function userJourneyDefinition(appId: "glow" | "poky" | "versy"): UserJou
       variantAttribute: "versy_onboarding_journey_variant",
       showEmptyVariants: true,
       cohortAttributes: { versy_onboarding_journey_schema: "2", versy_tracking_environment: "production" },
-      note: `New iOS installs use this split in every country: ${VERSY_WIDGET_LEARN_ALLOCATION}. France skips the team note. The three historical Scroll paths remain available, including earlier forced assignments.`,
+      note: `New iOS installs use this split in every country: ${VERSY_WIDGET_LEARN_ALLOCATION}. Two-thirds see the team note in France and half see it elsewhere. The three historical Scroll paths remain available, including earlier forced assignments.`,
       variants: [
         { key: "bible_widget", label: "Full", family: "Bible Widget", steps: VERSY_WIDGET_STEPS },
         { key: "bible_widget_shorter", label: "Shorter", family: "Bible Widget", steps: VERSY_WIDGET_STEPS.filter(

@@ -4,21 +4,23 @@ import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons"
 import type { MobileAppExperiment, MobileAppExperimentSlice, MobileAppExperimentVariant } from "./mobile-app-analytics";
 import { parseScalarAssignment, VERSY_ANDROID_NOTE_ATTRIBUTE, VERSY_ANDROID_NOTE_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
-import { VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
+import { VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 
 export const VERSY_NOTE_EXPERIMENT = "versy_paywall_note_v1";
 export const VERSY_NOTE_ATTRIBUTE = "vn1_versy_paywall_note_v1";
+const FRANCE_NOTE_ALLOCATION = "1_2";
 const VERSY_NOTE_LANGUAGES = ["en", "de", "es", "pt", "fr"] as const;
 export const VERSY_NOTE_FLOWS = [
   { key: "bible_widget", label: "Bible Widget" },
   { key: "bible_widget_shorter", label: "Bible Short" },
+  { key: VERSY_WIDGET_LEARN_VARIANT, label: "Full Learn" },
   { key: "scroll_the_bible", label: "Bible Scroll · Current" },
   { key: "scroll_the_bible_animations", label: "Bible Scroll · Animations" },
   { key: "scroll_the_bible_videos", label: "Bible Scroll · Videos" },
 ] as const;
 export type VersyNoteAssignment = {
-  schema: 1; experiment: typeof VERSY_NOTE_EXPERIMENT | typeof VERSY_ANDROID_NOTE_EXPERIMENT; allocation: "20_80" | "50_50";
-  variant: "control" | "note"; flow: typeof VERSY_NOTE_FLOWS[number]["key"] | typeof VERSY_WIDGET_LEARN_VARIANT;
+  schema: 1; experiment: typeof VERSY_NOTE_EXPERIMENT | typeof VERSY_ANDROID_NOTE_EXPERIMENT; allocation: "20_80" | "50_50" | typeof FRANCE_NOTE_ALLOCATION;
+  variant: "control" | "note"; flow: typeof VERSY_NOTE_FLOWS[number]["key"];
   language: typeof VERSY_NOTE_LANGUAGES[number]; assignedAt: number;
   environment: "production"; randomized: true; access: "hard" | "dismissible"; yearlyProduct: string;
   viewedAt?: number; continuedAt?: number; paywallViewedAt?: number; noteRevision?: string;
@@ -36,12 +38,13 @@ export function parseVersyNoteAssignment(values: Record<string, string> | undefi
       if (!object(r) || r.experiment !== VERSY_ANDROID_NOTE_EXPERIMENT || r.allocation !== "50_50" || r.access !== "dismissible") return null;
       r = { ...r, flow: routes[String(r.flow)] };
     }
-    if (!object(r) || r.schema !== 1 || r.experiment !== (platform === "android" ? VERSY_ANDROID_NOTE_EXPERIMENT : VERSY_NOTE_EXPERIMENT) || !["20_80", "50_50"].includes(String(r.allocation))
+    if (!object(r) || r.schema !== 1 || r.experiment !== (platform === "android" ? VERSY_ANDROID_NOTE_EXPERIMENT : VERSY_NOTE_EXPERIMENT) || !["20_80", "50_50", FRANCE_NOTE_ALLOCATION].includes(String(r.allocation))
       || !["control", "note"].includes(String(r.variant))
-      || !(VERSY_NOTE_FLOWS.some((f) => f.key === r.flow) || (platform === "ios" && r.flow === VERSY_WIDGET_LEARN_VARIANT))
+      || !VERSY_NOTE_FLOWS.some((f) => f.key === r.flow)
       || !VERSY_NOTE_LANGUAGES.some((language) => language === r.language) || r.environment !== "production" || r.randomized !== true
       || !["hard", "dismissible"].includes(String(r.access)) || (platform === "ios" && (typeof r.yearlyProduct !== "string" || !r.yearlyProduct))
       || typeof r.assignedAt !== "number" || !Number.isFinite(r.assignedAt) || r.assignedAt <= 0 || r.assignedAt > asOf) return null;
+    if (r.allocation === FRANCE_NOTE_ALLOCATION && !VERSY_WIDGET_LEARN_ROUTES.some((route) => route.key === r.flow)) return null;
     for (const key of ["viewedAt", "continuedAt", "paywallViewedAt"]) {
       const t = r[key];
       if (t !== undefined && (typeof t !== "number" || !Number.isFinite(t) || t < r.assignedAt || t > asOf)) return null;
@@ -58,6 +61,7 @@ type Install = Parameters<typeof versionCohortConversions>[0][number] & { countr
 type Events = Parameters<typeof versionCohortConversions>[1];
 export type VersyNoteReport = {
   overall: PaywallCohortComparison;
+  france?: PaywallCohortComparison;
   flows: PaywallCohortComparison;
   imageVersions: PaywallCohortComparison;
   reached: Record<string, { note: number; continued: number; paywall: number }>;
@@ -107,7 +111,6 @@ export function buildVersyPaywallFlowHistory(
     const assignment = parseVersyNoteAssignment(values, asOf);
     // An invalid saved record is not evidence that the user skipped the note.
     if (!assignment) { if (values?.[VERSY_NOTE_ATTRIBUTE] !== undefined) invalid++; continue; }
-    if (assignment.flow === VERSY_WIDGET_LEARN_VARIANT) continue;
     // Keep every existing note participant, even when a mutable onboarding ID
     // no longer matches the historical flow report. The saved note route wins.
     selected.set(install.appUserId, { install, key: assignment.flow + (assignment.variant === "note" ? "_note" : ""),
@@ -141,21 +144,21 @@ export function buildVersyNoteReport(installs: Install[], events: Events, attrib
     const values = attributes.get(install.appUserId);
     const assignment = parseVersyNoteAssignment(values, asOf, platform);
     if (!assignment) { if (values?.[platform === "android" ? VERSY_ANDROID_NOTE_ATTRIBUTE : VERSY_NOTE_ATTRIBUTE] && values.versy_tracking_environment !== "development") invalid++; return []; }
-    // Keep the earlier allocation in descriptive history, not the current randomized comparison.
-    if (assignment.allocation !== "50_50") return [];
+    if (assignment.allocation === "20_80") return [];
     const cohortDate = dateBasis === "install" ? install.installedAt : assignment.assignedAt;
     if (cohortDate < startMs || cohortDate >= endMs || cohortDate > asOf) return [];
     return [{ install, assignment, cohortDate }];
   });
   const reached: VersyNoteReport["reached"] = {};
-  const compare = (labels: Record<string, string>, group: (r: VersyNoteAssignment) => string): PaywallCohortComparison => {
+  const compare = (labels: Record<string, string>, group: (r: VersyNoteAssignment) => string,
+    allocation?: VersyNoteAssignment["allocation"], reachPrefix = ""): PaywallCohortComparison => {
     const rows = Object.keys(labels).map((key) => {
-      const members = enrolled.filter(({ assignment }) => group(assignment) === key);
+      const members = enrolled.filter(({ assignment }) => (!allocation || assignment.allocation === allocation) && group(assignment) === key);
       const conversions = versionCohortConversions(
         members.map(({ install, cohortDate }) => ({ ...install, installedAt: cohortDate, appVersion: "0" })), events, attributes,
         startMs, endMs, asOf, new Map(members.map(({ install, assignment }) => [install.appUserId, Math.max(install.installedAt, assignment.assignedAt)])),
       ).get("0") ?? emptyVersionConversions();
-      reached[key] = { note: members.filter((r) => r.assignment.viewedAt !== undefined).length,
+      reached[reachPrefix + key] = { note: members.filter((r) => r.assignment.viewedAt !== undefined).length,
         continued: members.filter((r) => r.assignment.continuedAt !== undefined).length,
         paywall: members.filter((r) => r.assignment.paywallViewedAt !== undefined).length };
       return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
@@ -163,10 +166,14 @@ export function buildVersyNoteReport(installs: Install[], events: Events, attrib
     return { status: rows.some((r) => r.installs > 0) ? "ready" : "empty", rows, labels,
       warnings: invalid ? [`${invalid} invalid team-note assignments were excluded.`] : [] };
   };
+  const flowDefinitions = platform === "android"
+    ? VERSY_NOTE_FLOWS.filter(({ key }) => key !== VERSY_WIDGET_LEARN_VARIANT).slice(0, 3) : VERSY_NOTE_FLOWS;
   return {
     imageVersions: buildVersyNoteImageComparison(installs, events, attributes, startMs, endMs, asOf, platform),
-    overall: compare({ control: "Reviews → paywall · 50%", note: "Reviews → note → paywall · 50%" }, (r) => r.variant),
-    flows: compare(Object.fromEntries((includeFlows ? platform === "android" ? VERSY_NOTE_FLOWS.slice(0, 3) : VERSY_NOTE_FLOWS : []).flatMap(({ key, label }) => [
+    overall: compare({ control: "Reviews → paywall · 50%", note: "Reviews → note → paywall · 50%" }, (r) => r.variant, "50_50"),
+    france: platform === "ios" ? compare({ control: "Reviews → paywall · 1/3", note: "Reviews → note → paywall · 2/3" },
+      (r) => r.variant, FRANCE_NOTE_ALLOCATION, "france_") : undefined,
+    flows: compare(Object.fromEntries((includeFlows ? flowDefinitions : []).flatMap(({ key, label }) => [
       [key, label], [`${key}_note`, `${label} + note`],
     ])), (r) => r.flow + (r.variant === "note" ? "_note" : "")),
     reached,
@@ -177,9 +184,10 @@ type Facts = { installs: Install[]; events: Events; attributes: Map<string, Reco
 export function versyNoteExperiment(facts: Facts, asOf = Date.now(), platform: VersyAnalyticsPlatform = "ios"): MobileAppExperiment {
   const report = (installs: Install[], attributes = facts.attributes) => buildVersyNoteReport(installs, facts.events, attributes,
     facts.startMs, facts.endMs, asOf, "assignment", false, platform);
-  const slice = (report: VersyNoteReport, key: string): MobileAppExperimentSlice => {
-    const metric = report.overall.rows.find((r) => r.version === key)!.conversions!.global;
-    return { users: metric.installs, installs: metric.installs, sessions: 0, completed: report.reached[key].paywall,
+  const slice = (report: VersyNoteReport, key: string, country?: string): MobileAppExperimentSlice => {
+    const france = country === "FR" ? report.france : undefined;
+    const metric = (france ?? report.overall).rows.find((r) => r.version === key)!.conversions!.global;
+    return { users: metric.installs, installs: metric.installs, sessions: 0, completed: report.reached[france ? `france_${key}` : key].paywall,
       trials: metric.trials, converted: metric.paid, paid: metric.installPaid, proceeds: metric.proceeds,
       proceedsVariance: metric.proceedsVariance ?? 0, offerBreakdown: metric.offerBreakdown, realizedAppu: metric.realizedAppu,
       installsD7: 0, proceedsD7: 0, eligibleD7: 0, retainedD7: 0, installsD14: 0, proceedsD14: 0, eligibleD14: 0, retainedD14: 0,
@@ -190,19 +198,21 @@ export function versyNoteExperiment(facts: Facts, asOf = Date.now(), platform: V
     const countries = [...new Set(facts.installs.map((i) => i.country ?? "unknown"))];
     const countryReports = countries.map((country) => [country, report(facts.installs.filter((i) => (i.country ?? "unknown") === country), attributes)] as const);
     return ["control", "note"].map((key) => ({ ...slice(overall, key), key, label: overall.overall.labels[key],
-      countries: Object.fromEntries(countryReports.map(([country, comparison]) => [country, slice(comparison, key)])) }));
+      countries: Object.fromEntries(countryReports.map(([country, comparison]) => [country, slice(comparison, key, country)])) }));
   };
   const languageVariants = Object.fromEntries(VERSY_NOTE_LANGUAGES.map((language) => [language,
     variants(new Map([...facts.attributes].filter(([, attrs]) => parseVersyNoteAssignment(attrs, asOf, platform)?.language === language)))]));
   const checked = report(facts.installs);
-  const incomplete = checked.overall.rows.some((r) => {
+  const incomplete = [...checked.overall.rows, ...(checked.france?.rows ?? [])].some((r) => {
     const m = r.conversions!.global;
     return m.missingMoney || m.missingProceeds || m.missingInstallMoney;
   });
   return { unavailableReason: incomplete ? "Some transaction amounts or identities are missing. Results are withheld until the data is complete." : undefined,
-    id: platform === "android" ? VERSY_ANDROID_NOTE_EXPERIMENT : VERSY_NOTE_EXPERIMENT, title: "Team note before paywalls", subtitle: "50% with note · 50% without · reviews in both variants",
+    id: platform === "android" ? VERSY_ANDROID_NOTE_EXPERIMENT : VERSY_NOTE_EXPERIMENT, title: "Team note before paywalls",
+    subtitle: platform === "android" ? "50% with note · 50% without · reviews in both variants"
+      : "France 2/3 with note · 1/3 without · 50/50 elsewhere",
     planningNote: platform === "android" ? "Includes Android users assigned at the reviews or trial introduction, including exits before the paywall."
-      : "Outside France, iOS 1.3.8 keeps the 50/50 note test. France skips the note and keeps its historical results. This report includes saved 50/50 assignments, non-payers and dropouts. Earlier 20/80 assignments appear in the flow totals. Purchases, linked renewals and refunds accrue to subscriptions started after enrollment.",
+      : "France uses the 2:1 test on all three Widget routes. The overall 50/50 comparison includes earlier French assignments. Both comparisons include non-payers and dropouts. Earlier 20/80 assignments appear in flow totals. Purchases, linked renewals and refunds accrue to subscriptions started after enrollment.",
     variants: incomplete ? [] : variants(), languageVariants: incomplete ? {} : languageVariants, randomized: true, scoreMetrics: ["appu", "download_paid"],
     showUsers: true, showInstalls: false, showTrials: true, showCompletion: true, completionLabel: "Reached paywall",
     paidRateLabel: "Assigned → paid", trialRateLabel: "Assigned → trial" };

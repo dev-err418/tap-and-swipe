@@ -20,23 +20,29 @@ export default function VersyPaywallNotePanel({ report, country = "all", platfor
     setPreview(key);
   };
   const withNote = preview === "note" || !!preview?.endsWith("_note");
-  const retired = platform === "ios" && country === "FR";
-  const historicalRows = retired ? report.flows.rows.filter((row) => row.version.endsWith("_note")).map((row) => row.version) : undefined;
-  const scrollRows = platform === "ios" ? report.flows.rows.filter(({ version }) => isVersyScrollRoute(version)).map(({ version }) => version) : [];
+  const isFrance = platform === "ios" && country === "FR";
+  const showFrance = platform === "ios" && (isFrance || country === "all");
+  const scrollRows = platform === "ios" ? report.flows.rows
+    .filter(({ version }) => isVersyScrollRoute(version.replace(/_note$/, ""))).map(({ version }) => version) : [];
   return <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
     <DashboardCard title="Paywall flows · note variants" contentClassName="pt-0"
       action={<span className="text-xs text-muted-foreground"
         title="These results compare observed proceeds across flows and include historical users.">
-        {(retired || scrollRows.length > 0) && "Hatched rows are retired · "}{experimentCohortLabel("versy")}
+        {scrollRows.length > 0 && "Hatched rows are retired · "}{experimentCohortLabel("versy")}
       </span>}>
       <JourneyVersionComparison cohorts={report.flows.rows} rowLabels={report.flows.labels} rowHeading="Flow"
         allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview}
-        historicalRows={historicalRows} hatchedRows={scrollRows} />
+        historicalRows={scrollRows} />
     </DashboardCard>
     <DashboardCard id={platform === "ios" ? "versy-team-note-test" : undefined} title="Team note A/B test" contentClassName="pt-0"
-      action={retired && <span className="text-xs text-muted-foreground">Retired in France in iOS 1.3.8 · Historical results</span>}>
-      <JourneyVersionComparison cohorts={report.overall.rows} rowLabels={report.overall.labels} rowHeading="Note treatment"
-        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} historicalRows={retired ? "all" : undefined} />
+      action={isFrance && <span className="text-xs text-muted-foreground">France · 2/3 with note · 1/3 without</span>}>
+      {!isFrance && <JourneyVersionComparison cohorts={report.overall.rows} rowLabels={report.overall.labels}
+        rowHeading={showFrance ? "50/50 cohorts" : "Note treatment"}
+        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} />}
+      {showFrance && (report.france
+        ? <JourneyVersionComparison cohorts={report.france.rows} rowLabels={report.france.labels} rowHeading={isFrance ? "Note treatment" : "France 2:1 test"}
+            allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} />
+        : <p role="status" className="py-2 text-sm text-muted-foreground">France test results will appear after the next refresh.</p>)}
       <section className="mt-4 space-y-3 border-t border-foreground/[0.08] pt-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h3 className="text-xs font-semibold text-foreground">Old note vs new note</h3>
@@ -47,16 +53,14 @@ export default function VersyPaywallNotePanel({ report, country = "all", platfor
           : <>
             {report.imageVersions.warnings.map((warning) => <p key={warning} role="status" className="text-xs text-muted-foreground">{warning}</p>)}
             <JourneyVersionComparison cohorts={report.imageVersions.rows} rowLabels={report.imageVersions.labels} rowHeading="Note image"
-              allUsersOnly showInstallPaid showRefundRate historicalRows={retired ? "all" : undefined} />
+              allUsersOnly showInstallPaid showRefundRate />
           </>}
       </section>
     </DashboardCard>
     <DialogContent className="max-h-[95dvh] overflow-auto sm:max-w-3xl"
       onCloseAutoFocus={(event) => { event.preventDefault(); previewTrigger.current?.focus(); }}>
       <DialogHeader><DialogTitle>{withNote ? "Reviews → note → paywall" : "Reviews → paywall"}</DialogTitle>
-        <DialogDescription>{retired
-          ? "Historical France iOS preview. Both arms showed reviews before the assigned Widget or Bible Scroll paywall flow. Starting with iOS 1.3.8, France skips the team note."
-          : "Both variants show reviews before the assigned Widget or Bible Scroll paywall flow. The note arm also shows the team note."} Screens shown in English.</DialogDescription>
+        <DialogDescription>Both variants show reviews. The note arm also shows the team note before the paywall. Screens shown in English.</DialogDescription>
       </DialogHeader>
       <div className="flex gap-4 overflow-x-auto">
         {["reviews", ...(withNote ? ["team-note"] : [])].map((screen, index) => <figure key={screen} className="min-w-0 flex-1">
