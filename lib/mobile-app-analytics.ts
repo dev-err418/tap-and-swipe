@@ -421,8 +421,8 @@ async function getSuperwallAppAnalytics(
   const versyDetail = includeCountries && app.id === "versy";
   const cacheKey = `${app.id}:${period}:${includeCountries ? "detail" : "list"}${sessions ? "" : ":nosessions"}${includeReports ? "" : ":data"}:install-v${experimentMinimumInstallVersion(app.id) ?? "all"}${app.id === "poky" ? ":offer-merged-flows-us-hp-20261025" : app.id === "versy" ? ":yearly-recovery-prices-20261118" : ":yearly-trial3-20261023"}:${app.id === "poky" ? "keyword-cohorts-v2" : "keyword-cohorts-v3-matched-roas"}${versyDetail ? ":note-languages-v2:meta-onboarding" : ""}${includeCountries ? ":monthly-country-picker-v1" : ""}`;
   const iosLearnDetail = versyDetail && app.platform === "ios";
-  const detailRevision = iosLearnDetail ? ":spain-country-picker-v1:widget-learn-v2"
-    : versyDetail ? ":spain-country-picker-v1"
+  const detailRevision = iosLearnDetail ? ":spain-brazil-country-picker-v1:widget-learn-v2"
+    : versyDetail ? ":spain-brazil-country-picker-v1"
     : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1"
     : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";
   return analyticsSnapshot(`mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`, () =>
@@ -432,7 +432,7 @@ async function getSuperwallAppAnalytics(
     // Only the keyword ROAS definition changed; the rest of these saved reports is compatible.
     // The projection removes old estimates until the scheduler supplies a matched-period basis.
     fallbackKeys: iosLearnDetail
-      ? ["widget-learn-v1", "widget-learn-fr-v1"].map((revision) => `mobile:${cacheKey}:spain-country-picker-v1:${revision}`)
+      ? ["widget-learn-v2", "widget-learn-v1", "widget-learn-fr-v1"].map((revision) => `mobile:${cacheKey}:spain-country-picker-v1:${revision}`)
         .concat(`mobile:${cacheKey}:spain-country-picker-v1`)
       : app.platform !== "android" && !includeCountries && !includeReports && app.id !== "poky"
         ? [`mobile:${cacheKey.replace("keyword-cohorts-v3-matched-roas", "keyword-cohorts-v2")}`] : [],

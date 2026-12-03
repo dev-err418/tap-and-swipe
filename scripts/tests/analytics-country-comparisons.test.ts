@@ -27,14 +27,15 @@ test("top three countries rank period proceeds, excluding unknown countries with
   assert.deepEqual(analyticsCountryOptions("poky", []), []);
 });
 
-test("Versy puts Spain in the former US shortcut while keeping the other ranked markets", () => {
+test("Versy keeps the ranked markets and provides Spain and Brazil shortcuts", () => {
   const rows = [
     { country: "FR", proceeds: 300 }, { country: "US", proceeds: 200 },
     { country: "DE", proceeds: 100 }, { country: "es", proceeds: 20 },
   ];
   assert.deepEqual(analyticsCountryOptions("versy", rows), [
-    { code: "FR", proceeds: 300 }, { code: "ES", proceeds: 20 }, { code: "DE", proceeds: 100 },
+    { code: "FR", proceeds: 300 }, { code: "ES", proceeds: 20 }, { code: "DE", proceeds: 100 }, { code: "BR", proceeds: 0 },
   ]);
+  assert.deepEqual(analyticsCountryOptions("versy", [...rows, { country: "BR", proceeds: 400 }]).map(({ code }) => code), ["BR", "FR", "ES"]);
 });
 
 for (const appId of ["glow", "poky", "versy"] as const) {
@@ -72,7 +73,7 @@ for (const appId of ["glow", "poky", "versy"] as const) {
       journey: journey(3), journeyCountries: { [firstCountry]: journey(2), [secondCountry]: journey(1) },
     });
     assert.deepEqual(report.options, appId === "versy"
-      ? [{ code: "MX", proceeds: 100 }, { code: "FR", proceeds: 30 }, { code: "ES", proceeds: 10 }]
+      ? [{ code: "MX", proceeds: 100 }, { code: "FR", proceeds: 30 }, { code: "ES", proceeds: 10 }, { code: "BR", proceeds: 0 }]
       : [{ code: "MX", proceeds: 30 }, { code: "US", proceeds: 10 }]);
     for (const [code, installs, proceeds] of [[firstCountry, 2, 10], [secondCountry, 1, 30]] as const) {
       const slice = report.slices[code];
@@ -96,7 +97,7 @@ for (const appId of ["glow", "poky", "versy"] as const) {
     assert.match(html, /role="group" aria-label="Country"/);
     assert.match(html, /aria-pressed="true"[^>]*><span[^>]*>🌍<\/span>All countries/);
     if (appId === "versy") {
-      assert.match(html, /All countries[\s\S]*Mexico[\s\S]*France[\s\S]*Spain/);
+      assert.match(html, /All countries[\s\S]*Mexico[\s\S]*France[\s\S]*Spain[\s\S]*Brazil/);
       assert.doesNotMatch(html, /United States|🇩🇪/);
     } else {
       assert.match(html, /Mexico[\s\S]*United States/);
@@ -159,7 +160,7 @@ for (const appId of ["glow", "poky", "versy"] as const) {
     ], now);
     assert.deepEqual(analyticsCountryOptions(appId, rows), [
       { code: "JP", proceeds: 80 }, { code: "CA", proceeds: 70 },
-      appId === "versy" ? { code: "ES", proceeds: 0 } : { code: "GB", proceeds: 50 },
+      ...(appId === "versy" ? [{ code: "ES", proceeds: 0 }, { code: "BR", proceeds: 0 }] : [{ code: "GB", proceeds: 50 }]),
     ]);
   });
 }

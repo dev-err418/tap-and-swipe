@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { campaignDays, organicDays, roasDays, roasRatio, totalRoas, VERSY_META_MARKETS, VERSY_META_SPAIN_CAMPAIGN, type VersyRoasReport } from "../../lib/versy-meta-roas";
+import { campaignDays, organicDays, roasDays, roasRatio, totalRoas, VERSY_META_BRAZIL_CAMPAIGN, VERSY_META_MARKETS, VERSY_META_SPAIN_CAMPAIGN, type VersyRoasReport } from "../../lib/versy-meta-roas";
 import { buildMatrix, multiple, type Report } from "../../lib/versy-acquisition-report";
 import { VersyMetaRoasTables } from "../../components/analytics/VersyMetaRoasTables";
 const now = new Date("2026-11-16T12:00:00Z"), days = roasDays(now), day = 86_400_000;
@@ -58,6 +58,29 @@ test("the Spain filter shows the Spanish Initial Conv campaign in both Meta ROAS
   const html = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report, country: "ES" }));
   assert.equal((html.match(/title="🇪🇸 - iOS - Initial Conv - Versy"/g) ?? []).length, 2);
   assert.doesNotMatch(html, /France · Blended ROAS/);
+});
+
+test("Brazil has its own blended ROAS card and all four Initial Conv campaigns appear in both tables", () => {
+  const date = days.at(-1)!.date;
+  const values = { [date]: { spend: 20, proceeds: 30, roas: 1.5 } };
+  const campaigns = [
+    VERSY_META_BRAZIL_CAMPAIGN,
+    VERSY_META_SPAIN_CAMPAIGN,
+    { id: "120255581722590450", name: "FR - iOS - Initial Conv - Versy" },
+    { id: "120255534469740450", name: "FR - iOS - Initial Conv (30m) - Versy" },
+  ].map(({ id, name }) => ({ id, label: name, country: name.slice(0, 2), platform: "ios", values }));
+  const report: Report = { days, campaigns, delivery: {}, organic: [], tablesAvailable: true,
+    trend: { BR: [{ date, ...values[date], incomplete: false }], all: [{ date, spend: null, proceeds: null, roas: null, incomplete: true }] } };
+  const all = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report }));
+  assert.match(all, /aria-label="Brazil · Blended ROAS and daily Meta spend in euros"/);
+  for (const name of ["🇧🇷 - iOS - Initial Conv - Versy", "🇪🇸 - iOS - Initial Conv - Versy", "🇫🇷 - iOS - Initial Conv - Versy", "🇫🇷 - iOS - Initial Conv (30m) - Versy"]) {
+    assert.equal(all.split(`title="${name}"`).length - 1, 2, name);
+  }
+  const brazil = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report, country: "BR" }));
+  assert.equal(brazil.split(">Brazil · Blended ROAS</").length - 1, 1);
+  assert.doesNotMatch(brazil, /🇪🇸|🇫🇷/);
+  const spain = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report, country: "ES" }));
+  assert.doesNotMatch(spain, /Brazil|🇧🇷/);
 });
 
 test("21-day tables group spend by country and calculate weekly returns from summed money", () => {

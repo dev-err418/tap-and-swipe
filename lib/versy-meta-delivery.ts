@@ -72,7 +72,7 @@ export async function fetchCohorts(key: string, since: string, today: string): P
 }
 
 export function buildTrend(today: string, cohorts: Cohort[], totals: Delivery[], markets: Delivery[], through: string | null, stale: boolean) {
-  const codes = new Set(["all", ...cohorts.map(r => r.country), ...markets.map(r => r.market ?? "ZZ")]);
+  const codes = new Set(["all", "BR", ...cohorts.map(r => r.country), ...markets.map(r => r.market ?? "ZZ")]);
   const trend: Record<string, TrendPoint[]> = {};
   for (const code of codes) {
     const ads = code === "all" ? totals : markets.filter(r => r.market === code);

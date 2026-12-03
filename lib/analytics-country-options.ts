@@ -3,7 +3,7 @@ import { marketCountry } from "./analytics-markets";
 
 export type AnalyticsCountryOption = { code: string; proceeds: number };
 
-/** Rank normalized countries by net proceeds. Versy reserves the US shortcut for Spain. */
+/** Rank normalized countries by net proceeds. Versy reserves shortcuts for Spain and Brazil. */
 export function analyticsCountryOptions(appId: "glow" | "poky" | "versy", countries: { country: string; proceeds: number }[]): AnalyticsCountryOption[] {
   const totals = new Map<string, number>();
   for (const row of countries) {
@@ -19,6 +19,7 @@ export function analyticsCountryOptions(appId: "glow" | "poky" | "versy", countr
   const options = ranked.filter(({ code }) => code !== "US" && code !== "ES").slice(0, 2);
   const usIndex = ranked.findIndex(({ code }) => code === "US");
   options.splice(usIndex >= 0 ? usIndex : options.length, 0, { code: "ES", proceeds: totals.get("ES") ?? 0 });
+  if (!options.some(({ code }) => code === "BR")) options.push({ code: "BR", proceeds: totals.get("BR") ?? 0 });
   return options;
 }
 

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { analyticsSnapshot } from "./analytics-snapshot";
 import { getVersyAcquisitionFacts } from "./mobile-app-analytics";
-import { organicDays, roasDays, VERSY_META_SPAIN_CAMPAIGN } from "./versy-meta-roas";
+import { organicDays, roasDays, VERSY_META_BRAZIL_CAMPAIGN, VERSY_META_SPAIN_CAMPAIGN } from "./versy-meta-roas";
 import { fetchVersyCampaignDays } from "./versy-meta-roas-queries";
 import { DAYS, type Campaign, type Report } from "./versy-acquisition-report";
 import { buildTrend, fetchCohorts, fetchDelivery, parisDay, shift, type Cohort, type Delivery } from "./versy-meta-delivery";
@@ -19,6 +19,7 @@ const knownCampaigns: Campaign[] = [
   ["120255552638450450", "FR - Android - Initial Conv (30m) - Versy"],
   [VERSY_META_SPAIN_CAMPAIGN.id, VERSY_META_SPAIN_CAMPAIGN.name],
   ["120255581722590450", "FR - iOS - Initial Conv - Versy"],
+  [VERSY_META_BRAZIL_CAMPAIGN.id, VERSY_META_BRAZIL_CAMPAIGN.name],
 ].map(([id, label]) => ({ id, label, country: label.slice(0, 2), platform: label.includes("Android") ? "android" : "ios" }));
 
 function deliveredDays(rows: Delivery[]) {
@@ -62,7 +63,7 @@ export async function getVersyMetaRoas(): Promise<Report> {
   for (const r of delivery?.totals ?? []) inventory.set(r.cid, { id: r.cid, label: r.campaign, country: r.targetMarket, platform: r.platform });
   const deliveryDays = deliveredDays(delivery?.totals ?? []);
   const [tables, chart] = await Promise.all([
-    analyticsSnapshot(`versy-roas-ledger-both-v1:${days.at(-1)!.date}`, async () => {
+    analyticsSnapshot(`versy-roas-ledger-both-v2:${days.at(-1)!.date}`, async () => {
       if (!key) throw new Error("Superwall unavailable");
       return { parts: await Promise.all(([51393, 58115] as const).map(async app => {
         const campaigns = [...inventory.values()].filter(c => (c.platform === "android") === (app === 58115));
