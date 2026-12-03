@@ -14,15 +14,15 @@ const date = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Paris", month:
 const tick = { fill: "var(--muted-foreground)", fontSize: 11 };
 const gapStart = Date.parse("2026-11-21T13:13:23+01:00"), gapEnd = Date.parse("2026-11-24T16:33:03+01:00");
 
-export default function VersyBlendedRoasChart({ trend, title = "Blended ROAS" }: { trend: TrendPoint[]; title?: string }) {
+export default function VersyBlendedRoasChart({ trend }: { trend: TrendPoint[] }) {
   const hatch = useId().replace(/:/g, "");
   const points = trend.map(d => ({ ...d, time: parisDatetimeToDate(d.date + "T12:00").getTime() }));
   const first = points[0]?.time ?? 0, last = points.at(-1)?.time ?? 0;
   const maturing = points.at(-7);
   const hasGap = gapStart < last && gapEnd > first;
-  return <DashboardCard title={title} action={<span className="text-xs text-muted-foreground">iOS + Android</span>} contentClassName="pt-0">
+  return <DashboardCard title="Blended ROAS" action={<span className="text-xs text-muted-foreground">iOS + Android</span>} contentClassName="pt-0">
     {points.some(d => d.spend != null && d.spend > 0) ? <>
-      <div className="h-64 w-full text-xs sm:h-80" aria-label={`${title} and daily Meta spend in euros`}>
+      <div className="h-64 w-full text-xs sm:h-80" aria-label="Blended ROAS and daily Meta spend in euros">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={points} accessibilityLayer margin={{ top: 8, left: 0, right: 4, bottom: 0 }}>
             <defs><pattern id={hatch} width="9" height="9" patternUnits="userSpaceOnUse"><path d="M-1,1 l2,-2 M0,9 l9,-9 M8,10 l2,-2" stroke="var(--foreground)" strokeOpacity={0.09} /></pattern></defs>

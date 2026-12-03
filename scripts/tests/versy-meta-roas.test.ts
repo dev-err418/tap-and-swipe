@@ -60,7 +60,7 @@ test("the Spain filter shows the Spanish Initial Conv campaign in both Meta ROAS
   assert.doesNotMatch(html, /France · Blended ROAS/);
 });
 
-test("Brazil has its own blended ROAS card and all four Initial Conv campaigns appear in both tables", () => {
+test("the single ROAS chart follows the country filter and all four Initial Conv campaigns appear in both tables", () => {
   const date = days.at(-1)!.date;
   const values = { [date]: { spend: 20, proceeds: 30, roas: 1.5 } };
   const campaigns = [
@@ -69,17 +69,20 @@ test("Brazil has its own blended ROAS card and all four Initial Conv campaigns a
     { id: "120255581722590450", name: "FR - iOS - Initial Conv - Versy" },
     { id: "120255534469740450", name: "FR - iOS - Initial Conv (30m) - Versy" },
   ].map(({ id, name }) => ({ id, label: name, country: name.slice(0, 2), platform: "ios", values }));
-  const report: Report = { days, campaigns, delivery: {}, organic: [], tablesAvailable: true,
-    trend: { BR: [{ date, ...values[date], incomplete: false }], all: [{ date, spend: null, proceeds: null, roas: null, incomplete: true }] } };
+  const trend = [{ date, ...values[date], incomplete: false }];
+  const report: Report = { days, campaigns, delivery: {}, organic: [], tablesAvailable: true, trend: { BR: trend, all: trend } };
   const all = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report }));
-  assert.match(all, /aria-label="Brazil · Blended ROAS and daily Meta spend in euros"/);
+  assert.equal((all.match(/aria-label="[^"]*daily Meta spend in euros"/g) ?? []).length, 1);
+  assert.doesNotMatch(all, />Brazil · Blended ROAS</);
   for (const name of ["🇧🇷 - iOS - Initial Conv - Versy", "🇪🇸 - iOS - Initial Conv - Versy", "🇫🇷 - iOS - Initial Conv - Versy", "🇫🇷 - iOS - Initial Conv (30m) - Versy"]) {
     assert.equal(all.split(`title="${name}"`).length - 1, 2, name);
   }
   const brazil = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report, country: "BR" }));
-  assert.equal(brazil.split(">Brazil · Blended ROAS</").length - 1, 1);
+  assert.match(brazil, /aria-label="Blended ROAS and daily Meta spend in euros"/);
+  assert.match(brazil, /title="🇧🇷 - iOS - Initial Conv - Versy"/);
   assert.doesNotMatch(brazil, /🇪🇸|🇫🇷/);
   const spain = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report, country: "ES" }));
+  assert.match(spain, /Meta spend is unavailable/);
   assert.doesNotMatch(spain, /Brazil|🇧🇷/);
 });
 

@@ -105,10 +105,8 @@ function Matrix({ report, country, weekly }: { report: Report; country: string; 
 }
 
 export function VersyMetaRoasTables({ report, country = "all" }: { report: Report; country?: string }) {
-  const brazilTitle = "Brazil · Blended ROAS";
   return <div className="min-w-0 space-y-4">
-    <VersyBlendedRoasChart trend={report.trend[country] ?? []} title={country === "BR" ? brazilTitle : undefined} />
-    {country === "all" && <VersyBlendedRoasChart trend={report.trend.BR ?? []} title={brazilTitle} />}
+    <VersyBlendedRoasChart trend={report.trend[country] ?? []} />
     <Matrix report={report} country={country} weekly={false} /><Matrix report={report} country={country} weekly />
   </div>;
 }
