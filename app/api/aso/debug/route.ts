@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   type AsoPlan,
-  asoPool,
+  legacyAsoPool,
   generateAsoLicense,
   generateAsoLicenseWhop,
   deactivateAsoLicenses,
   reactivateAsoLicenses,
 } from "@/lib/aso-db";
+import { callTapAso, tapAsoUsesD1 } from "@/lib/aso-d1-bridge";
 import { sendLicenseKeyEmail } from "@/lib/aso-email";
 
 // Temporary debug route — DELETE AFTER TESTING
@@ -33,7 +34,8 @@ export async function GET(req: NextRequest) {
   const action = req.nextUrl.searchParams.get("action");
 
   if (!action) {
-    const { rows } = await asoPool.query(
+    if (tapAsoUsesD1()) return NextResponse.json({ licenses: await callTapAso("debug-recent", {}) });
+    const { rows } = await legacyAsoPool().query(
       "SELECT key, email, plan, active, provider, stripe_customer_id, whop_membership_id, whop_manage_url, machine_id, created_at FROM aso_licenses ORDER BY created_at DESC LIMIT 20"
     );
     return NextResponse.json({ licenses: rows });
@@ -101,15 +103,16 @@ export async function GET(req: NextRequest) {
     const customer = req.nextUrl.searchParams.get("customer");
     const plan = req.nextUrl.searchParams.get("plan");
     if (!customer || !plan) return NextResponse.json({ error: "customer and plan required" }, { status: 400 });
-    await asoPool.query(
-      "UPDATE aso_licenses SET plan = $1 WHERE stripe_customer_id = $2 AND active = true",
-      [plan, customer]
+    if (tapAsoUsesD1()) await callTapAso("debug-update-plan", { customer, plan });
+    else await legacyAsoPool().query(
+      "UPDATE aso_licenses SET plan = $1 WHERE stripe_customer_id = $2 AND active = true", [plan, customer]
     );
     return NextResponse.json({ updated: customer, plan });
   }
 
   if (action === "delete-test") {
-    const { rowCount } = await asoPool.query(
+    if (tapAsoUsesD1()) return NextResponse.json({ deleted: await callTapAso("debug-delete-test", {}) });
+    const { rowCount } = await legacyAsoPool().query(
       "DELETE FROM aso_licenses WHERE stripe_customer_id LIKE 'debug_%'"
     );
     return NextResponse.json({ deleted: rowCount });

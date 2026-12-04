@@ -1,27 +1,23 @@
 import { NextResponse } from "next/server";
-import { asoPool as pool } from "@/lib/aso-db";
-import { getSession } from "@/lib/session";
+import { legacyAsoPool } from "@/lib/aso-db";
+import { callTapAso, tapAsoUsesD1 } from "@/lib/aso-d1-bridge";
+import { isAsoAdmin } from "@/lib/aso-admin-auth";
 import { stripe } from "@/lib/stripe";
-
-async function isAdmin() {
-  const session = await getSession();
-  return session?.discordId === process.env.ADMIN_DISCORD_ID;
-}
 
 type FeedbackStatus = "Pro" | "Solo" | "Trialing" | "Expired";
 
 // GET /api/aso/feedback — List all feedback with Stripe subscription status
 export async function GET() {
-  if (!(await isAdmin())) {
+  if (!(await isAsoAdmin())) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 
-  const { rows } = await pool.query(
+  const rows = tapAsoUsesD1() ? await callTapAso("feedback-list", {}) : (await legacyAsoPool().query(
     `SELECT f.*, l.stripe_customer_id, l.plan, l.active
      FROM aso_feedback f
      LEFT JOIN aso_licenses l ON l.key = f.license_key
      ORDER BY f.created_at DESC`
-  );
+  )).rows;
 
   // Batch-query Stripe for unique customer IDs
   const customerIds = [
@@ -78,7 +74,7 @@ export async function GET() {
 
 // DELETE /api/aso/feedback — Remove a feedback entry
 export async function DELETE(req: Request) {
-  if (!(await isAdmin())) {
+  if (!(await isAsoAdmin())) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 
@@ -89,7 +85,8 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "id is required" }, { status: 400 });
   }
 
-  await pool.query("DELETE FROM aso_feedback WHERE id = $1", [id]);
+  if (tapAsoUsesD1()) await callTapAso("feedback-delete", { id });
+  else await legacyAsoPool().query("DELETE FROM aso_feedback WHERE id = $1", [id]);
 
   return NextResponse.json({ deleted: id });
 }

@@ -17,6 +17,7 @@ import { sendLicenseKeyEmailOnce } from "@/lib/aso-email";
 import { grantAccess } from "@/lib/grant-access";
 import { recordCommunityWhopPayment } from "@/lib/community-payment-analytics";
 import { communityEuroTierForPlan } from "@/lib/community-pricing-experiment";
+import { isAppSprintManagedMembership } from "@/lib/community-managed-access";
 
 type WhopWebhookData = ReturnType<ReturnType<typeof getWhop>["webhooks"]["unwrap"]>;
 type WhopWebhookSource = "default" | "community";
@@ -273,6 +274,26 @@ export async function POST(request: NextRequest) {
   try {
     // The discord field exists on the actual payload but isn't in the SDK types
     const data = webhookData.data as unknown as Record<string, unknown>;
+    const membershipIdForLookup = extractMembershipId(data, webhookData.type);
+    const fulfillmentEvent = webhookData.type === "membership.activated" ||
+      webhookData.type === "membership.deactivated" || webhookData.type === "payment.succeeded" ||
+      webhookData.type === "payment.failed";
+    // A confirmed miss leaves fulfillment with Tap. A transport failure needs
+    // redelivery so both sites cannot fulfill the same Community event.
+    let websiteOwnsFulfillment = false;
+    if (fulfillmentEvent && membershipIdForLookup !== undefined && process.env.TAP_COMMUNITY_D1_REQUIRED === "true") {
+      try {
+        websiteOwnsFulfillment = await isAppSprintManagedMembership(membershipIdForLookup);
+      } catch {
+        return NextResponse.json(
+          { error: "Community ownership unavailable" },
+          { status: 503, headers: { "Retry-After": "30", "Cache-Control": "no-store" } },
+        );
+      }
+    }
+    if (websiteOwnsFulfillment && webhookData.type !== "payment.succeeded") {
+      return NextResponse.json({ received: true });
+    }
     let discord = extractDiscord(data);
 
     // Extract visitorId from metadata (set by our checkout route) for analytics attribution
@@ -291,7 +312,6 @@ export async function POST(request: NextRequest) {
       return null;
     }
     const membershipForMeta = data.membership as Record<string, unknown> | undefined;
-    const membershipIdForLookup = extractMembershipId(data, webhookData.type);
     const resolvedMembership = membershipIdForLookup
       ? await fetchWhopMembership(membershipIdForLookup, webhookSource)
       : { data: null, source: null };
@@ -336,7 +356,7 @@ export async function POST(request: NextRequest) {
 
     // Existing bindings also let cancellation events revoke the right Discord
     // role without requiring another external-account lookup.
-    if (!discord && membershipIdForLookup) {
+    if (!websiteOwnsFulfillment && !discord && membershipIdForLookup) {
       const existing = await prisma.user.findUnique({
         where: { whopMembershipId: membershipIdForLookup },
         select: { discordId: true, discordUsername: true },
@@ -347,7 +367,7 @@ export async function POST(request: NextRequest) {
       };
     }
 
-    if (!discord && membershipFromApi && resolvedMembership.apiKey) {
+    if (!websiteOwnsFulfillment && !discord && membershipFromApi && resolvedMembership.apiKey) {
       try {
         discord = await retrieveWhopDiscord(
           resolvedMembership.apiKey, membershipFromApi as unknown as CurrentWhopMembership,
@@ -515,6 +535,7 @@ export async function POST(request: NextRequest) {
             occurredAt: paymentOccurredAt(data),
           });
         }
+        if (websiteOwnsFulfillment) break;
         if (membershipId) {
           await reactivateAsoLicensesByWhop(membershipId);
 

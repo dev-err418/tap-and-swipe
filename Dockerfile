@@ -19,7 +19,7 @@ RUN apk add --no-cache curl
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
-COPY --from=builder /app/public ./public
+COPY --chown=nextjs:nodejs --from=builder /app/public ./public
 COPY --from=builder /app/content ./content
 # next/image writes optimized images to .next/cache at runtime. The COPYs
 # above run as root, so .next is root-owned and nextjs (uid 1001) can't

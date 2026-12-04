@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
-import { asoPool as pool } from "@/lib/aso-db";
-import { getSession } from "@/lib/session";
+import { legacyAsoPool } from "@/lib/aso-db";
+import { callTapAso, tapAsoUsesD1 } from "@/lib/aso-d1-bridge";
+import { isAsoAdmin } from "@/lib/aso-admin-auth";
 import { stripe } from "@/lib/stripe";
 
-async function cancelStripeSubscription(key: string) {
+async function cancelStripeSubscription(key: string, knownCustomer?: string | null) {
   try {
-    const { rows } = await pool.query(
-      "SELECT stripe_customer_id FROM aso_licenses WHERE key = $1",
-      [key]
-    );
-    const customerId = rows[0]?.stripe_customer_id;
+    const customerId = knownCustomer === undefined ? (await legacyAsoPool().query(
+      "SELECT stripe_customer_id FROM aso_licenses WHERE key = $1", [key]
+    )).rows[0]?.stripe_customer_id : knownCustomer;
     if (!customerId) return;
     const subs = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 10 });
     for (const sub of subs.data.filter((s) => s.status === "active" || s.status === "trialing")) {
@@ -21,8 +20,7 @@ async function cancelStripeSubscription(key: string) {
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (session?.discordId !== process.env.ADMIN_DISCORD_ID) {
+  if (!(await isAsoAdmin())) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 
@@ -32,7 +30,8 @@ export async function POST(req: Request) {
   }
 
   if (action === "clear") {
-    const { rowCount } = await pool.query(
+    if (tapAsoUsesD1()) return NextResponse.json({ cleared: await callTapAso("abuse-clear", { key }) });
+    const { rowCount } = await legacyAsoPool().query(
       "UPDATE aso_licenses SET status = 'active', active = true, warned_at = NULL, appeal_token = NULL WHERE key = $1",
       [key]
     );
@@ -40,7 +39,12 @@ export async function POST(req: Request) {
   }
 
   if (action === "revoke") {
-    const { rowCount } = await pool.query(
+    if (tapAsoUsesD1()) {
+      const { revoked, customer } = await callTapAso("abuse-revoke", { key });
+      if (revoked) await cancelStripeSubscription(key, customer);
+      return NextResponse.json({ revoked });
+    }
+    const { rowCount } = await legacyAsoPool().query(
       "UPDATE aso_licenses SET status = 'revoked', active = false WHERE key = $1",
       [key]
     );

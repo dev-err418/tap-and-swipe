@@ -1,22 +1,20 @@
 import { NextResponse } from "next/server";
-import { asoPool as pool } from "@/lib/aso-db";
-import { getSession } from "@/lib/session";
+import { legacyAsoPool } from "@/lib/aso-db";
+import { callTapAso, tapAsoUsesD1 } from "@/lib/aso-d1-bridge";
+import { isAsoAdmin } from "@/lib/aso-admin-auth";
 import crypto from "crypto";
-
-async function isAdmin() {
-  const session = await getSession();
-  return session?.discordId === process.env.ADMIN_DISCORD_ID;
-}
 
 // GET /api/aso/licenses — List all license keys
 export async function GET(req: Request) {
-  if (!(await isAdmin())) {
+  if (!(await isAsoAdmin())) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 
   const url = new URL(req.url);
   const limit = parseInt(url.searchParams.get("limit") ?? "0", 10);
   const search = url.searchParams.get("search")?.trim() || "";
+
+  if (tapAsoUsesD1()) return NextResponse.json(await callTapAso("licenses-list", { search, limit: limit > 0 ? limit : 0 }));
 
   let query = "SELECT * FROM aso_licenses";
   const params: (string | number)[] = [];
@@ -33,26 +31,27 @@ export async function GET(req: Request) {
     query += ` LIMIT $${params.length}`;
   }
 
-  const { rows } = await pool.query(query, params.length > 0 ? params : undefined);
+  const { rows } = await legacyAsoPool().query(query, params.length > 0 ? params : undefined);
 
   return NextResponse.json(rows);
 }
 
 // POST /api/aso/licenses — Generate a new license key
 export async function POST(req: Request) {
-  if (!(await isAdmin())) {
+  if (!(await isAsoAdmin())) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 
   const body = await req.json().catch(() => ({}));
   const email = body.email || null;
+  if (tapAsoUsesD1()) return NextResponse.json(await callTapAso("license-create", { email }));
 
   const segments = Array.from({ length: 4 }, () =>
     crypto.randomBytes(2).toString("hex").toUpperCase()
   );
   const key = `ASO-${segments.join("-")}`;
 
-  await pool.query(
+  await legacyAsoPool().query(
     "INSERT INTO aso_licenses (key, email) VALUES ($1, $2)",
     [key, email]
   );
@@ -64,7 +63,7 @@ const EDITABLE_COLUMNS = new Set(["email", "stripe_customer_id", "active", "mach
 
 // PATCH /api/aso/licenses — Update license fields
 export async function PATCH(req: Request) {
-  if (!(await isAdmin())) {
+  if (!(await isAsoAdmin())) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 
@@ -76,19 +75,25 @@ export async function PATCH(req: Request) {
   }
 
   if (reset_machine) {
-    await pool.query(
-      "UPDATE aso_licenses SET machine_id = NULL WHERE key = $1",
-      [key]
-    );
+    if (tapAsoUsesD1()) await callTapAso("license-reset-machine", { key });
+    else await legacyAsoPool().query("UPDATE aso_licenses SET machine_id = NULL WHERE key = $1", [key]);
     return NextResponse.json({ key, machine_id: null });
+  }
+
+  const valid = Object.entries(updates).filter(([field]) => EDITABLE_COLUMNS.has(field));
+  if (valid.length === 0) {
+    return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
+  }
+  if (tapAsoUsesD1()) {
+    await callTapAso("license-update", { key, updates: Object.fromEntries(valid.map(([field, value]) => [field, value === "" ? null : value])) });
+    return NextResponse.json({ key, updated: valid.map(([field]) => field) });
   }
 
   const sets: string[] = [];
   const params: unknown[] = [];
   const shouldClearAbuseState = updates.active === true;
 
-  for (const [col, val] of Object.entries(updates)) {
-    if (!EDITABLE_COLUMNS.has(col)) continue;
+  for (const [col, val] of valid) {
     params.push(val === "" ? null : val);
     sets.push(`${col} = $${params.length}`);
   }
@@ -97,12 +102,8 @@ export async function PATCH(req: Request) {
     sets.push("status = 'active'", "warned_at = NULL", "appeal_token = NULL");
   }
 
-  if (sets.length === 0) {
-    return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
-  }
-
   params.push(key);
-  await pool.query(
+  await legacyAsoPool().query(
     `UPDATE aso_licenses SET ${sets.join(", ")} WHERE key = $${params.length}`,
     params
   );
@@ -112,7 +113,7 @@ export async function PATCH(req: Request) {
 
 // DELETE /api/aso/licenses — Remove a license
 export async function DELETE(req: Request) {
-  if (!(await isAdmin())) {
+  if (!(await isAsoAdmin())) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 
@@ -123,7 +124,8 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "key is required" }, { status: 400 });
   }
 
-  await pool.query("DELETE FROM aso_licenses WHERE key = $1", [key]);
+  if (tapAsoUsesD1()) await callTapAso("license-delete", { key });
+  else await legacyAsoPool().query("DELETE FROM aso_licenses WHERE key = $1", [key]);
 
   return NextResponse.json({ deleted: key });
 }

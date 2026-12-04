@@ -1,15 +1,21 @@
 import { Pool } from "pg";
 import crypto from "crypto";
+import { callTapAso, tapAsoUsesD1 } from "./aso-d1-bridge";
 
 const primaryAsoDatabaseUrl =
   process.env.ASO_DATABASE_URL_SECONDARY ??
   process.env.ASO_NEON_DATABASE_URL ??
   process.env.ASO_DATABASE_URL;
 
-export const asoPool = new Pool({
+const asoPool = new Pool({
   connectionString: primaryAsoDatabaseUrl,
   connectionTimeoutMillis: 8_000,
 });
+
+export function legacyAsoPool() {
+  if (tapAsoUsesD1()) throw new Error("Legacy ASO storage is disabled");
+  return asoPool;
+}
 
 let asoSecondaryPool: Pool | null = null;
 const asoLicenseMirrorColumns = [
@@ -96,6 +102,7 @@ export async function generateAsoLicense(
   stripeCustomerId: string,
   plan: AsoPlan = "pro"
 ): Promise<{ key: string; isNew: boolean }> {
+  if (tapAsoUsesD1()) return callTapAso("stripe-provision", { email, customer: stripeCustomerId, plan });
   // Idempotency: check for existing license
   const existing = await asoPool.query(
     "SELECT key FROM aso_licenses WHERE stripe_customer_id = $1 AND active = true LIMIT 1",
@@ -142,6 +149,10 @@ export async function generateAsoLicense(
 export async function deactivateAsoLicenses(
   stripeCustomerId: string
 ): Promise<void> {
+  if (tapAsoUsesD1()) {
+    await callTapAso("stripe-active", { customer: stripeCustomerId, active: false });
+    return;
+  }
   await asoPool.query(
     "UPDATE aso_licenses SET active = false WHERE stripe_customer_id = $1 AND active = true",
     [stripeCustomerId]
@@ -154,6 +165,10 @@ export async function deactivateAsoLicenses(
 export async function reactivateAsoLicenses(
   stripeCustomerId: string
 ): Promise<void> {
+  if (tapAsoUsesD1()) {
+    await callTapAso("stripe-active", { customer: stripeCustomerId, active: true });
+    return;
+  }
   await asoPool.query(
     "UPDATE aso_licenses SET active = true WHERE stripe_customer_id = $1 AND active = false",
     [stripeCustomerId]
@@ -172,6 +187,7 @@ export async function generateAsoLicenseWhop(
   plan: AsoPlan = "pro",
   manageUrl?: string
 ): Promise<{ key: string; isNew: boolean }> {
+  if (tapAsoUsesD1()) return callTapAso("whop-provision", { email, membership: whopMembershipId, plan, manageUrl });
   // Idempotency: check for existing license by Whop membership
   const existing = await asoPool.query(
     "SELECT key FROM aso_licenses WHERE whop_membership_id = $1 AND active = true LIMIT 1",
@@ -220,6 +236,10 @@ export async function generateAsoLicenseWhop(
 export async function deactivateAsoLicensesByWhop(
   whopMembershipId: string
 ): Promise<void> {
+  if (tapAsoUsesD1()) {
+    await callTapAso("whop-active", { membership: whopMembershipId, active: false });
+    return;
+  }
   await asoPool.query(
     "UPDATE aso_licenses SET active = false WHERE whop_membership_id = $1 AND active = true",
     [whopMembershipId]
@@ -230,6 +250,10 @@ export async function deactivateAsoLicensesByWhop(
 export async function reactivateAsoLicensesByWhop(
   whopMembershipId: string
 ): Promise<void> {
+  if (tapAsoUsesD1()) {
+    await callTapAso("whop-active", { membership: whopMembershipId, active: true });
+    return;
+  }
   await asoPool.query(
     "UPDATE aso_licenses SET active = true WHERE whop_membership_id = $1 AND active = false",
     [whopMembershipId]

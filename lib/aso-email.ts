@@ -1,6 +1,8 @@
 import { sendPlunkEmail } from "@/lib/plunk-email";
-import { asoPool } from "@/lib/aso-db";
-import { deliverLicenseEmailOnce } from "@/lib/license-email-delivery";
+import { randomUUID } from "node:crypto";
+import { legacyAsoPool } from "@/lib/aso-db";
+import { callTapAso, tapAsoUsesD1 } from "@/lib/aso-d1-bridge";
+import { deliverLicenseEmailOnce, deliverLicenseEmailWithClaim } from "@/lib/license-email-delivery";
 
 export type LicenseEmailSource = "aso" | "community" | "community-starter";
 
@@ -62,11 +64,20 @@ export async function sendLicenseKeyEmailOnce(
   manageUrl: string | undefined,
   isNew: boolean,
 ): Promise<boolean> {
-  return deliverLicenseEmailOnce(
-    licenseKey, isNew,
-    (sql, values) => asoPool.query(sql, values),
-    () => sendLicenseKeyEmail(to, licenseKey, source, manageUrl),
-  );
+  const send = () => sendLicenseKeyEmail(to, licenseKey, source, manageUrl);
+  if (tapAsoUsesD1()) {
+    const owner = randomUUID();
+    return deliverLicenseEmailWithClaim(
+      () => callTapAso("mail-claim", { key: licenseKey, owner, isNew }),
+      async (sent) => {
+        if (!(await callTapAso("mail-finish", { key: licenseKey, owner, sent }))) {
+          throw new Error("License email claim changed; retry webhook");
+        }
+      },
+      send,
+    );
+  }
+  return deliverLicenseEmailOnce(licenseKey, isNew, (sql, values) => legacyAsoPool().query(sql, values), send);
 }
 
 export async function sendLicenseKeyEmail(

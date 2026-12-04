@@ -45,8 +45,8 @@ export default async function LearnLayout({
   }
 
   const hasAccess =
-    (user ? await hasCommunityCourseAccess(user) : false) ||
-    WHITELISTED_DISCORD_IDS.has(session?.discordId ?? "");
+    WHITELISTED_DISCORD_IDS.has(session?.discordId ?? "") ||
+    (user ? await hasCommunityCourseAccess(user) : false);
 
   if (!isDev && (!user || !hasAccess)) {
     redirect("/login?error=not_subscribed");
