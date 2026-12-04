@@ -38,10 +38,12 @@ export default function UserJourneyFunnel({
   appId,
   platform = "ios",
   funnelOnly = false,
+  inline,
 }: {
   appId?: "glow" | "poky" | "versy";
   platform?: VersyAnalyticsPlatform;
   funnelOnly?: boolean;
+  inline?: { summary: string; audience: string };
   report: UserJourneyReport | null;
   windowLabel: string;
 }) {
@@ -52,7 +54,7 @@ export default function UserJourneyFunnel({
     ? `Installed on v${GLOW_NO_NOTE_ONBOARDING_INSTALL_VERSION}+`
     : experimentCohortLabel(appId ?? "") ?? `Installs ${windowLabel.toLowerCase()}`;
   if (!report) return null;
-  if (!funnelOnly && appId !== "glow" && appId !== "versy" && report.versions?.length) {
+  if (!inline && !funnelOnly && appId !== "glow" && appId !== "versy" && report.versions?.length) {
     return <DashboardCard title="App versions" contentClassName="pt-0">
       <JourneyVersionComparison showOfferBreakdown={false} showInstallPaid={appId === "poky"} cohorts={report.versions.filter((entry) => entry.version !== "unknown").slice(0, 5)} />
     </DashboardCard>;
@@ -67,9 +69,15 @@ export default function UserJourneyFunnel({
 
   const variant = report.variants.find((row) => row.key === selected)
     ?? report.variants.find((row) => row.assigned > 0) ?? report.variants[0];
-  const family = variant.family ?? variant.label;
-  const families = [...new Set(report.variants.map((row) => row.family ?? row.label))];
-  const routes = report.variants.filter((row) => (row.family ?? row.label) === family);
+  const picker = <JourneyVariantPicker variants={report.variants} variant={variant} onSelect={setSelected} />;
+  if (inline) {
+    return (
+      <DashboardCard title={report.title} action={<span className="text-xs tabular-nums text-muted-foreground">{inline.summary}</span>} contentClassName="pt-0">
+        {picker}
+        <JourneyVariant variant={variant} audience={inline.audience} showScrollbar />
+      </DashboardCard>
+    );
+  }
   const isVersyIOS = appId === "versy" && platform === "ios";
   const isHistoricalRoute = appId === "poky" ? isPokyRetiredJourneyRoute : isVersyIOS ? isVersyScrollRoute : null;
   const historicalRows = isHistoricalRoute
@@ -112,38 +120,45 @@ export default function UserJourneyFunnel({
           <DialogDescription>{cohortLabel}. Screen reach and drop-off from Welcome to completion.</DialogDescription>
         </DialogHeader>
         <div className="min-w-0">
-          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Onboarding variant">
-            {families.map((name) => (
-              <button
-                type="button"
-                key={name}
-                aria-pressed={name === family}
-                onClick={() => setSelected((report.variants.find((row) => (row.family ?? row.label) === name && row.assigned > 0)
-                  ?? report.variants.find((row) => (row.family ?? row.label) === name))!.key)}
-                className={cn(
-                  DASHBOARD_TAB_CLASS,
-                  "h-8 px-3",
-                  name === family ? DASHBOARD_TAB_ACTIVE_CLASS : DASHBOARD_TAB_INACTIVE_CLASS,
-                )}
-              >
-                {name}
-                {!variant.family ? <span className="ml-1.5 tabular-nums">({report.variants.find((row) => row.label === name)!.assigned > 0 ? formatPercent(report.variants.find((row) => row.label === name)!.completionShare) : "—"})</span> : null}
-              </button>
-            ))}
-          </div>
-          {routes.length > 1 ? (
-            <div className="mb-4 flex gap-2" role="group" aria-label="Widget route">
-              {routes.map((row) => <button key={row.key} type="button" aria-pressed={row.key === variant.key}
-                onClick={() => setSelected(row.key)} className={cn(DASHBOARD_TAB_CLASS, "h-7 px-3 text-xs",
-                  row.key === variant.key ? DASHBOARD_TAB_ACTIVE_CLASS : DASHBOARD_TAB_INACTIVE_CLASS)}>
-                {row.label} ({row.assigned > 0 ? formatPercent(row.completionShare) : "—"})
-              </button>)}
-            </div>
-          ) : null}
+          {picker}
           <JourneyVariant variant={variant} />
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function JourneyVariantPicker({ variants, variant, onSelect }: {
+  variants: UserJourneyVariantResult[];
+  variant: UserJourneyVariantResult;
+  onSelect: (key: string) => void;
+}) {
+  const family = variant.family ?? variant.label;
+  const families = [...new Set(variants.map((row) => row.family ?? row.label))];
+  const routes = variants.filter((row) => (row.family ?? row.label) === family);
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Onboarding variant">
+        {families.map((name) => {
+          const familyRoutes = variants.filter((row) => (row.family ?? row.label) === name);
+          const target = familyRoutes.find((row) => row.assigned > 0) ?? familyRoutes[0];
+          return <button key={name} type="button" aria-pressed={name === family} onClick={() => onSelect(target.key)}
+            className={cn(DASHBOARD_TAB_CLASS, "h-8 px-3", name === family ? DASHBOARD_TAB_ACTIVE_CLASS : DASHBOARD_TAB_INACTIVE_CLASS)}>
+            {name}
+            {!target.family ? <span className="ml-1.5 tabular-nums">({target.assigned > 0 ? formatPercent(target.completionShare) : "—"})</span> : null}
+          </button>;
+        })}
+      </div>
+      {routes.length > 1 ? (
+        <div className="mb-4 flex gap-2" role="group" aria-label="Widget route">
+          {routes.map((row) => <button key={row.key} type="button" aria-pressed={row.key === variant.key}
+            onClick={() => onSelect(row.key)} className={cn(DASHBOARD_TAB_CLASS, "h-7 px-3 text-xs",
+              row.key === variant.key ? DASHBOARD_TAB_ACTIVE_CLASS : DASHBOARD_TAB_INACTIVE_CLASS)}>
+            {row.label} ({row.assigned > 0 ? formatPercent(row.completionShare) : "—"})
+          </button>)}
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -283,7 +298,11 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
   </div></Tooltip.Provider>;
 }
 
-export function JourneyVariant({ variant }: { variant: UserJourneyVariantResult }) {
+export function JourneyVariant({ variant, audience = "assigned", showScrollbar = false }: {
+  variant: UserJourneyVariantResult;
+  audience?: string;
+  showScrollbar?: boolean;
+}) {
   const [tooltip, setTooltip] = useState<JourneyTooltip | null>(null);
   if (variant.assigned === 0) {
     return <p role="status" className="text-sm text-muted-foreground">No tracked {variant.family ?? variant.label} installs in this window yet.</p>;
@@ -301,7 +320,7 @@ export function JourneyVariant({ variant }: { variant: UserJourneyVariantResult 
 
   return (
     <>
-      <div className="overflow-x-auto scrollbar-none" tabIndex={0} role="region" aria-label={`${variant.label} onboarding screens, left to right`}>
+      <div className={cn("overflow-x-auto", showScrollbar ? "pb-2" : "scrollbar-none")} tabIndex={0} role="region" aria-label={`${variant.label} onboarding screens, left to right`}>
         <ol className="flex h-64 min-w-max items-stretch gap-0.5">
           {variant.steps.map((step, index) => {
             const drop = drops[index];
@@ -325,7 +344,7 @@ export function JourneyVariant({ variant }: { variant: UserJourneyVariantResult 
                 key={step.attribute}
                 className="flex w-14 shrink-0 cursor-default flex-col outline-none"
                 tabIndex={0}
-                aria-label={stepLabel(step.label, step.users, percent, drop)}
+                aria-label={stepLabel(step.label, step.users, percent, drop, audience)}
                 onPointerEnter={showTooltip}
                 onPointerMove={showTooltip}
                 onPointerLeave={() => setTooltip(null)}
@@ -410,8 +429,8 @@ function TooltipRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function stepLabel(label: string, users: number, percent: number, drop: { lost: number; lostShare: number; branch: boolean }) {
-  const reached = `${label}: ${users.toLocaleString("en-US")} users, ${percent}% of assigned`;
+function stepLabel(label: string, users: number, percent: number, drop: { lost: number; lostShare: number; branch: boolean }, audience: string) {
+  const reached = `${label}: ${users.toLocaleString("en-US")} users, ${percent}% of ${audience}`;
   if (drop.branch) return `${reached}, side path`;
   return `${reached}, lost #${drop.lost.toLocaleString("en-US")} (${formatPercent(drop.lostShare)})`;
 }

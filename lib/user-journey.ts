@@ -8,6 +8,8 @@ export type UserJourneyStep = {
   branch?: boolean;
   /** The funnel ends here. Completion rate is this step's share of assigned installs. */
   paywall?: boolean;
+  /** Explicit onboarding completion when it is tracked independently of the paywall. */
+  completion?: boolean;
   /** Match `gp1_p_*` keys that end with this suffix. */
   attributeSuffix?: string;
   /** Match this exact attribute when its value is one of `attributeValues`. */
@@ -46,7 +48,7 @@ export type UserJourneyVariantResult = {
   label: string;
   family?: string;
   assigned: number;
-  /** Paywall seen divided by assigned installs. */
+  /** Completion or paywall reach divided by assigned installs. */
   completionShare: number;
   recorded: boolean;
   steps: UserJourneyStepResult[];
@@ -397,13 +399,13 @@ export function buildUserJourney(
       const users = counts.get(step.attribute) ?? 0;
       return { ...step, users, share: cohort > 0 ? users / cohort : 0 };
     });
-    const paywall = [...steps].reverse().find((step) => step.paywall);
+    const completion = steps.find((step) => step.completion) ?? [...steps].reverse().find((step) => step.paywall);
     return [{
       key: variant.key,
       label: variant.label,
       ...(variant.family ? { family: variant.family } : {}),
       assigned: cohort,
-      completionShare: paywall?.share ?? 0,
+      completionShare: completion?.share ?? 0,
       recorded: steps.some((step) => step.users > 0),
       steps,
     }];

@@ -18,6 +18,7 @@ import { versyOnboardingAudience, versyOnboardingPaywallReached } from "./versy-
 import { loadGlowOnboardingExperience } from "./glow-onboarding-experience-queries";
 import { GLOW_ONBOARDING_KEY, GLOW_ONBOARDING_COPY_KEY, GLOW_ONBOARDING_LEGACY_KEY, type GlowOnboardingReport } from "./glow-onboarding-experience";
 import "server-only";
+import { buildSousouAnalytics, SOUSOU_ANALYTICS_APP, SOUSOU_ANALYTICS_ATTRIBUTES, type SousouAnalyticsReport } from "./sousou-analytics";
 import { glowMatureCountries } from "./glow-mature-countries";
 import { GLOW_SUPERWALL_HISTORY_START_MS, glowPaywallMigrationExperiment } from "./glow-paywall-migration";
 import { loadUserJourney } from "./user-journey-queries";
@@ -233,13 +234,17 @@ const VERSY_ATTRIBUTE_KEYS = [VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_NOTE_ATTRIBUT
   "paywall_configuration_experiment_id", "paywall_configuration_variant", "versy_tracking_environment"] as const;
 const POKY_ATTRIBUTE_KEYS = ["onboarding_plan_variant", "onboarding_plan_allocation", "onboarding_plan_design_variant", "onboarding_plan_design_allocation", ...POKY_PLAN_DESIGN_V2_ATTRIBUTE_KEYS, "poky_tracking_environment", ...POKY_TRIAL_OFFER_ATTRIBUTE_KEYS] as const;
 
-type SuperwallAppConfig = {
-  id: MobileAppAnalytics["id"];
-  name: string;
-  iconUrl: string;
+type SuperwallQueryApp = {
+  id: MobileAppAnalytics["id"] | typeof SOUSOU_ANALYTICS_APP.id;
   organizationId: number;
   applicationId: number;
   apiKey: string;
+};
+
+type SuperwallAppConfig = SuperwallQueryApp & {
+  id: MobileAppAnalytics["id"];
+  name: string;
+  iconUrl: string;
   platform?: VersyAnalyticsPlatform;
 };
 
@@ -347,6 +352,31 @@ export async function getMobileAppSummary(period: Period, id: MobileAppAnalytics
 export async function getMobileAppAnalytics(period: Period) {
   const results = await Promise.all((["poky", "glow", "versy"] as const).map((id) => getMobileAppSummary(period, id)));
   return results.filter((app) => app !== null);
+}
+
+export async function getSousouAnalytics(period: Period): Promise<SousouAnalyticsReport> {
+  const apiKey = process.env.SUPERWALL_SOUSOU_API_KEY?.trim();
+  const empty = { onboarding: { started: 0, completed: 0 }, journey: null, versions: [] };
+  if (!apiKey) return { status: "setup_required", ...empty };
+
+  const app = { id: SOUSOU_ANALYTICS_APP.id, organizationId: 25765, applicationId: 59579, apiKey };
+  try {
+    return await analyticsSnapshot(`mobile:sousou:${period}:v2`, async () => {
+      const { since, before } = periodRange(period);
+      const asOf = Date.now();
+      const start = clickhouseDate(since);
+      const [installs, attributes, events] = await Promise.all([
+        fetchInstallCohort(app, start, clickhouseDate(before)),
+        fetchUserAttributes(app, SOUSOU_ANALYTICS_ATTRIBUTES),
+        // The original purchase can predate the selected window and still identify a renewal's owner.
+        fetchAttributedEvents(app, clickhouseDate(periodRange("all").since)),
+      ]);
+      return buildSousouAnalytics(installs, events, attributeMap(attributes), since.getTime(), before.getTime(), asOf);
+    }, { maxAgeMs: 5 * 60_000 });
+  } catch (error) {
+    logAnalytics("tap_and_swipe.sousou_analytics_failed", { error: error instanceof Error ? error.message : String(error) });
+    return { status: "unavailable", ...empty };
+  }
 }
 
 async function getGlowAnalytics(period: Period, includeCountries = false, sessions = true, includeReports = true): Promise<MobileAppAnalytics> {
@@ -843,7 +873,7 @@ export async function getVersyAcquisitionFacts(from: string, to: string, applica
     events: events.filter((row) => allowed(row.appUserId)), attributes };
 }
 
-async function fetchInstallCohort(app: SuperwallAppConfig, start: string, end: string, minimumInstallVersion?: string): Promise<InstallRow[]> {
+async function fetchInstallCohort(app: SuperwallQueryApp, start: string, end: string, minimumInstallVersion?: string): Promise<InstallRow[]> {
   const rows = await querySuperwall<{
     appUserId: string;
     ver: string | null;
@@ -893,7 +923,7 @@ FORMAT JSON
 }
 
 async function fetchUserAttributes(
-  app: SuperwallAppConfig,
+  app: SuperwallQueryApp,
   keys: string[],
 ): Promise<{ appUserId: string; key: string; value: string }[]> {
   return loadCompleteAttributeRows(keys, (batch) => querySuperwall<{ appUserId: string; key: string; value: string }>(
@@ -913,7 +943,7 @@ FORMAT JSON
   ), 80000);
 }
 
-async function fetchAttributedEvents(app: SuperwallAppConfig, start: string): Promise<AttributedRow[]> {
+async function fetchAttributedEvents(app: SuperwallQueryApp, start: string): Promise<AttributedRow[]> {
   const rows = await querySuperwall<{
     appUserId: string | null;
     name: string;

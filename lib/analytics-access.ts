@@ -1,4 +1,4 @@
-export const ANALYTICS_APP_IDS = ["poky", "glow", "versy"] as const;
+export const ANALYTICS_APP_IDS = ["poky", "glow", "versy", "sousou"] as const;
 export type AnalyticsAppId = (typeof ANALYTICS_APP_IDS)[number];
 
 export type AnalyticsAccess = {

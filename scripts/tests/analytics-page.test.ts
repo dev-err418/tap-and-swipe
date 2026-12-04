@@ -7,6 +7,9 @@ import * as accessHelpers from "../../lib/analytics-access";
 import * as platformHelpers from "../../lib/versy-analytics-platform";
 import { activeWebsiteABTestCount } from "../../lib/website-ab-tests";
 import { AnalyticsDirectorySkeleton } from "../../components/analytics/AnalyticsDirectorySkeleton";
+import * as sousouAnalytics from "../../lib/sousou-analytics";
+import * as sousouPanel from "../../components/analytics/SousouAnalyticsPanel";
+import UserJourneyFunnel from "../../components/analytics/UserJourneyFunnel";
 import { loadTestModule } from "./helpers/load-test-module";
 
 type Props = { children?: ReactNode; [key: string]: unknown };
@@ -25,6 +28,7 @@ async function resolveServerComponents(node: ReactNode): Promise<ReactNode> {
   if (node.type === Suspense) {
     return createElement(Fragment, { key: node.key }, await resolveServerComponents(node.props.children));
   }
+  if (node.type === UserJourneyFunnel) return node;
   if (typeof node.type === "function") {
     const component = node.type as (props: Props) => ReactNode | Promise<ReactNode>;
     return resolveServerComponents(await component(node.props));
@@ -56,7 +60,10 @@ function pageFixture(overrides: Record<string, unknown> = {}) {
         return { id: "poky", name: "Poky", downloads: 25, revenueCents: 12000, trend: [], iconUrl: "/poky.png", snapshotUpdatedAt: "2026-10-12T10:00:00Z" };
       },
       getMobileAppById: forbiddenData,
+      getSousouAnalytics: forbiddenData,
     },
+    "@/lib/sousou-analytics": sousouAnalytics,
+    "@/components/analytics/SousouAnalyticsPanel": sousouPanel,
     "@/lib/app-experiment-map": { activeABTestCount: () => 0 },
     "@/lib/website-ab-tests": { activeWebsiteABTestCount },
     "@/components/analytics/dashboard-surface": { DASHBOARD_SURFACE_CLASS: "" },
@@ -82,7 +89,7 @@ test("Alberto's rendered directory greets him and totals only Poky", async () =>
   assert.match(html, /\$120/);
   assert.match(html, /Poky/);
   assert.doesNotMatch(html, /updated|Refreshes every 30 min/i);
-  assert.doesNotMatch(html, /Arthur|Glow|Versy|All websites|tab=appsprint/);
+  assert.doesNotMatch(html, /Arthur|Glow|Versy|Sousou|All websites|tab=appsprint/);
   assert.ok(f.calls.length > 0);
   assert.ok(f.calls.every((id) => id === "poky"));
 });
@@ -118,7 +125,7 @@ test("Versy defaults to iOS and Both shows the two platform reports with one fil
 });
 
 test("direct URLs for other projects are rejected before rendering or fetching data", async () => {
-  for (const params of [{ app: "glow" }, { app: "versy" }, { site: "appsprint" }, { app: "poky", site: "community" }, { tab: "appsprint" }, { tab: "aso" }]) {
+  for (const params of [{ app: "glow" }, { app: "versy" }, { app: "sousou" }, { site: "appsprint" }, { app: "poky", site: "community" }, { tab: "appsprint" }, { tab: "aso" }]) {
     const f = pageFixture();
     await assert.rejects(f.page({ searchParams: Promise.resolve(params) }), /not-found/);
     assert.deepEqual(f.calls, []);
@@ -129,7 +136,33 @@ test("Alberto's loading directory shows his greeting and only the Poky card", ()
   const html = renderToStaticMarkup(createElement(AnalyticsDirectorySkeleton, { periodLabel: "last week", access: alberto }));
   assert.match(html, /Hey alberto/);
   assert.match(html, /Poky/);
-  assert.doesNotMatch(html, /Arthur|Glow|Versy|appsprint\.app|community|Loading websites/);
+  assert.doesNotMatch(html, /Arthur|Glow|Versy|Sousou|appsprint\.app|community|Loading websites/);
+});
+
+test("the owner can open Sousou's period-specific onboarding and version report", async () => {
+  const f = pageFixture({
+    "@/lib/analytics-session": { getAnalyticsViewer: async () => getAnalyticsAccess(null, { development: true }) },
+    "@/lib/mobile-app-analytics": {
+      getMobileAppById: forbiddenData,
+      getSousouAnalytics: async (period: string) => {
+        assert.equal(period, "month");
+        return { status: "ready", onboarding: { started: 5, completed: 4 }, journey: {
+          status: "ready", title: "Onboarding completion", variants: [
+            { key: "personalized_plan_v3", label: "Personalized plan v3", assigned: 5, completionShare: 0.8, recorded: true,
+              steps: [{ attribute: "sousou_onboarding_completed", label: "Completed", users: 4, share: 0.8 }] },
+          ],
+        }, versions: [
+          { version: "1.1", installs: 5, trials: 2, paid: 1, paidRate: 0.2, arpu: 1.25, started: 5, completed: 4 },
+        ] };
+      },
+    },
+  });
+  const tree = await f.page({ searchParams: Promise.resolve({ app: "sousou", period: "month" }) });
+  const html = renderToStaticMarkup(await resolveServerComponents(tree));
+  for (const value of ["sousou.webp", "Onboarding completion", "Onboarding variant", "Personalized plan v3", "80%", "Completed", "App versions", "1.1", "20%", "$1.25"]) {
+    assert.ok(html.includes(value), `Missing ${value}`);
+  }
+  assert.doesNotMatch(html, /Users are grouped by their first tracked version/);
 });
 
 

@@ -9,9 +9,12 @@ import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
 import { GLOW_NO_NOTE_ONBOARDING_INSTALL_VERSION } from "@/lib/user-journey";
 import { VERSY_ANALYTICS_PLATFORM_LABELS, VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatformFilter } from "@/lib/versy-analytics-platform";
 import { cn } from "@/lib/utils";
+import { SOUSOU_ANALYTICS_APP } from "@/lib/sousou-analytics";
+import type { AnalyticsAppId } from "@/lib/analytics-access";
+import { SousouIcon } from "@/components/analytics/SousouAnalyticsPanel";
 
 type Period = "day" | "yesterday" | "3days" | "week" | "month" | "all";
-type AppId = "glow" | "poky" | "versy";
+type AppId = Exclude<AnalyticsAppId, "sousou">;
 type WebsiteSite = "appsprint" | "postback" | "grewit" | "community";
 
 const APPS: Record<AppId, { name: string; iconUrl: string }> = {
@@ -41,14 +44,15 @@ export function AnalyticsDetailSkeleton({
   showPlatformLabel = false,
 }: {
   period: Period;
-  app?: AppId;
+  app?: AnalyticsAppId;
   site?: WebsiteSite;
   platform?: VersyAnalyticsPlatformFilter;
   showPlatformLabel?: boolean;
 }) {
   const periodLabel = analyticsPeriodSummary(period);
   const backLabel = app ? "All apps" : "All websites";
-  const name = showPlatformLabel ? VERSY_ANALYTICS_PLATFORM_LABELS[platform] : app ? APPS[app].name : site ? SITES[site] : "";
+  const name = showPlatformLabel ? VERSY_ANALYTICS_PLATFORM_LABELS[platform]
+    : app === "sousou" ? SOUSOU_ANALYTICS_APP.name : app ? APPS[app].name : site ? SITES[site] : "";
 
   return (
     <div className="w-full min-w-0 space-y-10" aria-busy="true" aria-label={`Loading ${name}`}>
@@ -72,7 +76,19 @@ export function AnalyticsDetailSkeleton({
           <AnalyticsPeriodSelect period={period} app={app} site={site} />
         </div> : null}
       </div>}
-      {app ? <AppOverviewSkeleton app={app} period={period} platform={platform} showPlatformLabel={showPlatformLabel} /> : <div className={`h-[28rem] w-full min-w-0 ${DASHBOARD_SURFACE_CLASS}`} />}
+      {app === "sousou" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3"><SousouIcon size={40} /><h1 className="text-xl font-semibold">{name}</h1></div>
+            <AnalyticsPeriodSelect period={period} app={app} />
+          </div>
+          <DashboardCard title="Onboarding completion" contentClassName="space-y-4 pt-0">
+            <Bone className="h-8 w-44 rounded-full" />
+            <Bone className="h-64 w-full" />
+          </DashboardCard>
+          <DashboardCard title="App versions"><Bone className="h-24 w-full" /></DashboardCard>
+        </div>
+      ) : app ? <AppOverviewSkeleton app={app} period={period} platform={platform} showPlatformLabel={showPlatformLabel} /> : <div className={`h-[28rem] w-full min-w-0 ${DASHBOARD_SURFACE_CLASS}`} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { activeABTestCount } from "@/lib/app-experiment-map";
 import { DASHBOARD_SURFACE_CLASS } from "@/components/analytics/dashboard-surface";
 import type { AnalyticsAccess, AnalyticsAppId } from "@/lib/analytics-access";
+import { SOUSOU_ANALYTICS_APP } from "@/lib/sousou-analytics";
 
 type Period = "day" | "yesterday" | "3days" | "week" | "month" | "all";
 
@@ -29,6 +30,7 @@ const APPS = [
     name: "Versy",
     iconUrl: "/community-icons/versy.png",
   },
+  SOUSOU_ANALYTICS_APP,
 ] as const;
 
 const WEBSITES = [
@@ -65,7 +67,7 @@ export function WebsiteTotalsSkeleton({ periodLabel }: { periodLabel: string }) 
   );
 }
 
-export function AppCardSkeleton({ id }: { id: "poky" | "glow" | "versy" }) {
+export function AppCardSkeleton({ id }: { id: AnalyticsAppId }) {
   const app = APPS.find((item) => item.id === id)!;
   return (
     <DirectoryCardSkeleton
@@ -93,7 +95,7 @@ export function AppDirectorySkeleton({ periodLabel, name, appIds }: { periodLabe
   return (
     <section className="space-y-6" aria-busy="true" aria-label="Loading apps">
       <AppTotalsSkeleton periodLabel={periodLabel} name={name} />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {APPS.filter((app) => appIds.includes(app.id)).map((app) => (
           <DirectoryCardSkeleton
             key={app.name}

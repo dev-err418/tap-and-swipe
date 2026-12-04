@@ -16,7 +16,7 @@ test("Alberto's Discord account has only Poky access and his requested greeting"
   assert.deepEqual(access.appIds, ["poky"]);
   assert.equal(access.canManage, false);
   assert.equal(canAccessAnalyticsApp(access, "poky"), true);
-  for (const id of ["glow", "versy", "unknown"]) {
+  for (const id of ["glow", "versy", "sousou", "unknown"]) {
     assert.equal(canAccessAnalyticsApp(access, id), false);
   }
 });
@@ -25,7 +25,7 @@ test("Alberto cannot open other apps, websites, or operations through query para
   const access = getAnalyticsAccess(albertoId, production)!;
   assert.equal(canAccessAnalyticsPage(access, {}), true);
   assert.equal(canAccessAnalyticsPage(access, { app: "poky", tab: "analytics" }), true);
-  for (const app of ["glow", "versy", "unknown"]) {
+  for (const app of ["glow", "versy", "sousou", "unknown"]) {
     assert.equal(canAccessAnalyticsPage(access, { app }), false);
   }
   for (const site of ["appsprint", "postback", "grewit", "community"]) {

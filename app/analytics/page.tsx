@@ -8,7 +8,7 @@ import {
   Command,
 } from "lucide-react";
 import { getAnalyticsViewer } from "@/lib/analytics-session";
-import { canAccessAnalyticsPage, type AnalyticsAccess } from "@/lib/analytics-access";
+import { canAccessAnalyticsPage, type AnalyticsAccess, type AnalyticsAppId } from "@/lib/analytics-access";
 import {
   getAppSprintFunnelAnalytics,
   type AppSprintFunnelAnalytics,
@@ -19,6 +19,7 @@ import { getCommunityFunnelAnalytics } from "@/lib/community-funnel";
 import {
   getMobileAppSummary,
   getMobileAppById,
+  getSousouAnalytics,
   type MobileAppAnalytics,
 } from "@/lib/mobile-app-analytics";
 import AppOverviewPanel from "@/components/analytics/AppOverviewPanel";
@@ -46,6 +47,8 @@ import FeedbackPanel from "@/components/aso-debug/FeedbackPanel";
 import TrialAbusePanel from "@/components/aso-debug/TrialAbusePanel";
 import { activeABTestCount } from "@/lib/app-experiment-map";
 import { activeWebsiteABTestCount } from "@/lib/website-ab-tests";
+import { SOUSOU_ANALYTICS_APP } from "@/lib/sousou-analytics";
+import { SousouAnalyticsPanel, SousouIcon, sousouAnalyticsStatus, sousouCompletionRate } from "@/components/analytics/SousouAnalyticsPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -125,7 +128,7 @@ export default async function AnalyticsPage({
 
   const period = normalizePeriod(params.period);
   const detailApp =
-    params.app === "poky" || params.app === "glow" || params.app === "versy"
+    params.app === "poky" || params.app === "glow" || params.app === "versy" || params.app === "sousou"
       ? params.app
       : null;
   const platform = detailApp === "versy" ? versyAnalyticsPlatformFilter(params.platform) : "ios";
@@ -159,7 +162,9 @@ export default async function AnalyticsPage({
               </div>
             )
           }>
-            {detailApp ? (
+            {detailApp === "sousou" ? (
+              <SousouDetail period={period} />
+            ) : detailApp ? (
               <AppDetail period={period} appId={detailApp} platform={platform} />
             ) : detailSite ? (
               <WebsiteDetail period={period} site={detailSite} />
@@ -222,7 +227,7 @@ function AppDirectory({ period, access }: { period: Period; access: AnalyticsAcc
       <Suspense fallback={<AppTotalsSkeleton periodLabel={periodLabel} name={access.name} />}>
         <AppTotals period={period} access={access} />
       </Suspense>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {access.appIds.map((id) => (
           <Suspense key={id} fallback={<AppCardSkeleton id={id} />}>
             <AppDirectoryCard period={period} id={id} />
@@ -234,7 +239,7 @@ function AppDirectory({ period, access }: { period: Period; access: AnalyticsAcc
 }
 
 async function AppTotals({ period, access }: { period: Period; access: AnalyticsAccess }) {
-  const apps = (await Promise.all(access.appIds.map((id) => getMobileAppSummary(period, id))))
+  const apps = (await Promise.all(access.appIds.filter((id) => id !== "sousou").map((id) => getMobileAppSummary(period, id))))
     .filter((app) => app !== null);
   if (apps.length === 0) return null;
   const downloads = apps.reduce((sum, app) => sum + app.downloads, 0);
@@ -250,7 +255,23 @@ async function AppTotals({ period, access }: { period: Period; access: Analytics
   );
 }
 
-async function AppDirectoryCard({ period, id }: { period: Period; id: AppId }) {
+async function AppDirectoryCard({ period, id }: { period: Period; id: AnalyticsAppId }) {
+  if (id === "sousou") {
+    const report = await getSousouAnalytics(period);
+    const status = sousouAnalyticsStatus(report);
+    return (
+      <Link href={buildAnalyticsUrl({ period, app: id })}
+        className={`relative block p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/40 ${DASHBOARD_SURFACE_CLASS}`}>
+        <div className="flex items-center gap-3">
+          <SousouIcon size={24} />
+          <h2 className="truncate text-xl font-semibold tracking-tight">{SOUSOU_ANALYTICS_APP.name}</h2>
+        </div>
+        <p className="mt-5 text-sm text-muted-foreground">
+          {status ?? <><strong className="block text-2xl tabular-nums text-foreground">{sousouCompletionRate(report.onboarding)}</strong> Onboarding completion</>}
+        </p>
+      </Link>
+    );
+  }
   const app = await getMobileAppSummary(period, id);
   if (!app) return null;
   return <MobileAppCard app={app} period={period} />;
@@ -513,7 +534,7 @@ function buildAnalyticsUrl({
 }: {
   period: Period;
   site?: WebsiteSite;
-  app?: AppId;
+  app?: AnalyticsAppId;
 }) {
   const params = new URLSearchParams();
   if (period !== "week") params.set("period", period);
@@ -532,6 +553,29 @@ function AllAppsLink({ period }: { period: Period }) {
       <ArrowLeft className="size-4" />
       All apps
     </Link>
+  );
+}
+
+async function SousouDetail({ period }: { period: Period }) {
+  const report = await getSousouAnalytics(period);
+  const refreshedAt = report.snapshotUpdatedAt ? new Date(report.snapshotUpdatedAt) : null;
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-3">
+        <AllAppsLink period={period} />
+        {refreshedAt ? <time dateTime={refreshedAt.toISOString()} className="ml-auto text-right text-xs text-muted-foreground">
+          Last refreshed {APP_REFRESH_FORMATTER.format(refreshedAt)}
+        </time> : null}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <SousouIcon size={40} />
+          <h1 className="text-xl font-semibold">{SOUSOU_ANALYTICS_APP.name}</h1>
+        </div>
+        <AnalyticsPeriodSelect period={period} app="sousou" />
+      </div>
+      <SousouAnalyticsPanel report={report} windowLabel={APP_PERIOD_LABELS[period]} />
+    </div>
   );
 }
 

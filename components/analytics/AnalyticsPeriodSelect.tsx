@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
+import type { AnalyticsAppId } from "@/lib/analytics-access";
 import { VERSY_ANALYTICS_PLATFORM_LABELS, versyAnalyticsPlatformFilter, type VersyAnalyticsPlatformFilter } from "@/lib/versy-analytics-platform";
 import {
   Select,
@@ -35,7 +36,7 @@ export default function AnalyticsPeriodSelect({
 }: {
   period: Period;
   site?: "appsprint" | "postback" | "grewit" | "community";
-  app?: "glow" | "poky" | "versy";
+  app?: AnalyticsAppId;
   platform?: VersyAnalyticsPlatformFilter;
 }) {
   const router = useRouter();
