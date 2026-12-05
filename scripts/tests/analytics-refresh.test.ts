@@ -69,7 +69,7 @@ test("all scheduled report variants refresh through the same loaders without ret
     }
   }
   assert.equal(f.calls.length, 37);
-  assert.ok(f.calls.includes("meta-roas:[]"));
+  assert.ok(f.calls.includes('meta-roas:[{"refresh":true}]'));
   assert.ok(f.calls.some((call) => call.includes('mobile:["day","glow",{"sessions":false,"includeReports":false}]')));
   assert.ok(f.calls.some((call) => call === 'mobile:["month","poky"]'));
 });

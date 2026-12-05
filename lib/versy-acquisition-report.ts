@@ -1,21 +1,23 @@
-import type { OrganicMetric, RoasDay, RoasMetric } from "./versy-meta-roas";
+import type { OrganicMetric, RoasDay } from "./versy-meta-roas";
 
 export type Campaign = { id: string; label: string; country: string; platform: string };
-export type Amounts = { spend: number | null; proceeds: number | null; organic?: number | null };
+export type Amounts = { spend: number | null; proceeds: number | null; organic?: number | null; spendIncomplete?: boolean };
 export type TrendPoint = Amounts & { date: string; roas: number | null; incomplete: boolean };
 export type Report = {
   snapshotUpdatedAt?: string;
   days: RoasDay[];
-  campaigns: (Campaign & { values: Record<string, RoasMetric> })[];
+  campaigns: (Campaign & { values: Record<string, Amounts> })[];
   organic: Record<string, Record<string, OrganicMetric>>[];
-  delivery: Record<string, string[]>;
+  metaUpdatedAt?: string;
+  metaStale?: boolean;
   trend: Record<string, TrendPoint[]>;
   tablesAvailable: boolean;
 };
 export const DAYS = 21;
 export const sumKnown = (values: (number | null | undefined)[]) =>
   values.every((v): v is number => v != null && Number.isFinite(v)) ? values.reduce((a, b) => a + b, 0) : null;
-export const multiple = ({ spend, proceeds }: Amounts) => spend != null && spend > 0 && proceeds != null ? proceeds / spend : null;
+export const multiple = ({ spend, proceeds, spendIncomplete }: Amounts) =>
+  !spendIncomplete && spend != null && spend > 0 && proceeds != null ? proceeds / spend : null;
 export const overlapsGap = (period: { from: string; to: string }, platform?: string) =>
   period.to >= (platform === "android" ? "2026-11-23" : "2026-11-21") && period.from <= "2026-11-24";
 
@@ -25,7 +27,8 @@ export function buildMatrix(report: Report, country: string, weekly: boolean) {
   const columns = periods.map((p, i) => ({ from: p[0].date, to: p.at(-1)!.date,
     pending: weekly ? i === periods.length - 1 : p[0].immature }));
   function sum(rows: Amounts[]): Amounts {
-    return { spend: sumKnown(rows.map(r => r.spend)), proceeds: sumKnown(rows.map(r => r.proceeds)), organic: sumKnown(rows.map(r => r.organic === undefined ? 0 : r.organic)) };
+    return { spend: sumKnown(rows.map(r => r.spend)), proceeds: sumKnown(rows.map(r => r.proceeds)),
+      organic: sumKnown(rows.map(r => r.organic === undefined ? 0 : r.organic)), spendIncomplete: rows.some(r => r.spendIncomplete) };
   }
   const collapse = (rows: Amounts[]) => weekly ? periods.map((p, i) => sum(rows.slice(i * 7, i * 7 + p.length))) : rows;
   const byCountry = new Map<string, typeof report.campaigns>();
@@ -39,16 +42,12 @@ export function buildMatrix(report: Report, country: string, weekly: boolean) {
   const rank = (c: string) => order.includes(c) ? order.indexOf(c) : order.length;
   const groups = [...byCountry].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([code, entries]) => {
     const campaigns = entries.map(c => {
-      const delivered = new Set(report.delivery[c.id]);
-      const daily = days.map(({ date }) => {
-        const row = c.values[date];
-        return { spend: row?.spend === 0 && delivered.has(date) ? null : row?.spend ?? null, proceeds: row?.proceeds ?? null };
-      });
-      return { ...c, active: days.some(({ date }) => delivered.has(date) || c.values[date]?.spend > 0), daily, values: collapse(daily) };
+      const daily = days.map(({ date }) => c.values[date] ?? { spend: null, proceeds: null });
+      return { ...c, active: daily.some(row => (row.spend ?? 0) > 0), daily, values: collapse(daily) };
     });
     const sources = report.organic.map(p => p[code]).filter(Boolean);
     const daily = days.map(({ date }, i) => {
-      const organic = sumKnown(sources.map(source => source[date]?.proceeds));
+      const organic = sources.length ? sumKnown(sources.map(source => source[date]?.proceeds)) : null;
       const totals = sum(campaigns.map(c => c.daily[i]));
       return { ...totals, organic, proceeds: sumKnown([totals.proceeds, organic]) };
     });

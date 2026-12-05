@@ -1,4 +1,5 @@
-import { campaignDays, VERSY_META_MARKETS, type AcquisitionChart, type RoasDay, type RoasMarket } from "./versy-meta-roas";
+import { parisDatetimeToDate } from "./app-analytics-time";
+import { VERSY_META_MARKETS, type RoasDay, type RoasMarket } from "./versy-meta-roas";
 
 const TRANSACTION_LIMIT = 50_000;
 export type CampaignTransaction = {
@@ -9,9 +10,9 @@ export type CampaignTransaction = {
 };
 
 /** A charge and its refund are separate money movements; repeated notifications are not. */
-export function campaignTransactionProceeds(rows: CampaignTransaction[], days: RoasDay[], asOf: number, markets: readonly RoasMarket[] = VERSY_META_MARKETS): AcquisitionChart {
+export function campaignTransactionProceeds(rows: CampaignTransaction[], days: RoasDay[], asOf: number, markets: readonly RoasMarket[] = VERSY_META_MARKETS) {
   const selectedDays = new Set(days.map((day) => day.date));
-  const selectedCampaigns = new Set<string>(markets.flatMap((market) => market.campaigns.map((campaign) => campaign.id)));
+  const selectedCampaigns = new Set(markets.flatMap((market) => market.campaigns.map((campaign) => campaign.id)));
   const latest = new Map<string, CampaignTransaction>();
   for (const row of rows) {
     if (!row.id || !Number.isFinite(Number(row.eventTs)) || !Number.isFinite(Number(row.attributionTs))
@@ -39,18 +40,16 @@ export function campaignTransactionProceeds(rows: CampaignTransaction[], days: R
   return { data: [...data].map(([x, values]) => ({ x, values: Object.fromEntries(Object.entries(values).map(([id, value]) => [id, { y: value.y / 100 }])) })) };
 }
 
-/** Revenue is calculated from the ledger. Only spend uses Superwall's chart endpoint. */
-export async function fetchVersyCampaignDays(apiKey: string, days: RoasDay[], to: string, request: typeof fetch = fetch,
+export async function fetchVersyCampaignProceeds(apiKey: string, days: RoasDay[], to: string, request: typeof fetch = fetch,
   applicationId: 51393 | 58115 = 51393, markets: readonly RoasMarket[] = VERSY_META_MARKETS) {
-  const from = `${days[0].date}T00:00:00Z`, startMs = Date.parse(from), asOf = Date.parse(to);
+  const startMs = parisDatetimeToDate(`${days[0].date}T00:00`).getTime(), asOf = Date.parse(to);
   if (!Number.isFinite(startMs) || !Number.isFinite(asOf) || asOf <= startMs) throw new Error("Invalid acquisition reporting window");
-  const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
-  const transactions = async () => {
-    const response = await request("https://api.superwall.com/v2/organizations/25476/query", {
-      method: "POST", cache: "no-store", signal: AbortSignal.timeout(60_000), headers,
-      body: `SELECT id, name, originalTransactionId, transactionId,
+  const response = await request("https://api.superwall.com/v2/organizations/25476/query", {
+    method: "POST", cache: "no-store", signal: AbortSignal.timeout(60_000),
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: `SELECT id, name, originalTransactionId, transactionId,
         JSONExtractString(ifNull(userAttributes, ''), 'acquisition_campaign_id') AS campaignId,
-        toString(toDate(installDate, 'UTC')) AS installDay, periodType, isRefund, proceeds,
+        toString(toDate(installDate, 'Europe/Paris')) AS installDay, periodType, isRefund, proceeds,
         toUnixTimestamp64Milli(ts) AS eventTs, toUnixTimestamp64Milli(attributionTs) AS attributionTs,
         toUnixTimestamp64Milli(insertedAt) AS insertedAt
         FROM open_revenue.attributed_events_by_ts_rep FINAL
@@ -59,31 +58,10 @@ export async function fetchVersyCampaignDays(apiKey: string, days: RoasDay[], to
           AND ts >= fromUnixTimestamp64Milli(${startMs}) AND ts < fromUnixTimestamp64Milli(${asOf}) AND ts < now()
           AND installDate >= fromUnixTimestamp64Milli(${startMs}) AND installDate < fromUnixTimestamp64Milli(${asOf})
         LIMIT ${TRANSACTION_LIMIT} FORMAT JSON`,
-    });
-    if (!response.ok) throw new Error(`Superwall acquisition ledger returned ${response.status}`);
-    const result = await response.json() as { data?: CampaignTransaction[]; rows?: number; exception?: string };
-    if (result.exception || !Array.isArray(result.data) || result.rows !== result.data.length
-      || result.data.length >= TRANSACTION_LIMIT) throw new Error("Incomplete acquisition transaction query");
-    return campaignTransactionProceeds(result.data, days, asOf, markets);
-  };
-  const spend = async () => {
-    const response = await request("https://api.superwall.com/v2/charts/data", {
-      method: "POST", cache: "no-store", signal: AbortSignal.timeout(60_000), headers,
-      body: JSON.stringify({ application_id: String(applicationId), y_axis: "adSpend", x_axis: "tsDate",
-        breakdown: "acquisitionCampaignId", date_interval: "day", environment: ["PRODUCTION"],
-        date_filter: { dimension: "tsDate", preset: "custom", range: { from, to } } }),
-    });
-    if (!response.ok) throw new Error(`Superwall adSpend returned ${response.status}`);
-    const chart = await response.json() as AcquisitionChart & { y_axis?: { key: string }; x_axis?: { key: string } };
-    if (chart.y_axis?.key !== "adSpend" || chart.x_axis?.key !== "tsDate"
-      || !Array.isArray(chart.series) || !chart.series.every((s) => s.breakdown === "acquisitionCampaignId")
-      || !Array.isArray(chart.data) || !chart.data.every((point) => typeof point.x === "string"
-        && Number.isFinite(Date.parse(point.x)) && point.values && typeof point.values === "object"
-        && Object.values(point.values).every((value) => value && (value.y === null || Number.isFinite(value.y))))) {
-      throw new Error("Unexpected Superwall adSpend chart response");
-    }
-    return chart;
-  };
-  const [proceedsChart, spendChart] = await Promise.all([transactions(), spend()]);
-  return campaignDays(proceedsChart, spendChart, days, markets);
+  });
+  if (!response.ok) throw new Error(`Superwall acquisition ledger returned ${response.status}`);
+  const result = await response.json() as { data?: CampaignTransaction[]; rows?: number; exception?: string };
+  if (result.exception || !Array.isArray(result.data) || result.rows !== result.data.length
+    || result.data.length >= TRANSACTION_LIMIT) throw new Error("Incomplete acquisition transaction query");
+  return campaignTransactionProceeds(result.data, days, asOf, markets);
 }

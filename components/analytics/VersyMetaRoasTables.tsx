@@ -10,8 +10,9 @@ import { cn } from "@/lib/utils";
 import { countryFlag } from "@/lib/stats-helpers";
 import { marketCountryLabel } from "@/lib/analytics-markets";
 
-const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const euros = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const metaTime = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const label = (day: string) => date.format(Date.parse(day));
 const cell = "whitespace-nowrap border-l border-t border-foreground/[0.06] px-3 py-2 text-right tabular-nums";
 const sticky = "sticky left-0 z-10 w-[clamp(9rem,32vw,17rem)] min-w-[clamp(9rem,32vw,17rem)] max-w-[clamp(9rem,32vw,17rem)] border-t border-foreground/[0.06] bg-card px-3 py-2 text-left";
@@ -54,7 +55,7 @@ function Matrix({ report, country, weekly }: { report: Report; country: string; 
   const periodHighs = columns.map((column, i) => column.pending ? null :
     Math.max(...campaigns.map(campaign => multiple(campaign.values[i]) ?? -Infinity)));
 
-  function row(name: string, values: Amounts[], metric: keyof Amounts | "roas", options: { id?: string; level?: number; platform?: string; campaign?: boolean } = {}) {
+  function row(name: string, values: Amounts[], metric: "spend" | "proceeds" | "organic" | "roas", options: { id?: string; level?: number; platform?: string; campaign?: boolean } = {}) {
     const { id, level = 0, platform } = options;
     const isRoas = metric === "roas";
     const open = !!id && expanded.has(id);
@@ -76,12 +77,12 @@ function Matrix({ report, country, weekly }: { report: Report; country: string; 
           && previous != null && previous > 0 && value != null ? Number(((value / previous - 1) * 100).toFixed(1)) : null;
         return <td key={col.from} title={periodWinner ? `Highest campaign ROAS for this ${weekly ? "week" : "day"}` : undefined}
           className={cn(cell, col.pending && "analytics-hatched", (periodWinner || belowTarget) && "text-analytics-highlight", periodWinner && "bg-analytics-highlight-bg")}>{delta != null && <span className="mr-2 text-[10px] font-medium text-muted-foreground">{delta > 0 ? "↑" : delta < 0 ? "↓" : "→"} {Math.abs(delta)}%</span>}
-          {value == null ? "—" : isRoas ? value.toFixed(2) + "×" : dollars.format(value)}</td>;
+          {value == null ? "—" : isRoas ? value.toFixed(2) + "×" : euros.format(value)}</td>;
       })}
     </tr>;
   }
   return <DashboardCard title={title} contentClassName="pt-0">
-    {!groups.length ? <p role="status" className="py-4 text-sm text-muted-foreground">{report.tablesAvailable ? "No campaign spend in this market during the last 21 days." : "Meta ROAS could not be loaded."}</p> :
+    {!groups.length ? <p role="status" className="py-4 text-sm text-muted-foreground">{report.tablesAvailable ? "No campaign spend in this market during the last 21 days." : "Meta spend could not be loaded."}</p> :
       <div ref={region} className="min-w-0 overflow-x-auto scrollbar-none rounded-xl border border-foreground/[0.06]" role="region" aria-label={title} tabIndex={0}>
         <table className="w-full border-separate border-spacing-0 text-xs"><thead><tr className="bg-analytics-subtle">
           <th scope="col" className={`${sticky} z-20 border-t-0 bg-analytics-subtle font-medium`}>Country / campaign</th>
@@ -106,6 +107,10 @@ function Matrix({ report, country, weekly }: { report: Report; country: string; 
 
 export function VersyMetaRoasTables({ report, country = "all" }: { report: Report; country?: string }) {
   return <div className="min-w-0 space-y-4">
+    {report.metaUpdatedAt && <p className="text-right text-xs text-muted-foreground">
+      {report.metaStale ? "Meta spend refresh delayed. Last verified " : "Meta spend updated "}
+      <time dateTime={report.metaUpdatedAt}>{metaTime.format(new Date(report.metaUpdatedAt))} Paris</time>
+    </p>}
     <VersyBlendedRoasChart trend={report.trend[country] ?? []} />
     <Matrix report={report} country={country} weekly={false} /><Matrix report={report} country={country} weekly />
   </div>;

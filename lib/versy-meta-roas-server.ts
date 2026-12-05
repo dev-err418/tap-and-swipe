@@ -2,11 +2,14 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { analyticsSnapshot } from "./analytics-snapshot";
+import { parisDatetimeToDate } from "./app-analytics-time";
 import { getVersyAcquisitionFacts } from "./mobile-app-analytics";
 import { organicDays, roasDays, VERSY_META_BRAZIL_CAMPAIGN, VERSY_META_SPAIN_CAMPAIGN } from "./versy-meta-roas";
-import { fetchVersyCampaignDays } from "./versy-meta-roas-queries";
+import { fetchVersyCampaignProceeds } from "./versy-meta-roas-queries";
 import { DAYS, type Campaign, type Report } from "./versy-acquisition-report";
-import { buildTrend, fetchCohorts, fetchDelivery, parisDay, shift, type Cohort, type Delivery } from "./versy-meta-delivery";
+import { buildTrend, fetchCohorts, fetchDelivery, fetchExchangeRates, shift, type Cohort, type MetaDelivery } from "./versy-meta-delivery";
+
+const REFRESH_MS = 300_000;
 
 // Last verified AppSprint inventory, also used during a Meta authorization outage.
 const knownCampaigns: Campaign[] = [
@@ -22,67 +25,84 @@ const knownCampaigns: Campaign[] = [
   [VERSY_META_BRAZIL_CAMPAIGN.id, VERSY_META_BRAZIL_CAMPAIGN.name],
 ].map(([id, label]) => ({ id, label, country: label.slice(0, 2), platform: label.includes("Android") ? "android" : "ios" }));
 
-function deliveredDays(rows: Delivery[]) {
-  const sets = new Map<string, Set<string>>();
-  for (const row of rows) {
-    if (row.spend <= 0) continue;
-    const days = sets.get(row.cid) ?? new Set<string>();
-    days.add(row.day);
-    sets.set(row.cid, days);
-  }
-  return Object.fromEntries([...sets].map(([id, days]) => [id, [...days]]));
-}
-
-async function sideReport(now: Date): Promise<Report | null> {
+async function sideReport(now: Date, today: string) {
   // The local dashboards can share the producer's atomically replaced snapshot.
   const file = process.env.VERSY_ACQUISITION_SNAPSHOT || (process.env.NODE_ENV !== "production"
     ? path.resolve(process.cwd(), "../apps/versy-app/analytics-dashboard/.cache/snapshot.json") : null);
   if (!file) return null;
   try {
     const data = JSON.parse(await readFile(file, "utf8")) as {
-      schema: number; today: string; updatedAt: string; metaThrough: string | null; metaError: string | null;
-      cohorts: Cohort[]; totals: Delivery[]; markets: Delivery[];
-      dailyRoas: Pick<Report, "days" | "organic" | "campaigns"> & { updatedAt: string };
-    };
-    if (data.schema !== 2 || data.today !== parisDay(now) || !data.dailyRoas ||
-        [data.updatedAt, data.dailyRoas.updatedAt].some(t => !(now.getTime() - Date.parse(t) < 600000))) return null;
-    const { days, organic, campaigns } = data.dailyRoas;
-    return { days, organic, campaigns, snapshotUpdatedAt: data.updatedAt, tablesAvailable: true, delivery: deliveredDays(data.totals),
-      trend: buildTrend(data.today, data.cohorts, data.totals, data.markets, data.metaThrough, Boolean(data.metaError)) };
+      schema: number; today: string; updatedAt: string; metaUpdatedAt: string | null; metaError: string | null;
+      cohorts: Cohort[];
+    } & Pick<MetaDelivery, "metaThrough" | "totals" | "markets">;
+    if (data.schema !== 2 || data.today !== today || !(now.getTime() - Date.parse(data.updatedAt) < 600_000)) return null;
+    const verifiedAt = Date.parse(data.metaUpdatedAt ?? "");
+    const delivery = data.metaThrough && Number.isFinite(verifiedAt) ? {
+      totals: data.totals, markets: data.markets, metaThrough: data.metaThrough, verifiedAt, snapshotUpdatedAt: data.metaUpdatedAt ?? undefined,
+      stale: Boolean(data.metaError),
+    } : null;
+    return { delivery, cohorts: data.cohorts, snapshotUpdatedAt: data.updatedAt };
   } catch { return null; }
 }
 
-export async function getVersyMetaRoas(): Promise<Report> {
+export async function getVersyMetaRoas({ refresh = false } = {}): Promise<Report> {
   const now = new Date();
-  const local = await sideReport(now);
-  if (local) return local;
-  const days = roasDays(now).slice(-DAYS), today = parisDay(now);
+  const days = roasDays(now).slice(-DAYS), since = days[0].date, today = days.at(-1)!.date;
+  const from = parisDatetimeToDate(`${since}T00:00`).toISOString();
+  const local = !refresh && (process.env.VERSY_ACQUISITION_SNAPSHOT || !process.env.META_ACCESS_TOKEN?.trim())
+    ? await sideReport(now, today) : null;
   const key = process.env.SUPERWALL_VERSY_API_KEY?.trim();
-  const delivery = await fetchDelivery(shift(today, -29), today).catch(() => null);
-  const inventory = new Map(knownCampaigns.map(c => [c.id, c]));
-  for (const r of delivery?.totals ?? []) inventory.set(r.cid, { id: r.cid, label: r.campaign, country: r.targetMarket, platform: r.platform });
-  const deliveryDays = deliveredDays(delivery?.totals ?? []);
-  const [tables, chart] = await Promise.all([
-    analyticsSnapshot(`versy-roas-ledger-both-v2:${days.at(-1)!.date}`, async () => {
+  const load = <T>(promise: Promise<T>) => refresh ? promise : promise.catch(() => null);
+  const deliveryWork = load(local?.delivery ? Promise.resolve(local.delivery) : fetchDelivery(shift(today, -29), today));
+  const tablesWork = deliveryWork.then(delivery => {
+    const inventory = new Map(knownCampaigns.map(c => [c.id, c]));
+    for (const r of delivery?.totals ?? []) inventory.set(r.cid, { id: r.cid, label: r.campaign, country: r.targetMarket, platform: r.platform });
+    const campaigns = [...inventory.values()];
+    const inventoryKey = campaigns.map(c => `${c.id}:${c.country}:${c.platform}`).sort().join(",");
+    return load(analyticsSnapshot(`versy-roas-paris-ledger-v1:${today}:${inventoryKey}`, async () => {
       if (!key) throw new Error("Superwall unavailable");
       return { parts: await Promise.all(([51393, 58115] as const).map(async app => {
-        const campaigns = [...inventory.values()].filter(c => (c.platform === "android") === (app === 58115));
-        const markets = [...new Set(campaigns.map(c => c.country))].map(code => ({ code, campaigns: campaigns.filter(c => c.country === code) }));
-        const [values, facts] = await Promise.all([fetchVersyCampaignDays(key, days, now.toISOString(), fetch, app, markets),
-          getVersyAcquisitionFacts(days[0].date + "T00:00:00Z", now.toISOString(), app)]);
-        return { campaigns: campaigns.map(c => ({ ...c, values: values[c.id] })),
-          organic: organicDays(facts.installs, facts.events, facts.attributes, days, now.getTime(), markets) };
+        const selected = campaigns.filter(c => (c.platform === "android") === (app === 58115));
+        const markets = [...new Set(selected.map(c => c.country))].map(code => ({ code, campaigns: selected.filter(c => c.country === code) }));
+        const [proceeds, facts] = await Promise.all([fetchVersyCampaignProceeds(key, days, now.toISOString(), fetch, app, markets),
+          getVersyAcquisitionFacts(from, now.toISOString(), app)]);
+        return { proceeds: proceeds.data, organic: organicDays(facts.installs, facts.events, facts.attributes, days, now.getTime(), markets) };
       })) };
-    }, { maxAgeMs: 300000 }).catch(() => null),
-    analyticsSnapshot(`versy-roas-paris-cohorts-v1:${today}`, async () => {
+    }, { maxAgeMs: REFRESH_MS })).then(tables => ({ campaigns, tables }));
+  });
+  const [delivery, { campaigns, tables }, chart, fx] = await Promise.all([
+    deliveryWork, tablesWork,
+    load(analyticsSnapshot(`versy-roas-paris-cohort-usd-v1:${today}`, async () => {
       if (!key) throw new Error("Superwall unavailable");
-      return { rows: await fetchCohorts(key, shift(today, -20), today) };
-    }, { maxAgeMs: 300000 }).catch(() => null),
+      return { rows: await fetchCohorts(key, since) };
+    }, { maxAgeMs: REFRESH_MS })),
+    load(analyticsSnapshot(`versy-roas-paris-fx-v1:${today}`, async () => ({ rates: await fetchExchangeRates(since, today) }),
+      { maxAgeMs: REFRESH_MS })),
   ]);
-  const stamps = [tables?.snapshotUpdatedAt, chart?.snapshotUpdatedAt, delivery?.snapshotUpdatedAt];
+  const toEur = (usd: number | null, day: string) => usd == null || !fx?.rates[day] ? null : usd / fx.rates[day];
+  const cohorts = chart && fx ? chart.rows.map(row => ({ ...row, booked: row.booked / fx.rates[row.day] })) : local?.cohorts ?? [];
+  const proceeds = tables?.parts.map(p => new Map(p.proceeds.map(point => [point.x, point.values])));
+  const spend = new Map((delivery?.totals ?? []).map(row => [`${row.cid}:${row.day}`, row.spend]));
+  const metaStale = !delivery || ("stale" in delivery && Boolean(delivery.stale)) || now.getTime() - delivery.verifiedAt > REFRESH_MS;
+  if (refresh && (metaStale || delivery?.metaThrough !== today)) throw new Error("AppSprint Meta delivery was not refreshed");
+  const stamps = [tables?.snapshotUpdatedAt, chart?.snapshotUpdatedAt ?? local?.snapshotUpdatedAt, delivery?.snapshotUpdatedAt, fx?.snapshotUpdatedAt];
   const snapshotUpdatedAt = stamps.every((s): s is string => !!s) ? stamps.sort()[0] : undefined;
-  return { days, snapshotUpdatedAt, campaigns: tables?.parts.flatMap(p => p.campaigns) ?? [], organic: tables?.parts.map(p => p.organic) ?? [],
-    delivery: deliveryDays, tablesAvailable: !!tables,
-    trend: buildTrend(today, chart?.rows ?? [], delivery?.totals ?? [], delivery?.markets ?? [], delivery?.metaThrough ?? null,
-      !delivery || now.getTime() - delivery.verifiedAt > 300000) };
+  return {
+    days, snapshotUpdatedAt, metaStale, tablesAvailable: !!delivery,
+    metaUpdatedAt: delivery ? new Date(delivery.verifiedAt).toISOString() : undefined,
+    campaigns: campaigns.map(c => ({
+      ...c, values: Object.fromEntries(days.map(({ date }) => {
+        const ledger = proceeds?.[c.platform === "android" ? 1 : 0];
+        const hasSpend = delivery && date <= delivery.metaThrough;
+        return [date, {
+          spend: hasSpend ? spend.get(`${c.id}:${date}`) ?? 0 : null,
+          spendIncomplete: !hasSpend || (metaStale && date === delivery.metaThrough),
+          proceeds: toEur(ledger ? ledger.get(date)?.[c.id]?.y ?? 0 : null, date),
+        }];
+      })),
+    })),
+    organic: tables?.parts.map(p => Object.fromEntries(Object.entries(p.organic).map(([code, rows]) =>
+      [code, Object.fromEntries(Object.entries(rows).map(([day, metric]) => [day, { ...metric, proceeds: toEur(metric.proceeds, day) }]))]))) ?? [],
+    trend: buildTrend(today, cohorts, delivery?.totals ?? [], delivery?.markets ?? [], delivery?.metaThrough ?? null, metaStale),
+  };
 }

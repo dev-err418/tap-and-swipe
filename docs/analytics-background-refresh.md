@@ -15,9 +15,9 @@ not an event warehouse. Superwall and PostHog remain the sources of truth.
 
 ## Versy acquisition
 
-The Versy detail page refreshes its three-week ROAS reports every five minutes while visible. The chart uses Paris install dates, booked Superwall proceeds converted to euros at the daily ECB rate, and euro spend from the AppSprint Meta account. The daily and weekly tables use UTC install cohorts and the Superwall USD transaction ledger for iOS and Android. Each weekly return divides summed proceeds by summed spend.
+The Versy detail page refreshes its three-week ROAS reports every five minutes while visible. The chart and both tables use Paris dates, booked Superwall proceeds converted to euros at the daily ECB rate, and EUR spend from the AppSprint Meta Marketing API. The chart's country filter uses delivery geography. The tables group campaign totals by target market. Each weekly return divides summed proceeds by summed spend.
 
-The standalone server uses `SUPERWALL_VERSY_API_KEY` and `META_ACCESS_TOKEN` with read access to AppSprint. Its analytics cache retains the last verified delivery when Meta authorization expires. A host sharing the side dashboard's private aggregate snapshot can set `VERSY_ACQUISITION_SNAPSHOT` to its filesystem path. Local development discovers that file in the sibling Versy checkout. The browser receives aggregates and never connects to the side dashboard.
+The standalone server uses `SUPERWALL_VERSY_API_KEY` and `META_ACCESS_TOKEN` with read access to AppSprint. The page shows the timestamp of the last verified Meta fetch and flags delayed delivery. The cache keeps the last verified spend during a Meta outage. Scheduler requests always check the upstream providers. A host sharing the side dashboard's private aggregate snapshot can set `VERSY_ACQUISITION_SNAPSHOT` to its filesystem path. Local development discovers that file in the sibling Versy checkout when no Meta token is configured. The browser receives aggregates.
 
 ## Page performance
 

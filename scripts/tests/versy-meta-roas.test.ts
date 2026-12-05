@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { campaignDays, organicDays, roasDays, roasRatio, totalRoas, VERSY_META_BRAZIL_CAMPAIGN, VERSY_META_MARKETS, VERSY_META_SPAIN_CAMPAIGN, type VersyRoasReport } from "../../lib/versy-meta-roas";
+import { organicDays, roasDays, VERSY_META_BRAZIL_CAMPAIGN, VERSY_META_SPAIN_CAMPAIGN } from "../../lib/versy-meta-roas";
 import { buildMatrix, multiple, type Report } from "../../lib/versy-acquisition-report";
 import { VersyMetaRoasTables } from "../../components/analytics/VersyMetaRoasTables";
 const now = new Date("2026-11-16T12:00:00Z"), days = roasDays(now), day = 86_400_000;
@@ -12,30 +12,13 @@ test("30 daily columns include today and keep the seventh-day conversion cohort 
   assert.equal(days[0].date, "2026-10-18");
   assert.equal(days.at(-1)?.date, "2026-11-16");
   assert.deepEqual(days.filter((d) => d.immature).map((d) => d.date), Array.from({ length: 8 }, (_, i) => `2026-11-${String(9 + i).padStart(2, "0")}`));
-  assert.equal(roasRatio(20, 0), null);
-  assert.equal(roasRatio(null, 20), null);
-});
-
-test("only selected campaigns contribute; blended ROAS is a ratio of summed money", () => {
-  const campaigns = campaignDays({ data: [{ x: days[0].date, values: {
-    "120255328753620450": { y: 20 },
-    "120255385345590450": { y: 15 },
-    "120255534469740450": { y: 25 },
-    "other-app": { y: 999 },
-  } }] }, { data: [{ x: days[0].date, values: {
-    "120255328753620450": { y: 10 }, "120255385345590450": { y: 30 },
-    "120255534469740450": { y: 10 },
-  } }] }, days);
-  assert.equal(campaigns["other-app"], undefined);
-  const report: VersyRoasReport = { status: "ready", updatedAt: now.toISOString(), days, campaigns, organic: { FR: { [days[0].date]: { installs: 3, proceeds: 5 } } } };
-  assert.equal(campaigns["120255534469740450"][days[0].date].roas, 2.5);
-  assert.equal(totalRoas(report, VERSY_META_MARKETS[0], days[0].date), 1.3);
-  report.organic.FR[days[0].date].proceeds = null;
-  assert.equal(totalRoas(report, VERSY_META_MARKETS[0], days[0].date), null);
+  assert.equal(roasDays(new Date("2026-11-16T23:15:00Z")).at(-1)?.date, "2026-11-17");
+  assert.equal(multiple({ proceeds: 20, spend: 0 }), null);
+  assert.equal(multiple({ proceeds: null, spend: 20 }), null);
 });
 
 test("organic install cohorts exclude Meta and Apple Ads, and accrue later renewals and refunds", () => {
-  const start = Date.parse("2026-11-01T10:00:00Z");
+  const start = Date.parse("2026-10-31T23:30:00Z");
   const installs = ["organic", "meta", "apple"].map((appUserId) => ({ appUserId, installedAt: start, country: "FR", appVersion: "1.9.0" }));
   const attributes = new Map<string, Record<string, string>>([["meta", { acquisition_source: "meta" }], ["apple", { apple_search_ads_attribution: "true" }]]);
   const event = (transactionId: string, netProceeds: number, eventTs: number, isRefund = false) => ({ appUserId: "organic", originalTransactionId: "chain", transactionId,
@@ -49,12 +32,10 @@ test("organic install cohorts exclude Meta and Apple Ads, and accrue later renew
 test("the Spain filter shows the Spanish Initial Conv campaign in both Meta ROAS tables", () => {
   const { id, name } = VERSY_META_SPAIN_CAMPAIGN;
   const date = days.at(-1)!.date;
-  const values = campaignDays({ data: [{ x: date, values: { [id]: { y: 30 } } }] },
-    { data: [{ x: date, values: { [id]: { y: 20 } } }] }, days);
-  assert.equal(values[id][date].roas, 1.5);
-  const report: Report = { days, delivery: { [id]: [date] }, tablesAvailable: true, trend: {}, organic: [],
-    campaigns: [{ id, label: name, country: "ES", platform: "ios", values: values[id] },
-      { id: "fr", label: "FR - Trials", country: "FR", platform: "ios", values: values[id] }] };
+  const values = { [date]: { spend: 20, proceeds: 30 } };
+  const report: Report = { days, tablesAvailable: true, trend: {}, organic: [],
+    campaigns: [{ id, label: name, country: "ES", platform: "ios", values },
+      { id: "fr", label: "FR - Trials", country: "FR", platform: "ios", values }] };
   const html = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report, country: "ES" }));
   assert.equal((html.match(/title="🇪🇸 - iOS - Initial Conv - Versy"/g) ?? []).length, 2);
   assert.doesNotMatch(html, /France · Blended ROAS/);
@@ -70,7 +51,7 @@ test("the single ROAS chart follows the country filter and all four Initial Conv
     { id: "120255534469740450", name: "FR - iOS - Initial Conv (30m) - Versy" },
   ].map(({ id, name }) => ({ id, label: name, country: name.slice(0, 2), platform: "ios", values }));
   const trend = [{ date, ...values[date], incomplete: false }];
-  const report: Report = { days, campaigns, delivery: {}, organic: [], tablesAvailable: true, trend: { BR: trend, all: trend } };
+  const report: Report = { days, campaigns, organic: [], tablesAvailable: true, trend: { BR: trend, all: trend } };
   const all = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report }));
   assert.equal((all.match(/aria-label="[^"]*daily Meta spend in euros"/g) ?? []).length, 1);
   assert.doesNotMatch(all, />Brazil · Blended ROAS</);
@@ -91,7 +72,7 @@ test("21-day tables group spend by country and calculate weekly returns from sum
   const values = Object.fromEntries(window.map(({ date }, i) => [date, { spend: i === 0 ? 50 : 10, proceeds: 20, roas: i === 0 ? 0.4 : 2 }]));
   const empty = Object.fromEntries(window.map(({ date }) => [date, { spend: 0, proceeds: 0, roas: null }]));
   const organic = Object.fromEntries(window.map(({ date }) => [date, { installs: 1, proceeds: 5 }]));
-  const report: Report = { days: window, delivery: {}, tablesAvailable: true, trend: {}, organic: [{ FR: organic }], campaigns: [
+  const report: Report = { days: window, metaUpdatedAt: now.toISOString(), tablesAvailable: true, trend: {}, organic: [{ FR: organic }], campaigns: [
     { id: "1", label: "FR - Android - Initial", country: "FR", platform: "android", values },
     { id: "2", label: "US - Retired", country: "US", platform: "ios", values: empty },
   ] };
@@ -107,9 +88,17 @@ test("21-day tables group spend by country and calculate weekly returns from sum
   assert.ok(!html.includes("Retired"));
   assert.ok(html.indexOf("Total spend") < html.indexOf("France"));
   assert.ok(html.includes('aria-expanded="false"'));
-  report.delivery["2"] = [window[0].date];
-  assert.equal(buildMatrix(report, "all", true).total[0].spend, null);
+  assert.ok(html.includes("Meta spend updated"));
+  assert.ok(html.includes("€110.00"));
+  report.metaStale = true;
+  const last = window.at(-1)!.date;
+  report.campaigns[0].values[last] = { spend: 10, proceeds: 20, spendIncomplete: true };
+  const stale = buildMatrix(report, "all", true).total.at(-1)!;
+  assert.equal(stale.spend, 70);
+  assert.equal(multiple(stale), null);
+  report.campaigns[0].values[last].spend = null;
+  assert.equal(buildMatrix(report, "all", true).total.at(-1)!.spend, null);
   const failed = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report: { ...report, tablesAvailable: false, campaigns: [] } }));
-  assert.ok(failed.includes("could not be loaded"));
+  assert.ok(failed.includes("Meta spend could not be loaded"));
   assert.ok(!failed.includes("<table"));
 });
