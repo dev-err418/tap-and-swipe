@@ -6,6 +6,12 @@ const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const rate = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
+const exposureDescriptions: Record<string, string> = {
+  versy_bottom_tabs_v1: "Starts when the assigned Home layout appears.",
+  versy_paywall_access_140_v1: "Starts at the first onboarding paywall. In-app upgrade sheets are dismissible in both arms.",
+  versy_paywall_weekly_monthly_v1: "Starts when the assigned no-trial plan appears alongside the annual plan. Revenue includes purchases of either option.",
+};
+
 function format(value: number | null, formatter = integer) {
   return value == null ? "—" : formatter.format(value);
 }
@@ -20,8 +26,7 @@ export default function VersyReleaseExperimentsPanel({ report }: { report: Versy
     {report.experiments.map((experiment) => <AppExperimentLayout key={experiment.id} title={experiment.title}>
       <div className="space-y-1 px-4 pb-3 text-xs text-muted-foreground">
         <p>iOS 1.4.0 enrollment · all countries · outcomes in the first 30 days after exposure</p>
-        <p>{experiment.id === "versy_bottom_tabs_v1" ? "Starts when the assigned Home layout appears."
-          : "Starts at the first onboarding paywall. In-app upgrade sheets are dismissible in both arms."}</p>
+        <p>{exposureDescriptions[experiment.id]}</p>
         {message && <p role="status">{message}</p>}
         {experiment.excludedConflicts > 0 && <p role="status">{integer.format(experiment.excludedConflicts)} conflicting assignments excluded.</p>}
         {!message && experiment.rows.some((row) => row.users > 0 && row.arpu == null)

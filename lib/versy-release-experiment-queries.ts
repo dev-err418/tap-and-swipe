@@ -27,7 +27,7 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
     const asOf = Date.now();
     return { ...buildVersyReleaseReport([], null, asOf), status: "setup_required" };
   }
-  return analyticsSnapshot("versy-release-experiments:1.4.0", async () => {
+  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}`, async () => {
     const asOf = Date.now();
     try {
       const exposures = await loadExposures(asOf, project, posthog);

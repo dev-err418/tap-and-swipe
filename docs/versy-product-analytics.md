@@ -2,7 +2,9 @@
 
 ## iOS 1.4.0 experiments
 
-The Versy iOS analytics page and the authenticated mobile-app route report two independent experiments under the release comparisons. Home assigns 70% to Bottom tabs and 30% to Control at first Home exposure. The first onboarding paywall assigns 50% to Soft and 50% to Hard. Upgraders can enter the Home experiment. A user who already finished onboarding does not enter the paywall experiment. The splash is shared. The Soft arm can dismiss onboarding's primary paywall and recovery. Feature upgrade paywalls can be dismissed in either arm, and the feature stays locked until Premium is active.
+The Versy iOS analytics page and the authenticated mobile-app route report three independent experiments under the release comparisons. Home assigns 70% to Bottom tabs and 30% to Control at first Home exposure. The first onboarding paywall assigns 50% to Soft and 50% to Hard. Upgraders can enter the Home experiment. A user who already finished onboarding does not enter the onboarding paywall experiment. The splash is shared. The Soft arm can dismiss onboarding's primary paywall and recovery. Feature upgrade paywalls can be dismissed in either arm, and the feature stays locked until Premium is active.
+
+Weekly vs Monthly assigns 50% to the current weekly product and 50% to the new upfront monthly product. The app enrolls a user once the assigned offer appears next to the annual option and StoreKit has returned both short-term products. Both arms include all post-exposure purchases when reporting revenue, including annual purchases.
 
 The app persists each assignment. PostHog uses `versy_release_experiment_session` to report the exposure timestamp and one session per cold launch or foreground return after at least 30 minutes in the background. The dashboard counts production iOS enrollments from 1.4.0 only and divides sessions by elapsed user-days, including inactive days. Engagement and transaction outcomes are capped at the first 30 days after exposure. The date picker above the comparison does not change this cohort.
 

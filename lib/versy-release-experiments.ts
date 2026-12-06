@@ -18,6 +18,14 @@ export const VERSY_RELEASE_EXPERIMENTS = [
       { id: "hard", label: "Hard paywall", allocation: 50 },
     ],
   },
+  {
+    id: "versy_paywall_weekly_monthly_v1",
+    title: "Weekly vs Monthly",
+    variants: [
+      { id: "weekly", label: "Weekly · no trial", allocation: 50 },
+      { id: "monthly", label: "Monthly · no trial", allocation: 50 },
+    ],
+  },
 ] as const;
 
 export const RELEASE_EXPERIMENT_DAY = 86_400_000;

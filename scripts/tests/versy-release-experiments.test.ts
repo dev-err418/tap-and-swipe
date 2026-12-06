@@ -69,5 +69,16 @@ test("missing ledger preserves engagement and no exposure gives empty configured
   assert.equal(result.experiments[1].rows[1].sessionsPerUserDay, 2);
   const empty = buildVersyReleaseReport([], [], start);
   assert.equal(empty.status, "empty");
-  assert.deepEqual(empty.experiments.map(({ rows }) => rows.map(({ allocation }) => allocation)), [[70, 30], [50, 50]]);
+  assert.deepEqual(empty.experiments.map(({ rows }) => rows.map(({ allocation }) => allocation)), [[70, 30], [50, 50], [50, 50]]);
+});
+
+test("weekly and monthly retain separate cohorts and count all post-exposure revenue", () => {
+  const billing = "versy_paywall_weekly_monthly_v1";
+  const result = buildVersyReleaseReport([
+    exposure("w", billing, "weekly"), exposure("m", billing, "monthly"),
+    exposure("m", paywall, "soft"),
+  ], [tx("w", "weekly", start + DAY, 6), tx("m", "annual", start + DAY, 29)], start + 9 * DAY);
+  const [weekly, monthly] = result.experiments[2].rows;
+  assert.deepEqual([weekly.id, weekly.users, weekly.arpuD8], ["weekly", 1, 6]);
+  assert.deepEqual([monthly.id, monthly.users, monthly.arpuD8], ["monthly", 1, 29]);
 });
