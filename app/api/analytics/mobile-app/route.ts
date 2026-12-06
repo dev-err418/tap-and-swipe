@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAnalyticsViewer } from "@/lib/analytics-session";
 import { canAccessAnalyticsApp } from "@/lib/analytics-access";
 import { getMobileAppById, type MobileAppAnalytics } from "@/lib/mobile-app-analytics";
+import { getVersyReleaseReport } from "@/lib/versy-release-experiment-queries";
 import { versyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 
 export const dynamic = "force-dynamic";
@@ -25,10 +26,14 @@ export async function GET(request: NextRequest) {
 
   try {
     const platform = versyAnalyticsPlatform(request.nextUrl.searchParams.get("platform"));
-    const app = await getMobileAppById("month", appId as MobileAppAnalytics["id"], { platform });
+    const [app, releaseExperiments] = await Promise.all([
+      getMobileAppById("month", appId as MobileAppAnalytics["id"], { platform }),
+      appId === "versy" && platform === "ios" ? getVersyReleaseReport() : null,
+    ]);
     return NextResponse.json({
       snapshotUpdatedAt: app.snapshotUpdatedAt,
       experiments: app.experiments,
+      ...(releaseExperiments ? { releaseExperiments } : {}),
       countries: app.countries,
       nativePaywalls: app.nativePaywalls ?? null,
       onboardingExperience: app.onboardingExperience ?? null,

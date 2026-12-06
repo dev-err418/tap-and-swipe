@@ -1,5 +1,13 @@
 # Versy product analytics in Tap & Swipe
 
+## iOS 1.4.0 experiments
+
+The Versy iOS analytics page and the authenticated mobile-app route report two independent experiments under the release comparisons. Home assigns 70% to Bottom tabs and 30% to Control at first Home exposure. The first onboarding paywall assigns 50% to Soft and 50% to Hard. Upgraders can enter the Home experiment. A user who already finished onboarding does not enter the paywall experiment. The splash is shared. The Soft arm can dismiss onboarding's primary paywall and recovery. Feature upgrade paywalls can be dismissed in either arm, and the feature stays locked until Premium is active.
+
+The app persists each assignment. PostHog uses `versy_release_experiment_session` to report the exposure timestamp and one session per cold launch or foreground return after at least 30 minutes in the background. The dashboard counts production iOS enrollments from 1.4.0 only and divides sessions by elapsed user-days, including inactive days. Engagement and transaction outcomes are capped at the first 30 days after exposure. The date picker above the comparison does not change this cohort.
+
+Net USD proceeds come from Superwall's production App Store transaction ledger. ARPU includes non-paying users. D8 ARPU counts the first eight days of proceeds among users with eight full days of follow-up. Refund rate is the share of paying users with a refund of a post-exposure charge, matched by Apple transaction ID. Reports distinguish missing data from zero and exclude conflicting assignments and test builds.
+
 ## Paywall placements
 
 The Paywalls tab at `/analytics?app=versy` now uses the same verified native purchase report as Poky. It shows onboarding routes and original purchase placements with conversions (including trials), paid users, net USD proceeds, APPU including non-payers, refunds and refund rate. New Welcome enrollments use `versy_onboarding_outcomes_v1`; users first observed later use `versy_returning_paywalls_v1`. Actual purchases, later renewals and refunds join through immutable `gp1_t_<Apple transaction ID>` records to Apple's integration events by original transaction ID. Debug/sandbox records are excluded. All-country native outcomes are descriptive because they include forced Mexico and saved assignments; randomized onboarding and yearly price comparisons remain in **A/B tests**. The table includes all languages and Portuguese.

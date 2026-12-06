@@ -22,6 +22,9 @@ function fixture(discordId: string | null = albertoId, development = false) {
   const dependencies = {
     "@/lib/analytics-session": { getAnalyticsViewer: async () => access },
     "@/lib/analytics-access": accessHelpers,
+    "@/lib/versy-release-experiment-queries": {
+      getVersyReleaseReport: async () => ({ status: "empty", experiments: [{ id: "versy_bottom_tabs_v1" }] }),
+    },
     "@/lib/versy-analytics-platform": platformHelpers,
     "@/lib/mobile-app-analytics": {
       getMobileAppById: async (_period: string, appId: string) => {
@@ -139,4 +142,16 @@ test("the owner can still load other apps and edit their notes", async () => {
   assert.equal((await f.route("mobile-app").GET(request("mobile-app?appId=glow"))).status, 200);
   assert.equal((await f.route("glow-product").GET(request("glow-product"))).status, 200);
   assert.equal((await f.route("notes/[id]").PATCH(request("notes/glow-note", "PATCH", noteInput), context("glow-note"))).status, 200);
+});
+
+
+test("release experiments are returned only for the authorized Versy iOS report", async () => {
+  const f = fixture("owner");
+  const route = f.route("mobile-app");
+  const ios = await route.GET(request("mobile-app?appId=versy"));
+  assert.equal(ios.status, 200);
+  assert.deepEqual((await ios.json()).releaseExperiments.experiments, [{ id: "versy_bottom_tabs_v1" }]);
+  const android = await route.GET(request("mobile-app?appId=versy&platform=android"));
+  assert.equal(android.status, 200);
+  assert.equal((await android.json()).releaseExperiments, undefined);
 });

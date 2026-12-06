@@ -1,3 +1,5 @@
+import VersyReleaseExperimentsPanel from "@/components/analytics/VersyReleaseExperimentsPanel";
+import { getVersyReleaseReport } from "@/lib/versy-release-experiment-queries";
 import { getVersyMetaRoas } from "@/lib/versy-meta-roas-server";
 import RealizedAppu from "@/components/analytics/RealizedAppu";
 import { Suspense } from "react";
@@ -681,6 +683,11 @@ async function AppDetail({
       ) : null}
 
       <AppOverviewPanel
+        releaseExperiments={appId === "versy" && platform === "ios" ? (
+          <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading 1.4.0 experiments…</p>}>
+            <VersyReleaseExperiments />
+          </Suspense>
+        ) : null}
         headerStart={<div className="flex min-w-0 items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -722,6 +729,10 @@ async function AppDetail({
       />
     </div>
   );
+}
+
+async function VersyReleaseExperiments() {
+  return <VersyReleaseExperimentsPanel report={await getVersyReleaseReport()} />;
 }
 
 function formatNumber(value: number | bigint) {

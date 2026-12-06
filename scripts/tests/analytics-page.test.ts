@@ -44,6 +44,7 @@ function pageFixture(overrides: Record<string, unknown> = {}) {
     "@/lib/analytics-access": accessHelpers,
     "@/lib/versy-analytics-platform": platformHelpers,
     "@/lib/versy-meta-roas-server": { getVersyMetaRoas: forbiddenData },
+    "@/lib/versy-release-experiment-queries": { getVersyReleaseReport: forbiddenData },
     "next/navigation": { redirect: (url: string) => { throw new Error(`redirect:${url}`); }, notFound: () => { throw new Error("not-found"); } },
     "next/link": { __esModule: true, default: (props: Props) => createElement("a", props, props.children) },
     "lucide-react": { ArrowLeft: passthrough, Command: passthrough },
@@ -72,7 +73,7 @@ function pageFixture(overrides: Record<string, unknown> = {}) {
     "@/components/analytics/AnalyticsDetailSkeleton": { AnalyticsDetailSkeleton: passthrough },
   };
   for (const component of [
-    "analytics/RealizedAppu", "analytics/AppOverviewPanel", "analytics/GlowProductPanel", "analytics/AnalyticsPeriodSelect",
+    "analytics/VersyReleaseExperimentsPanel", "analytics/RealizedAppu", "analytics/AppOverviewPanel", "analytics/GlowProductPanel", "analytics/AnalyticsPeriodSelect",
     "analytics/DeadProjectsDisclosure", "analytics/AppSprintFunnelPanel", "aso-debug/LicensesModal",
     "aso-debug/ProxyAnalyticsPanel", "aso-debug/ProxyHealthPanel", "aso-debug/LicenseUsagePanel",
     "aso-debug/FeedbackPanel", "aso-debug/TrialAbusePanel",
@@ -99,6 +100,7 @@ test("Versy defaults to iOS and Both shows the two platform reports with one fil
   const f = pageFixture({
     "@/lib/analytics-session": { getAnalyticsViewer: async () => getAnalyticsAccess(null, { development: true }) },
     "@/lib/versy-meta-roas-server": { getVersyMetaRoas: async () => ({ status: "empty" }) },
+    "@/lib/versy-release-experiment-queries": { getVersyReleaseReport: async () => ({ status: "empty" }) },
     "@/lib/mobile-app-analytics": { getMobileAppById: async (period: string, appId: string, options: { platform: string }) => {
       seen.push(`${appId}:${period}:${options.platform}`);
       return { id: "versy", name: "Versy", trend: [], iconUrl: "/versy.png" };

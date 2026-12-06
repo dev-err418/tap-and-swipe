@@ -44,6 +44,7 @@ import DeferredCountryBreakdown, { type CountryBreakdownData } from "./DeferredC
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 
 export default function AppOverviewPanel({
+  releaseExperiments,
   appId,
   platform = "ios",
   windowLabel,
@@ -66,6 +67,7 @@ export default function AppOverviewPanel({
   headerStart,
   headerEnd,
 }: {
+  releaseExperiments?: ReactNode;
   appId: "glow" | "poky" | "versy";
   platform?: VersyAnalyticsPlatform;
   installs: number;
@@ -156,6 +158,7 @@ export default function AppOverviewPanel({
         {countryPicker ?? <div />}
         <div className="sm:justify-self-end">{headerEnd}</div>
       </div> : countryPicker}
+      {releaseExperiments}
       <AppExperimentChecklist key={`${appId}:${platform}`} appId={appId} platform={platform} />
       <div className="w-full min-w-0 max-w-full overflow-visible rounded-[28px] border-0 bg-card shadow-none">
         <div className="min-w-0 border-b border-foreground/[0.08]">

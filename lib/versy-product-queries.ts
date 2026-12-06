@@ -104,7 +104,7 @@ function safeCategories(value: unknown): string[] {
   } catch { return []; }
 }
 
-async function queryPostHog(sql: string, projectId: string, key: string): Promise<unknown[][]> {
+export async function queryPostHog(sql: string, projectId: string, key: string): Promise<unknown[][]> {
   const response = await fetch(`${POSTHOG_HOST}/api/projects/${projectId}/query/`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
