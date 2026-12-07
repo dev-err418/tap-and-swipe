@@ -4,6 +4,7 @@ import { VERSY_ANDROID_INSTALL_VERSION } from "./versy-analytics-platform";
 import { experimentInstallCohort } from "./app-experiment-cohort";
 import { emptyVersionConversions, versionCohortConversions } from "./version-cohort-conversions";
 import { marketCountry } from "./analytics-markets";
+import { observedExperimentRun } from "./experiment-run";
 
 const steps = (rows: [string, string, ("branch" | "paywall")?][]): UserJourneyStep[] => rows.map(([key, label, type]) => ({
   attribute: `onboarding_${key}`, label, ...(type ? { [type]: true } : {}),
@@ -68,7 +69,7 @@ export function buildVersyAndroidJourney(installs: Install[], events: Event[], a
       const conversions = versionCohortConversions(cohort.map(({ install }) => ({ ...install, appVersion: "0" })),
         events, attributes, 0, asOf + 1, asOf, new Map(cohort.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
         ?? emptyVersionConversions();
-      return { ...variant, conversions };
+      return { ...variant, conversions, run: observedExperimentRun(cohort.map(({ assignedAt }) => assignedAt), asOf) };
     }) };
   }
   const versions = [...new Set(eligible.map((install) => journeyVersion(install.appVersion)))].map((version) => {

@@ -456,14 +456,15 @@ async function getSuperwallAppAnalytics(
     : versyDetail ? ":spain-brazil-country-picker-v1"
     : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1"
     : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";
-  return analyticsSnapshot(`mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`, () =>
+  const snapshotKey = `mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`;
+  return analyticsSnapshot(versyDetail ? `${snapshotKey}:variant-runs` : snapshotKey, () =>
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
     project: includeReports ? undefined : (report) => compactAppDataView(report, iosLearnDetail),
     maxAgeMs: app.platform === "android" ? 90_000 : undefined,
     // Only the keyword ROAS definition changed; the rest of these saved reports is compatible.
     // The projection removes old estimates until the scheduler supplies a matched-period basis.
     fallbackKeys: iosLearnDetail
-      ? [`mobile:${cacheKey}${previousIosDetailRevision}`, ...["widget-learn-v2", "widget-learn-v1", "widget-learn-fr-v1"]
+      ? [snapshotKey, `mobile:${cacheKey}${previousIosDetailRevision}`, ...["widget-learn-v2", "widget-learn-v1", "widget-learn-fr-v1"]
         .map((revision) => `mobile:${cacheKey}:spain-country-picker-v1:${revision}`), `mobile:${cacheKey}:spain-country-picker-v1`]
       : app.platform !== "android" && !includeCountries && !includeReports && app.id !== "poky"
         ? [`mobile:${cacheKey.replace("keyword-cohorts-v3-matched-roas", "keyword-cohorts-v2")}`] : [],

@@ -4,11 +4,12 @@ import { calculateExperimentReadiness, EXPERIMENT_CONFIDENCE_Z, type ExperimentR
 export const APPU_CONFIDENCE_LEVEL = 0.85;
 export const APPU_CONFIDENCE_Z = EXPERIMENT_CONFIDENCE_Z[APPU_CONFIDENCE_LEVEL];
 
-type AppuRow = { key: string; metric?: VersionConversionMetric };
+export type AppuMetric = Pick<VersionConversionMetric, "installs" | "installPaid" | "proceeds" | "proceedsVariance" | "missingProceeds">;
+type AppuRow = { key: string; metric?: AppuMetric };
 
 /** Plan from observed APPU variance, with the same winner probability as the table.
  * Empty planned arms still need participants; missing money never becomes zero. */
-export function appuComparisonReadiness(rows: AppuRow[]): ExperimentReadiness {
+export function appuComparisonReadiness(rows: AppuRow[], population = "installs"): ExperimentReadiness {
   const active = rows.filter((row) => row.metric && row.metric.installs > 0);
   const observed = active.reduce((sum, row) => sum + row.metric!.installs, 0);
   const reason = rows.some(({ metric }) => !metric || metric.missingProceeds || !Number.isFinite(metric.proceeds))
@@ -19,7 +20,7 @@ export function appuComparisonReadiness(rows: AppuRow[]): ExperimentReadiness {
   if (reason) return { ...calculateExperimentReadiness([], "revenue_per_visitor", { confidenceLevel: APPU_CONFIDENCE_LEVEL }), observed, reason };
   const baseline = active[0];
   const ordered = baseline ? [baseline, ...rows.filter((row) => row !== baseline)] : rows;
-  const comparisons = compareArpu(rows);
+  const comparisons = compareArpu(rows, population);
   return calculateExperimentReadiness(ordered.map(({ key, metric }) => ({
     key, label: key, exposures: metric!.installs, conversions: metric!.installPaid,
     revenue: metric!.proceeds, variance: metric!.proceedsVariance ?? 0,
@@ -42,7 +43,7 @@ export type ArpuComparison = {
 /** Normal approximation to mean net proceeds per install, using observed user-level
  * sample variance. These are descriptive estimates, not causal experiment results.
  * No synthetic variance, conversion-rate proxy, or revenue-share probabilities. */
-export function compareArpu(rows: AppuRow[]): ArpuComparison[] {
+export function compareArpu(rows: AppuRow[], population = "installs"): ArpuComparison[] {
   const active = rows.filter((row) => row.metric && row.metric.installs > 0);
   const baseline = active[0];
   const results: ArpuComparison[] = rows.map(({ key, metric }) => ({
@@ -57,7 +58,7 @@ export function compareArpu(rows: AppuRow[]): ArpuComparison[] {
   } else if (active.length < 2) {
     reason = "At least two populated rows are needed to compare APPU.";
   } else if (active.some(({ metric }) => metric!.installs < 20)) {
-    reason = "Win estimates need at least 20 installs in each populated row.";
+    reason = `Win estimates need at least 20 ${population} in each populated row.`;
   } else if (active.some(({ metric }) => metric!.proceedsVariance == null || !Number.isFinite(metric!.proceedsVariance) || metric!.proceedsVariance! <= 0)) {
     reason = "More revenue variation is needed in each populated row to estimate uncertainty.";
   }
@@ -86,7 +87,7 @@ export function compareArpu(rows: AppuRow[]): ArpuComparison[] {
   const reference = arms.find((arm) => arm.key === baseline!.key)!;
   return results.map((result) => {
     const arm = arms.find((candidate) => candidate.key === result.key);
-    if (!arm) return { ...result, reason: "No installs in this row." };
+    if (!arm) return { ...result, reason: `No ${population} in this row.` };
     // Relative lift is unstable when the baseline's interval reaches zero.
     const reliableDenominator = reference.mean - APPU_CONFIDENCE_Z * Math.sqrt(reference.variance) > 0;
     const se = reliableDenominator ? Math.sqrt(arm.variance / reference.mean ** 2

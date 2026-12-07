@@ -1,4 +1,5 @@
 import VersyReleaseExperimentsPanel from "@/components/analytics/VersyReleaseExperimentsPanel";
+import { getVersyIOSJourneyRuns } from "@/lib/versy-product-queries";
 import { getVersyReleaseReport } from "@/lib/versy-release-experiment-queries";
 import { getVersyMetaRoas } from "@/lib/versy-meta-roas-server";
 import RealizedAppu from "@/components/analytics/RealizedAppu";
@@ -615,6 +616,7 @@ async function AppDetail({
   const metaRoas = appId === "versy" && (!showPlatformLabel || platform === "ios") ? getVersyMetaRoas() : undefined;
   let app: MobileAppAnalytics | null = null;
   let countryBreakdown: Promise<CountryBreakdownData> | undefined;
+  const iosJourneyRuns = appId === "versy" && platform === "ios" ? getVersyIOSJourneyRuns() : null;
   try {
     // Compact comparison tables do not need the detailed experiment reports.
     const current = getMobileAppById(period, appId, { sessions: false, includeReports: false, platform });
@@ -647,6 +649,11 @@ async function AppDetail({
     );
   }
 
+  const runs = await iosJourneyRuns;
+  const userJourney = app.userJourney && runs ? {
+    ...app.userJourney,
+    variants: app.userJourney.variants.map((variant) => ({ ...variant, run: runs[variant.key] })),
+  } : app.userJourney;
   const windowLabel = APP_PERIOD_LABELS[period];
   const refreshedAt = app.snapshotUpdatedAt ? new Date(app.snapshotUpdatedAt) : null;
   const refreshTime = refreshedAt && Number.isFinite(refreshedAt.getTime()) ? (
@@ -717,7 +724,7 @@ async function AppDetail({
         plans={app.plans}
         retention={app.retention}
         trialCancelTiming={app.trialCancelTiming}
-        userJourney={app.userJourney}
+        userJourney={userJourney}
         paywallCohortComparisons={app.paywallCohortComparisons}
         yearlyPriceComparison={app.yearlyPriceComparison}
         versyPaywallComparison={app.versyPaywallComparison}

@@ -9,6 +9,7 @@ import { versyWidgetPaywallAccess } from "./versy-paywall-policy";
 import { buildVersyScrollAccessComparison } from "./versy-scroll-paywall-access";
 import { androidOnboardingAssignment, VERSY_ANDROID_ROUTES } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
+import { observedExperimentRun } from "./experiment-run";
 
 type Install = Parameters<typeof versionCohortConversions>[0][number] & { country: string };
 type Event = Parameters<typeof versionCohortConversions>[1][number];
@@ -40,7 +41,8 @@ export function buildVersyPaywallComparison(installs: Install[], events: Event[]
       const conversions = versionCohortConversions(members.map(({ install }) => ({ ...install, appVersion: "0" })),
         events, attributes, 0, asOf + 1, asOf, new Map(members.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
         ?? emptyVersionConversions();
-      return { version: route, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
+      return { version: route, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
+        run: observedExperimentRun(members.map(({ assignedAt }) => assignedAt), asOf) };
     });
     return { asOf, status: rows.some((row) => row.installs) ? "ready" : "empty", rows, labels: VERSY_ANDROID_ROUTES,
       warnings: [], checkpoints: {}, noteExperiment: buildVersyNoteReport(installs, events, attributes, 0, asOf + 1, asOf, "assignment", true, platform) };
@@ -129,7 +131,8 @@ export function buildVersyPaywallComparison(installs: Install[], events: Event[]
       }
       return result;
     });
-    return { version: variant, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
+    return { version: variant, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
+      run: observedExperimentRun(selected.map(({ start }) => start), asOf) };
   });
   const noteExperiment = buildVersyNoteReport(installs, events, attributes, 0, asOf + 1, asOf, "install", false);
   // Ad-routed users enter note rows through their saved note record. Without

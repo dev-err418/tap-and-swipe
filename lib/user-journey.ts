@@ -1,4 +1,5 @@
 import type { VersionConversions } from "./version-cohort-conversions";
+import type { ExperimentRun } from "./experiment-run";
 import { versionParts } from "./app-version";
 import { VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 export type UserJourneyStep = {
@@ -43,6 +44,7 @@ export type UserJourneyStepResult = UserJourneyStep & {
 };
 
 export type UserJourneyVariantResult = {
+  run?: ExperimentRun;
   conversions?: VersionConversions;
   key: string;
   label: string;
@@ -62,6 +64,7 @@ export type UserJourneyDrop = {
 };
 
 export type JourneyVersionCohort = {
+  run?: ExperimentRun;
   conversions?: VersionConversions;
   version: string;
   installs: number;

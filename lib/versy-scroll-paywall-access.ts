@@ -2,6 +2,7 @@ import { experimentInstallCohort, EXPERIMENT_MINIMUM_INSTALL_VERSION } from "./a
 import { emptyVersionConversions, versionCohortConversions } from "./version-cohort-conversions";
 import { isVersyScrollRoute } from "./versy-onboarding-routes";
 import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons";
+import { observedExperimentRun } from "./experiment-run";
 
 export const VERSY_SCROLL_ACCESS_EXPERIMENT = "versy_scroll_paywall_access_v1";
 export const VERSY_SCROLL_ACCESS_ATTRIBUTE = `vs1_${VERSY_SCROLL_ACCESS_EXPERIMENT}`;
@@ -47,7 +48,8 @@ export function buildVersyScrollAccessComparison(
       });
       const conversions = versionCohortConversions(selected.map(({ install }) => ({ ...install, appVersion: "0" })),
         events, savedAttributes, 0, asOf + 1, asOf, starts).get("0") ?? emptyVersionConversions();
-      return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
+      return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
+        run: observedExperimentRun(starts.values(), asOf) };
     }),
   });
   const access = { hard: "Hard", dismissible: "Current soft" };

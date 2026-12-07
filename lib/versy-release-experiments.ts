@@ -1,4 +1,5 @@
 import { observedSessionDays } from "./experiment-session-rate";
+import { observedExperimentRun, type ExperimentRun } from "./experiment-run";
 
 export const VERSY_RELEASE_VERSION = "1.4.0";
 export const VERSY_RELEASE_EXPERIMENTS = [
@@ -66,12 +67,13 @@ export type VersyReleaseReport = {
   status: "ready" | "empty" | "setup_required" | "unavailable";
   asOf: number;
   experiments: {
-    id: string;
+    id: typeof VERSY_RELEASE_EXPERIMENTS[number]["id"];
     title: string;
     rows: {
       id: string;
       label: string;
       allocation: number;
+      run?: ExperimentRun;
       users: number;
       sessions: number;
       sessionsPerUserDay: number | null;
@@ -81,6 +83,7 @@ export type VersyReleaseReport = {
       refundedUsers: number | null;
       refundRate: number | null;
       proceeds: number | null;
+      proceedsVariance: number | null;
       arpu: number | null;
       matureD8Users: number;
       arpuD8: number | null;
@@ -122,17 +125,18 @@ export function buildVersyReleaseReport(
     if (transactions) applyMoney(transactions, users, metrics, asOf);
 
     const rows = variants.map((variant) => {
-      const members = [...users.values()].filter((exposure) => exposure.variant === variant.id)
-        .map(({ user }) => metrics.get(user)!);
+      const cohort = [...users.values()].filter((exposure) => exposure.variant === variant.id);
+      const members = cohort.map(({ user }) => metrics.get(user)!);
       const sessions = members.reduce((sum, member) => sum + member.sessions, 0);
       const days = members.reduce((sum, member) => sum + member.days, 0);
       const moneyAvailable = transactions !== null && members.length > 0 && !members.some((member) => member.incompleteMoney);
       const paid = members.filter((member) => member.paid).length;
       const refunds = members.filter((member) => member.refunded).length;
       const proceeds = members.reduce((sum, member) => sum + member.proceeds, 0);
+      const meanProceeds = moneyAvailable ? proceeds / members.length : null;
       const mature = members.filter((member) => member.matureD8);
       return {
-        ...variant,
+        ...variant, run: observedExperimentRun(cohort.map(({ enrolledAt }) => enrolledAt), asOf),
         users: members.length, sessions, sessionsPerUserDay: days > 0 ? sessions / days : null,
         trials: moneyAvailable ? members.filter((member) => member.trial).length : null,
         paid: moneyAvailable ? paid : null,
@@ -140,7 +144,9 @@ export function buildVersyReleaseReport(
         refundedUsers: moneyAvailable ? refunds : null,
         refundRate: moneyAvailable && paid > 0 ? refunds / paid : null,
         proceeds: moneyAvailable ? proceeds : null,
-        arpu: moneyAvailable ? proceeds / members.length : null,
+        proceedsVariance: meanProceeds != null && members.length > 1
+          ? members.reduce((sum, member) => sum + (member.proceeds - meanProceeds) ** 2, 0) / (members.length - 1) : null,
+        arpu: meanProceeds,
         matureD8Users: mature.length,
         arpuD8: moneyAvailable && mature.length > 0
           ? mature.reduce((sum, member) => sum + member.proceedsD8, 0) / mature.length : null,

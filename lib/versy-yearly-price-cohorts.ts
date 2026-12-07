@@ -4,6 +4,7 @@ import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons"
 import { isVersyFixedYearlyPriceAssignment, VERSY_FIXED_YEARLY_PRICE } from "./versy-paywall-policy";
 import { androidPriceAssignment, VERSY_ANDROID_RECOVERY_PRICES, VERSY_ANDROID_YEARLY_PRICES } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
+import { observedExperimentRun } from "./experiment-run";
 
 export type VersyYearlyPriceComparison = PaywallCohortComparison & {
   current: PaywallCohortComparison;
@@ -118,7 +119,8 @@ function priceComparison(
     const conversions = versionCohortConversions(members.map(({ install }) => ({ ...install, appVersion: "0" })),
       events, attributes, 0, asOf + 1, asOf, new Map(members.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
       ?? emptyVersionConversions();
-    return { version: price.key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
+    return { version: price.key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
+      run: observedExperimentRun(members.map(({ assignedAt }) => assignedAt), asOf) };
   });
   return {
     status: rows.some((row) => row.installs > 0) ? "ready" : "empty", rows,

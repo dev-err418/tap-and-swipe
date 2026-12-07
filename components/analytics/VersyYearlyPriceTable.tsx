@@ -11,8 +11,9 @@ const priceTestStartLabel = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC", hourCycle: "h23",
 }).format(new Date(VERSY_PRICE_TEST_START_ISO));
 
-function PriceTestCard({ title, allocation, report, cohortLabel, recovery = false, historicalRows }: {
+function PriceTestCard({ title, allocation, report, runSource, cohortLabel, recovery = false, historicalRows }: {
   title: string; allocation?: string; report: PaywallCohortComparison | undefined; cohortLabel: string | null;
+  runSource?: PaywallCohortComparison;
   recovery?: boolean; historicalRows?: readonly string[];
 }) {
   return <DashboardCard id={recovery ? "versy-recovery-price" : undefined} title={title} contentClassName="pt-0"
@@ -29,20 +30,20 @@ function PriceTestCard({ title, allocation, report, cohortLabel, recovery = fals
       : <>
         {report.warnings.map((warning) => <p key={warning} role="status" className="pb-2 text-xs text-muted-foreground">{warning}</p>)}
         <JourneyVersionComparison cohorts={report.rows} rowLabels={report.labels} rowHeading="Price"
-          historicalRows={historicalRows}
-          allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate showTrialConversions={!recovery} />
+          historicalRows={historicalRows} runRows={runSource?.rows}
+          allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate showTrialConversions={!recovery} showRunDuration />
       </>}
   </DashboardCard>;
 }
 
-export default function VersyYearlyPriceTable({ report, cohortLabel = experimentCohortLabel("versy"), platform = "ios" }: {
-  report: VersyYearlyPriceComparison | null; cohortLabel?: string | null; platform?: VersyAnalyticsPlatform;
+export default function VersyYearlyPriceTable({ report, runSource, cohortLabel = experimentCohortLabel("versy"), platform = "ios" }: {
+  report: VersyYearlyPriceComparison | null; runSource?: VersyYearlyPriceComparison | null; cohortLabel?: string | null; platform?: VersyAnalyticsPlatform;
 }) {
   return <>
-    <PriceTestCard title="Yearly prices · A/B test" allocation="Equal thirds" report={report?.current} cohortLabel={cohortLabel} />
+    <PriceTestCard title="Yearly prices · A/B test" allocation="Equal thirds" report={report?.current} runSource={runSource?.current} cohortLabel={cohortLabel} />
     <PriceTestCard title="Recovery prices · A/B test"
       allocation={platform === "android" ? "50/50 · independent" : undefined}
       recovery historicalRows={platform === "ios" ? [VERSY_RECOVERY_PRICES[0].key] : undefined}
-      report={report?.recovery} cohortLabel={cohortLabel} />
+      report={report?.recovery} runSource={runSource?.recovery} cohortLabel={cohortLabel} />
   </>;
 }

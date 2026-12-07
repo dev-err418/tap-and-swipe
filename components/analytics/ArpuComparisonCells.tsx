@@ -2,14 +2,14 @@
 
 import { useId } from "react";
 import { Tooltip } from "radix-ui";
-import { APPU_CONFIDENCE_LEVEL, APPU_CONFIDENCE_Z, type ArpuComparison } from "@/lib/arpu-comparison";
-import type { VersionConversionMetric } from "@/lib/version-cohort-conversions";
+import { APPU_CONFIDENCE_LEVEL, APPU_CONFIDENCE_Z, type AppuMetric, type ArpuComparison } from "@/lib/arpu-comparison";
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const delta = (value: number) => `${value > 0 ? "+" : ""}${percent(value)}`;
 
-export function ArpuComparisonCells({ result, metric, label, baselineLabel, extent, showGraph }: {
-  result: ArpuComparison; metric?: VersionConversionMetric; label: string; baselineLabel: string; extent: number; showGraph: boolean;
+export function ArpuComparisonCells({ result, metric, label, baselineLabel, extent, showGraph, population = "installs" }: {
+  result: ArpuComparison; metric?: AppuMetric; label: string; baselineLabel: string; extent: number; showGraph: boolean;
+  population?: "installs" | "users";
 }) {
   return <>
     <td className={`${showGraph ? "min-w-[460px]" : "min-w-24"} px-3 text-right tabular-nums`}>
@@ -29,13 +29,15 @@ export function ArpuComparisonCells({ result, metric, label, baselineLabel, exte
             <div className="mb-3 font-semibold">{label}</div>
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 tabular-nums">
               <dt className="text-muted-foreground">Net proceeds</dt><dd className="text-right">{metric && !metric.missingProceeds ? metric.proceeds.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—"}</dd>
-              <dt className="text-muted-foreground">Installs</dt><dd className="text-right">{metric?.installs.toLocaleString("en-US") ?? "—"}</dd>
+              <dt className="text-muted-foreground">{population === "users" ? "Exposed users" : "Installs"}</dt><dd className="text-right">{metric?.installs.toLocaleString("en-US") ?? "—"}</dd>
               <dt className="text-muted-foreground">Chance to win</dt><dd className="text-right">{result.winProbability == null ? "—" : percent(result.winProbability)}</dd>
               <dt className="text-muted-foreground">APPU lift</dt><dd className="text-right">{result.isBaseline ? "Baseline" : result.lift == null ? "—" : delta(result.lift)}</dd>
               <dt className="text-muted-foreground">{Math.round(APPU_CONFIDENCE_LEVEL * 100)}% interval</dt><dd className="text-right">{result.interval ? `[${delta(result.interval[0])}, ${delta(result.interval[1])}]` : "—"}</dd>
             </dl>
             <p className="mt-3 text-muted-foreground">Compared with {baselineLabel}. Win % estimates the chance of highest APPU among populated rows in this audience.</p>
-            <p className="mt-2 text-muted-foreground">Normal approximation using net proceeds per install, including non-payers and refunds. Cohort ages and audiences can differ; this is not proof of a causal lift.</p>
+            <p className="mt-2 text-muted-foreground">{population === "users"
+              ? "Normal approximation using net proceeds per exposed user, including non-payers and refunds. Follow-up time may differ by user."
+              : "Normal approximation using net proceeds per install, including non-payers and refunds. Cohort ages and audiences can differ; this is not proof of a causal lift."}</p>
             {result.reason ? <p className="mt-2 text-analytics-highlight">{result.reason}</p> : null}
             <Tooltip.Arrow className="fill-white" />
           </Tooltip.Content>

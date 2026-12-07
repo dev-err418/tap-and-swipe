@@ -227,7 +227,7 @@ test("country slicing rebuilds the comparison, retaining anonymous transaction f
   const html = renderToStaticMarkup(createElement(VersyPaywallComparisonPanel, { report: report.slices.ES.versyPaywallComparison! }));
   assert.ok(html.indexOf("Onboarding paywalls") < html.indexOf("Paywall flows · note variants"));
   const paywallCard = html.slice(html.indexOf('id="versy-onboarding-paywalls"'), html.indexOf("Paywall flows · note variants"));
-  const rows = [...paywallCard.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>([^<]+)<\/th>/g)];
+  const rows = [...paywallCard.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>([^<]+)<span[^>]*title="([^"]+)"/g)];
   assert.deepEqual(rows.map(([, classes, label]) => [label, classes.includes("analytics-hatched-row")]), [
     ["Hard Widget", false],
     ["Dismissible Widget", true],
@@ -235,6 +235,7 @@ test("country slicing rebuilds the comparison, retaining anonymous transaction f
     ["Bible Scroll · Animations", true],
     ["Bible Scroll · Videos", true],
   ]);
+  assert.match(rows[0][3], /^First recorded production entry/);
   const androidReport = buildVersyPaywallComparison([], [], new Map(), asOf, "android");
   const androidHtml = renderToStaticMarkup(createElement(VersyPaywallComparisonPanel, { report: androidReport, platform: "android" }));
   assert.doesNotMatch(androidHtml, /Hatched rows are retired|analytics-hatched-row/);

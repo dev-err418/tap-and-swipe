@@ -5,6 +5,7 @@ import type { MobileAppExperiment, MobileAppExperimentSlice, MobileAppExperiment
 import { parseScalarAssignment, VERSY_ANDROID_NOTE_ATTRIBUTE, VERSY_ANDROID_NOTE_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import { VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
+import { observedExperimentRun } from "./experiment-run";
 
 export const VERSY_NOTE_EXPERIMENT = "versy_paywall_note_v1";
 export const VERSY_NOTE_ATTRIBUTE = "vn1_versy_paywall_note_v1";
@@ -87,7 +88,8 @@ export function buildVersyNoteImageComparison(installs: Install[], events: Event
       events, attributes, 0, asOf + 1, asOf,
       new Map(selected.map(({ install, viewedAt }) => [install.appUserId, viewedAt])),
     ).get("0") ?? emptyVersionConversions();
-    return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
+    return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
+      run: observedExperimentRun(selected.map(({ viewedAt }) => viewedAt), asOf) };
   });
   return { status: rows.some((r) => r.installs > 0) ? "ready" : "empty", rows, labels,
     warnings: unknownRevision ? [`${unknownRevision} note views with an unknown image revision were excluded.`] : [] };
@@ -125,7 +127,8 @@ export function buildVersyPaywallFlowHistory(
       events, attributes, 0, asOf + 1, asOf,
       new Map(cohort.map(({ install, outcomeStart }) => [install.appUserId, outcomeStart])),
     ).get("0") ?? emptyVersionConversions();
-    return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
+    return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
+      run: observedExperimentRun(cohort.map(({ outcomeStart }) => outcomeStart), asOf) };
   });
   return { status: rows.some((row) => row.installs > 0) ? "ready" : "empty", rows, labels,
     warnings: invalid ? [`${invalid} invalid team-note assignments were excluded from flow totals.`] : [] };
@@ -161,7 +164,8 @@ export function buildVersyNoteReport(installs: Install[], events: Events, attrib
       reached[reachPrefix + key] = { note: members.filter((r) => r.assignment.viewedAt !== undefined).length,
         continued: members.filter((r) => r.assignment.continuedAt !== undefined).length,
         paywall: members.filter((r) => r.assignment.paywallViewedAt !== undefined).length };
-      return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions };
+      return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
+        run: observedExperimentRun(members.map(({ assignment }) => assignment.assignedAt), asOf) };
     });
     return { status: rows.some((r) => r.installs > 0) ? "ready" : "empty", rows, labels,
       warnings: invalid ? [`${invalid} invalid team-note assignments were excluded.`] : [] };

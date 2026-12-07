@@ -158,7 +158,6 @@ export default function AppOverviewPanel({
         {countryPicker ?? <div />}
         <div className="sm:justify-self-end">{headerEnd}</div>
       </div> : countryPicker}
-      {releaseExperiments}
       <AppExperimentChecklist key={`${appId}:${platform}`} appId={appId} platform={platform} />
       <div className="w-full min-w-0 max-w-full overflow-visible rounded-[28px] border-0 bg-card shadow-none">
         <div className="min-w-0 border-b border-foreground/[0.08]">
@@ -186,10 +185,11 @@ export default function AppOverviewPanel({
         </DashboardCard> : userJourney?.versions?.length ? <DashboardCard title="App versions" contentClassName="pt-0">
           <JourneyVersionComparison showOfferBreakdown={false} splitAdSources={platform === "ios" && (appId === "glow" || appId === "versy")} showInstallPaid={appId === "poky"} cohorts={userJourney.versions.filter((row) => row.version !== "unknown").slice(0, 5)} />
         </DashboardCard> : null}
-        <UserJourneyFunnel key={`${appId}:${country}`} appId={appId} platform={platform} report={selectedJourney} windowLabel={windowLabel} funnelOnly />
+        <UserJourneyFunnel key={`${appId}:${country}`} appId={appId} platform={platform} report={selectedJourney} runSource={userJourney} windowLabel={windowLabel} funnelOnly />
+        {releaseExperiments}
         {appId === "glow" && (country === "all" || country === "FR") ? <GlowPaywallCohortTables report={selectedGlowPaywalls} /> : null}
-        {appId === "versy" ? <VersyYearlyPriceTable key={country} report={selectedYearlyPrices} cohortLabel={comparisonLabel} platform={platform} /> : null}
-        {appId === "versy" ? <VersyPaywallComparisonPanel key={`paywalls:${country}`} report={selectedVersyPaywalls} cohortLabel={comparisonLabel} platform={platform} country={country} /> : null}
+        {appId === "versy" ? <VersyYearlyPriceTable key={country} report={selectedYearlyPrices} runSource={yearlyPriceComparison} cohortLabel={comparisonLabel} platform={platform} /> : null}
+        {appId === "versy" ? <VersyPaywallComparisonPanel key={`paywalls:${country}`} report={selectedVersyPaywalls} runSource={versyPaywallComparison} cohortLabel={comparisonLabel} platform={platform} country={country} /> : null}
         {appId === "poky" ? <PokyPaywallFlowTable key={country} report={selectedPokyPaywalls} windowLabel={windowLabel} /> : null}
         {selectedTrialTiming ? <TrialCancelChart timing={selectedTrialTiming} windowLabel={comparisonLabel ?? windowLabel} /> : null}
         {platform === "ios" && (appId === "glow" || appId === "versy") ? <AppleAdsKeywordTable report={appleAdsKeywords} country={country} windowLabel={windowLabel} /> : null}

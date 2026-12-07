@@ -59,11 +59,12 @@ test("the iOS recovery card hatches only the retired price and preserves the A/B
   const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
   assert.equal(html.match(/Recovery prices · A\/B test/g)?.length, 1);
   assert.doesNotMatch(html, /Recovery price · €24\.99\/year/);
-  const rows = [...html.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>(€(?:19|24)\.99\/year)<\/th>/g)];
+  const rows = [...html.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>(€(?:19|24)\.99\/year)<span[^>]*title="([^"]+)"/g)];
   assert.deepEqual(rows.map(([, classes, price]) => [price, classes.includes("analytics-hatched-row")]), [
     ["€24.99/year", false],
     ["€19.99/year", true],
   ]);
+  assert.ok(rows.every(([, , , tooltip]) => tooltip.startsWith("First recorded production entry")));
   const android = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report, platform: "android" }));
   assert.doesNotMatch(android, /€24\.99 current|analytics-hatched-row/);
 });

@@ -29,6 +29,8 @@ test("post-exposure ARPU includes nonpayers, unique paid users, and ID-linked re
   const [tabs, control] = report.experiments[0].rows;
   assert.equal(tabs.proceeds, 11);
   assert.equal(tabs.arpu, 5.5);
+  assert.equal(tabs.proceedsVariance, 60.5);
+  assert.deepEqual(tabs.run, { firstAt: start, asOf: start + 10 * DAY });
   assert.equal(tabs.arpuD8, 0);
   assert.equal(tabs.paid, 1);
   assert.equal(tabs.paidRate, 0.5);
@@ -59,6 +61,7 @@ test("conflicting variants, incomplete money and the 30-day observation limit st
   assert.equal(tabs.arpu, 0);
   assert.equal(tabs.sessionsPerUserDay, 0.2);
   assert.equal(control.arpu, null);
+  assert.equal(control.proceedsVariance, null);
   assert.equal(control.refundRate, null);
 });
 
@@ -70,6 +73,7 @@ test("missing ledger preserves engagement and no exposure gives empty configured
   const empty = buildVersyReleaseReport([], [], start);
   assert.equal(empty.status, "empty");
   assert.deepEqual(empty.experiments.map(({ rows }) => rows.map(({ allocation }) => allocation)), [[70, 30], [50, 50], [50, 50]]);
+  assert.ok(empty.experiments.every(({ rows }) => rows.every((row) => row.run === undefined)));
 });
 
 test("weekly and monthly retain separate cohorts and count all post-exposure revenue", () => {

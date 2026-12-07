@@ -4,6 +4,9 @@ import { createHash } from "node:crypto";
 import { appAnalyticsPeriodRange } from "./app-analytics-time";
 import { versyClientEvents, versyStoreEvents, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import type { AndroidJourneyEvent } from "./versy-android-journey";
+import { installVersionAtLeast } from "./app-experiment-cohort";
+import { observedExperimentRun, type ExperimentRun } from "./experiment-run";
+import { VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES, isVersyScrollRoute } from "./versy-onboarding-routes";
 import {
   VERSY_FEATURES,
   cancellationJourneys,
@@ -118,6 +121,39 @@ export async function queryPostHog(sql: string, projectId: string, key: string):
     throw new Error("PostHog returned an invalid query result");
   }
   return (data as { results: unknown[][] }).results;
+}
+
+export async function getVersyIOSJourneyRuns(): Promise<Readonly<Record<string, ExperimentRun | undefined>>> {
+  const key = process.env.POSTHOG_VERSY_READ_KEY?.trim();
+  const projectId = process.env.POSTHOG_VERSY_PROJECT_ID?.trim();
+  if (!key || !projectId || !/^\d+$/.test(projectId)) return {};
+  return analyticsSnapshot(`versy-ios-journey-runs:${VERSY_WIDGET_LEARN_EXPERIMENT}`, async () => {
+    const asOf = Date.now();
+    const rows = await queryPostHog(`
+      SELECT toString(properties.variant) AS route, toString(properties.app_version) AS version,
+        toUnixTimestamp64Milli(min(timestamp)) AS firstAt
+      FROM events
+      WHERE timestamp >= fromUnixTimestamp64Milli(${FIRST_INSTRUMENTED_DAY.getTime()}) AND timestamp < now()
+        AND ${versyClientEvents("ios")} AND event = '$screen'
+        AND properties.$screen_name IN ('onboarding_entry', 'onboarding_welcome')
+      GROUP BY route, version
+    `, projectId, key);
+    const times = new Map<string, number[]>();
+    for (const [route, version, firstAt] of rows) {
+      if (typeof route !== "string") continue;
+      if (VERSY_WIDGET_LEARN_ROUTES.some(({ key }) => key === route)) {
+        // The current 50/35/15 test first shipped in 1.3.8. Older builds reused Full and Shorter.
+        if (typeof version !== "string" || !installVersionAtLeast(version, "1.3.8")) continue;
+      } else if (!isVersyScrollRoute(route)) continue;
+      const observed = times.get(route) ?? [];
+      observed.push(Number(firstAt));
+      times.set(route, observed);
+    }
+    return Object.fromEntries([...times].map(([route, events]) => [route, observedExperimentRun(events, asOf)]));
+  }, { maxAgeMs: 30 * 60_000 }).catch((error: unknown) => {
+    console.warn("tap_and_swipe.versy_journey_run_dates_failed", { error: error instanceof Error ? error.message : String(error) });
+    return {};
+  });
 }
 
 export async function fetchVersyAndroidJourneyScreens(start: Date, end: Date): Promise<Map<string, AndroidJourneyEvent[]>> {

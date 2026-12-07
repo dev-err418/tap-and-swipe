@@ -10,8 +10,8 @@ import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
 import type { VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 import { isVersyScrollRoute } from "@/lib/versy-onboarding-routes";
 
-export default function VersyPaywallNotePanel({ report, country = "all", platform = "ios" }: {
-  report: VersyNoteReport; country?: string; platform?: VersyAnalyticsPlatform;
+export default function VersyPaywallNotePanel({ report, runSource, country = "all", platform = "ios" }: {
+  report: VersyNoteReport; runSource?: VersyNoteReport; country?: string; platform?: VersyAnalyticsPlatform;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
@@ -32,16 +32,16 @@ export default function VersyPaywallNotePanel({ report, country = "all", platfor
       </span>}>
       <JourneyVersionComparison cohorts={report.flows.rows} rowLabels={report.flows.labels} rowHeading="Flow"
         allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview}
-        historicalRows={scrollRows} />
+        historicalRows={scrollRows} showRunDuration runRows={runSource?.flows.rows} />
     </DashboardCard>
     <DashboardCard id={platform === "ios" ? "versy-team-note-test" : undefined} title="Team note A/B test" contentClassName="pt-0"
       action={isFrance && <span className="text-xs text-muted-foreground">France · 2/3 with note · 1/3 without</span>}>
       {!isFrance && <JourneyVersionComparison cohorts={report.overall.rows} rowLabels={report.overall.labels}
         rowHeading={showFrance ? "50/50 cohorts" : "Note treatment"}
-        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} />}
+        allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} showRunDuration runRows={runSource?.overall.rows} />}
       {showFrance && (report.france
         ? <JourneyVersionComparison cohorts={report.france.rows} rowLabels={report.france.labels} rowHeading={isFrance ? "Note treatment" : "France 2:1 test"}
-            allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} />
+            allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate onRowClick={openPreview} showRunDuration runRows={runSource?.france?.rows} />
         : <p role="status" className="py-2 text-sm text-muted-foreground">France test results will appear after the next refresh.</p>)}
       <section className="mt-4 space-y-3 border-t border-foreground/[0.08] pt-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -53,7 +53,7 @@ export default function VersyPaywallNotePanel({ report, country = "all", platfor
           : <>
             {report.imageVersions.warnings.map((warning) => <p key={warning} role="status" className="text-xs text-muted-foreground">{warning}</p>)}
             <JourneyVersionComparison cohorts={report.imageVersions.rows} rowLabels={report.imageVersions.labels} rowHeading="Note image"
-              allUsersOnly showInstallPaid showRefundRate />
+              allUsersOnly showInstallPaid showRefundRate showRunDuration runRows={runSource?.imageVersions?.rows} />
           </>}
       </section>
     </DashboardCard>

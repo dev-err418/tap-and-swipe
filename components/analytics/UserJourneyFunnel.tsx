@@ -7,6 +7,7 @@ import { Tooltip } from "radix-ui";
 import { APPU_CONFIDENCE_LEVEL, APPU_CONFIDENCE_Z, compareArpu } from "@/lib/arpu-comparison";
 import { ArpuComparisonCells } from "./ArpuComparisonCells";
 import { AppuReadinessIndicator } from "./AppuReadinessIndicator";
+import { ExperimentRunBadge } from "./ExperimentRunBadge";
 import RealizedAppu from "./RealizedAppu";
 import { createPortal } from "react-dom";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,6 +35,7 @@ const DROP_COLOR = "var(--analytics-orange)";
 
 export default function UserJourneyFunnel({
   report,
+  runSource,
   windowLabel,
   appId,
   platform = "ios",
@@ -45,6 +47,7 @@ export default function UserJourneyFunnel({
   funnelOnly?: boolean;
   inline?: { summary: string; audience: string };
   report: UserJourneyReport | null;
+  runSource?: UserJourneyReport | null;
   windowLabel: string;
 }) {
   const [graphOpen, setGraphOpen] = useState(false);
@@ -94,7 +97,8 @@ export default function UserJourneyFunnel({
         contentClassName="pt-0"
       >
         <JourneyVersionComparison
-          cohorts={report.variants.map((row) => ({ version: row.key, installs: row.assigned, tracked: row.assigned, variants: [row], conversions: row.conversions }))}
+          cohorts={report.variants.map((row) => ({ version: row.key, installs: row.assigned, tracked: row.assigned, variants: [row], conversions: row.conversions,
+            run: runSource ? runSource.variants.find((variant) => variant.key === row.key)?.run : row.run }))}
           rowHeading="Onboarding funnel"
           rowLabels={Object.fromEntries(report.variants.map((row) => [row.key, journeyVariantLabel(row)]))}
           allUsersOnly
@@ -103,6 +107,7 @@ export default function UserJourneyFunnel({
           showRefundRate
           showInstallPaid
           historicalRows={historicalRows.length ? historicalRows : undefined}
+          showRunDuration={appId === "versy"}
           onRowClick={(key, trigger) => {
             graphTrigger.current = trigger;
             setSelected(key);
@@ -166,7 +171,7 @@ function journeyVariantLabel(variant: UserJourneyVariantResult) {
   return variant.family && variant.family !== variant.label ? `${variant.family} · ${variant.label}` : variant.label;
 }
 
-export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, onRowClick, clickableRows, historicalRows, hatchedRows }: {
+export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, onRowClick, clickableRows, historicalRows, hatchedRows, showRunDuration = false, runRows }: {
   cohorts: JourneyVersionCohort[];
   showOfferBreakdown?: boolean;
   allUsersOnly?: boolean;
@@ -182,6 +187,8 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
   clickableRows?: readonly string[];
   historicalRows?: "all" | readonly string[];
   hatchedRows?: readonly string[];
+  showRunDuration?: boolean;
+  runRows?: JourneyVersionCohort[];
 }) {
   const audiences = allUsersOnly ? [{ key: "global", label: "All users" }] as const : splitAdSources
     ? [{ key: "global", label: "All users" }, { key: "metaAds", label: "Meta Ads" }, { key: "asa", label: "ASA" }, { key: "nonAds", label: "Organic" }] as const
@@ -240,6 +247,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
                 className="cursor-pointer rounded-sm text-left underline decoration-foreground/20 underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 onClick={(event) => onRowClick(cohort.version, event.currentTarget)}>{labelFor(cohort.version)}</button>
                 : labelFor(cohort.version)}
+              {showRunDuration && <ExperimentRunBadge run={runRows?.find((row) => row.version === cohort.version)?.run ?? cohort.run} />}
             </th>
             {audiences.map(({ key: audience }) => {
               const metric = cohort.conversions?.[audience];
