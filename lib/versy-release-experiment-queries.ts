@@ -19,6 +19,12 @@ function quote(value: string) {
   return `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 }
 
+function epochMillis(property: "enrolled_at_ms" | "session_at_ms") {
+  const value = `properties.${property}`;
+  // PostHog can type epoch-millisecond properties as DateTime64 in HogQL.
+  return `coalesce(toInt64OrNull(toString(${value})), toUnixTimestamp64Milli(toDateTime64(${value}, 3, 'UTC')))`;
+}
+
 export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
   const project = process.env.POSTHOG_VERSY_PROJECT_ID?.trim();
   const posthog = process.env.POSTHOG_VERSY_READ_KEY?.trim();
@@ -27,7 +33,7 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
     const asOf = Date.now();
     return { ...buildVersyReleaseReport([], null, asOf), status: "setup_required" };
   }
-  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}`, async () => {
+  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}:epoch-ms`, async () => {
     const asOf = Date.now();
     try {
       const exposures = await loadExposures(asOf, project, posthog);
@@ -42,6 +48,7 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
 
 async function loadExposures(asOf: number, project: string, key: string): Promise<ReleaseExposure[]> {
   const experiments = VERSY_RELEASE_EXPERIMENTS.map(({ id }) => quote(id)).join(", ");
+  const sessionAt = epochMillis("session_at_ms");
   const exposures: ReleaseExposure[] = [];
   let cursor: string | undefined;
   for (;;) {
@@ -51,10 +58,10 @@ async function loadExposures(asOf: number, project: string, key: string): Promis
         SELECT distinct_id AS userId,
           toString(properties.experiment_id) AS experimentId,
           toString(properties.variant) AS variantId,
-          toInt64OrNull(toString(properties.enrolled_at_ms)) AS enrolledAt,
+          ${epochMillis("enrolled_at_ms")} AS enrolledAt,
           uniqExactIf(toString(properties.experiment_session_id),
-            toInt64OrNull(toString(properties.session_at_ms)) >= enrolledAt
-            AND toInt64OrNull(toString(properties.session_at_ms)) < least(${asOf}, enrolledAt + ${RELEASE_EXPERIMENT_HORIZON * RELEASE_EXPERIMENT_DAY})
+            ${sessionAt} >= enrolledAt
+            AND ${sessionAt} < least(${asOf}, enrolledAt + ${RELEASE_EXPERIMENT_HORIZON * RELEASE_EXPERIMENT_DAY})
             AND notEmpty(toString(properties.experiment_session_id))) AS sessions
         FROM events
         WHERE timestamp >= fromUnixTimestamp64Milli(${START}) AND timestamp < now()
