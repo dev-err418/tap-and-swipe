@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Tooltip } from "radix-ui";
 import { APPU_CONFIDENCE_LEVEL, APPU_CONFIDENCE_Z, appuComparisonReadiness, compareArpu } from "@/lib/arpu-comparison";
-import type { VersyReleaseReport } from "@/lib/versy-release-experiments";
+import type { SoftPaywallUpgrades, VersyReleaseReport } from "@/lib/versy-release-experiments";
 import { ArpuComparisonCells } from "./ArpuComparisonCells";
 import { DashboardCard } from "./DashboardCard";
 import { ExperimentRunBadge } from "./ExperimentRunBadge";
@@ -29,7 +29,10 @@ function format(value: number | null, formatter = integer) {
 export default function VersyReleaseExperimentsPanel({ report }: { report: VersyReleaseReport }) {
   return <section id="versy-release-experiments" aria-label="Versy 1.4.0 A/B tests" className="min-w-0 scroll-mt-24 space-y-4">
     <Tooltip.Provider delayDuration={150}>
-      {report.experiments.map((experiment) => <ReleaseExperimentCard key={experiment.id} experiment={experiment} status={report.status} />)}
+      {report.experiments.map((experiment) => <div key={experiment.id} className="space-y-4">
+        <ReleaseExperimentCard experiment={experiment} status={report.status} />
+        {experiment.id === "versy_paywall_access_140_v1" && <SoftPaywallPlacements upgrades={report.softPaywallUpgrades} />}
+      </div>)}
     </Tooltip.Provider>
   </section>;
 }
@@ -108,6 +111,44 @@ function ReleaseExperimentCard({ experiment, status }: { experiment: Experiment;
         </tbody>
       </table>
     </div>
+  </DashboardCard>;
+}
+
+function SoftPaywallPlacements({ upgrades }: { upgrades: SoftPaywallUpgrades }) {
+  const title = "Soft paywall upgrades by placement";
+  return <DashboardCard title={title} contentClassName="pt-0">
+    {upgrades.status === "unavailable" ? <p role="status" className="text-xs text-muted-foreground">
+      Purchase placement data is unavailable.
+    </p> : <>
+      <p className="mb-3 text-xs text-muted-foreground">
+        First subscription start per soft-paywall user within 30 days of exposure. Paid users include trials that converted within that window.
+      </p>
+      {upgrades.status === "empty" && <p role="status" className="mb-3 text-xs text-muted-foreground">
+        No subscription starts recorded for this cohort yet.
+      </p>}
+      <div role="region" aria-label={title} tabIndex={0}
+        className="min-w-0 overflow-x-auto rounded-xl border border-foreground/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <table className="w-full min-w-max text-left text-xs">
+          <caption className="sr-only">{title}</caption>
+          <thead className="bg-analytics-subtle text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-4 py-3 font-medium text-foreground">Placement</th>
+              <Heading>Subscription starts</Heading>
+              <Heading>Free trials</Heading>
+              <Heading>Paid users</Heading>
+            </tr>
+          </thead>
+          <tbody>
+            {upgrades.rows.map((row) => <tr key={row.placement} className="border-t border-foreground/[0.06]">
+              <th scope="row" className="whitespace-nowrap px-4 py-3 font-medium">{row.label}</th>
+              <Value>{format(row.starts)}</Value>
+              <Value>{format(row.trials)}</Value>
+              <Value>{format(row.paid)}</Value>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+    </>}
   </DashboardCard>;
 }
 

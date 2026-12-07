@@ -12,6 +12,8 @@ export const VERSY_PAYWALL_PLACEMENTS = [
   "categories_upgrade",
   "categories_upgrade_top_card",
   "themes_upgrade",
+  "reading_plans_upgrade",
+  "christmas_reading_upgrade",
   "own_affirmations_upgrade",
   "icons_upgrade",
   "prayer_upgrade",

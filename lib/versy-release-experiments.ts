@@ -1,6 +1,8 @@
 import { observedSessionDays } from "./experiment-session-rate";
+import { parsePaywallAttributes, type PaywallAttribute } from "./native-paywall-analytics";
 import { observedExperimentRun, type ExperimentRun } from "./experiment-run";
 
+export const VERSY_PAYWALL_ACCESS_EXPERIMENT = "versy_paywall_access_140_v1";
 export const VERSY_RELEASE_VERSION = "1.4.0";
 export const VERSY_RELEASE_EXPERIMENTS = [
   {
@@ -12,7 +14,7 @@ export const VERSY_RELEASE_EXPERIMENTS = [
     ],
   },
   {
-    id: "versy_paywall_access_140_v1",
+    id: VERSY_PAYWALL_ACCESS_EXPERIMENT,
     title: "Soft vs Hard paywall",
     variants: [
       { id: "soft", label: "Soft paywall", allocation: 50 },
@@ -47,6 +49,7 @@ export type ReleaseTransaction = {
   at: number;
   revision: number;
   refund: boolean;
+  name?: string;
   trial: boolean;
   proceeds: number | null;
 };
@@ -63,9 +66,15 @@ type ReleaseUserMetrics = {
   incompleteMoney: boolean;
 };
 
+export type SoftPaywallUpgrades = {
+  status: "ready" | "empty" | "unavailable";
+  rows: { placement: string; label: string; starts: number; trials: number; paid: number }[];
+};
+
 export type VersyReleaseReport = {
   status: "ready" | "empty" | "setup_required" | "unavailable";
   asOf: number;
+  softPaywallUpgrades: SoftPaywallUpgrades;
   experiments: {
     id: typeof VERSY_RELEASE_EXPERIMENTS[number]["id"];
     title: string;
@@ -96,7 +105,9 @@ export function buildVersyReleaseReport(
   exposures: ReleaseExposure[],
   transactions: ReleaseTransaction[] | null,
   asOf: number,
+  purchaseAttributes: PaywallAttribute[] | null = null,
 ): VersyReleaseReport {
+  let softPaywallUpgrades: SoftPaywallUpgrades = { status: "unavailable", rows: [] };
   const experiments = VERSY_RELEASE_EXPERIMENTS.map(({ id, title, variants }) => {
     const users = new Map<string, ReleaseExposure>();
     const conflicts = new Set<string>();
@@ -112,6 +123,10 @@ export function buildVersyReleaseReport(
       }
     }
     for (const user of conflicts) users.delete(user);
+
+    if (id === VERSY_PAYWALL_ACCESS_EXPERIMENT && transactions && purchaseAttributes) {
+      softPaywallUpgrades = summarizeSoftPaywallUpgrades(users, transactions, purchaseAttributes, asOf);
+    }
 
     const metrics = new Map<string, ReleaseUserMetrics>();
     for (const [user, exposure] of users) {
@@ -154,11 +169,84 @@ export function buildVersyReleaseReport(
     });
     return { id, title, rows, excludedConflicts: conflicts.size };
   });
-  return { status: experiments.some(({ rows }) => rows.some(({ users }) => users > 0)) ? "ready" : "empty", asOf, experiments };
+  return { status: experiments.some(({ rows }) => rows.some(({ users }) => users > 0)) ? "ready" : "empty", asOf, softPaywallUpgrades, experiments };
 }
 
 function endAt(exposure: ReleaseExposure, asOf: number) {
   return Math.min(asOf, exposure.enrolledAt + RELEASE_EXPERIMENT_HORIZON * RELEASE_EXPERIMENT_DAY);
+}
+
+const placementLabels: Record<string, string> = {
+  reading_plans_upgrade: "Reading Plans",
+  christmas_reading_upgrade: "Christmas Reading",
+  themes_upgrade: "Themes",
+  verse_study_upgrade: "Explain Verse",
+  icons_upgrade: "App Icons",
+  settings_upgrade: "Profile / Settings",
+  home_crown: "Home Crown",
+  categories_upgrade: "Categories",
+  categories_upgrade_top_card: "Categories Top Card",
+  own_affirmations_upgrade: "Custom Affirmations",
+  prayer_upgrade: "Prayer",
+  daily_gift_app_open: "Daily Gift",
+  onboarding_recovery: "Onboarding Recovery",
+  onboarding: "Onboarding",
+  unknown: "Unattributed",
+};
+
+function summarizeSoftPaywallUpgrades(
+  exposures: Map<string, ReleaseExposure>,
+  transactions: ReleaseTransaction[],
+  attributes: PaywallAttribute[],
+  asOf: number,
+): SoftPaywallUpgrades {
+  const charges = new Map<string, ReleaseTransaction>();
+  for (const tx of transactions) {
+    const exposure = tx.appUserId ? exposures.get(tx.appUserId) : undefined;
+    if (exposure?.variant !== "soft" || tx.refund || !tx.originalTransactionId || !tx.transactionId
+      || !Number.isFinite(tx.at) || !Number.isFinite(tx.revision)
+      || tx.at < exposure.enrolledAt || tx.at >= endAt(exposure, asOf)) continue;
+    const key = `${tx.appUserId}:${tx.originalTransactionId}:${tx.transactionId}`;
+    const previous = charges.get(key);
+    if (!previous || previous.revision < tx.revision) charges.set(key, tx);
+  }
+
+  const starts = new Map<string, ReleaseTransaction>();
+  const paidChains = new Map<string, number>();
+  for (const tx of charges.values()) {
+    const user = tx.appUserId!;
+    if (tx.proceeds != null && Number.isFinite(tx.proceeds) && tx.proceeds > 0) {
+      const key = `${user}:${tx.originalTransactionId}`;
+      paidChains.set(key, Math.max(paidChains.get(key) ?? 0, tx.at));
+    }
+    const previous = starts.get(user);
+    if (tx.name === "initial_purchase" && (!previous || tx.at < previous.at
+      || (tx.at === previous.at && tx.transactionId < previous.transactionId))) starts.set(user, tx);
+  }
+
+  const { purchases } = parsePaywallAttributes(attributes);
+  const origins = new Map(purchases.map(({ owner, purchase }) =>
+    [`${owner}:${purchase.originalTransactionID}:${purchase.transactionID}`, purchase.context.placement]));
+  const rows = new Map<string, SoftPaywallUpgrades["rows"][number]>();
+  for (const placement of ["reading_plans_upgrade", "christmas_reading_upgrade", "themes_upgrade", "verse_study_upgrade", "icons_upgrade"]) {
+    rows.set(placement, { placement, label: placementLabels[placement], starts: 0, trials: 0, paid: 0 });
+  }
+  for (const [user, tx] of starts) {
+    const chain = `${user}:${tx.originalTransactionId}`;
+    const origin = origins.get(`${chain}:${tx.transactionId}`) ?? "unknown";
+    const placement = origin.startsWith("onboarding_") && origin !== "onboarding_recovery" ? "onboarding" : origin;
+    const row = rows.get(placement) ?? {
+      placement, label: placementLabels[placement] ?? placement.replaceAll("_", " "), starts: 0, trials: 0, paid: 0,
+    };
+    row.starts++;
+    if (tx.trial) row.trials++;
+    if ((paidChains.get(chain) ?? 0) >= tx.at) row.paid++;
+    rows.set(placement, row);
+  }
+  return {
+    status: starts.size ? "ready" : "empty",
+    rows: [...rows.values()].sort((a, b) => b.starts - a.starts),
+  };
 }
 
 function applyMoney(

@@ -19,12 +19,14 @@ function fixture(discordId: string | null = albertoId, development = false) {
     { ...noteInput, id: "poky-note", appId: "poky" },
     { ...noteInput, id: "glow-note", appId: "glow", content: "Private Glow note" },
   ];
+  const softPaywallUpgrades = { status: "ready", rows: [{ placement: "themes_upgrade", starts: 1 }] };
   const dependencies = {
     "@/lib/analytics-session": { getAnalyticsViewer: async () => access },
     "@/lib/analytics-access": accessHelpers,
     "@/lib/versy-release-experiment-queries": {
-      getVersyReleaseReport: async () => ({ status: "empty", experiments: [{ id: "versy_bottom_tabs_v1" }] }),
+      getVersyReleaseReport: async () => ({ status: "ready", experiments: [{ id: "versy_bottom_tabs_v1" }], softPaywallUpgrades }),
     },
+    "@/lib/versy-widget-guide-experiment-queries": { getVersyWidgetGuideReport: async () => ({ status: "empty", rows: [] }) },
     "@/lib/versy-analytics-platform": platformHelpers,
     "@/lib/mobile-app-analytics": {
       getMobileAppById: async (_period: string, appId: string) => {
@@ -150,7 +152,9 @@ test("release experiments are returned only for the authorized Versy iOS report"
   const route = f.route("mobile-app");
   const ios = await route.GET(request("mobile-app?appId=versy"));
   assert.equal(ios.status, 200);
-  assert.deepEqual((await ios.json()).releaseExperiments.experiments, [{ id: "versy_bottom_tabs_v1" }]);
+  const { releaseExperiments } = await ios.json();
+  assert.deepEqual(releaseExperiments.experiments, [{ id: "versy_bottom_tabs_v1" }]);
+  assert.deepEqual(releaseExperiments.softPaywallUpgrades.rows, [{ placement: "themes_upgrade", starts: 1 }]);
   const android = await route.GET(request("mobile-app?appId=versy&platform=android"));
   assert.equal(android.status, 200);
   assert.equal((await android.json()).releaseExperiments, undefined);

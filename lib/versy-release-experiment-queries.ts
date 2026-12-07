@@ -1,11 +1,12 @@
 import "server-only";
 import { analyticsSnapshot } from "./analytics-snapshot";
 import { querySuperwall } from "./mobile-app-analytics";
+import type { PaywallAttribute } from "./native-paywall-analytics";
 import { versyClientEvents } from "./versy-analytics-platform";
 import { queryPostHog } from "./versy-product-queries";
 import {
   buildVersyReleaseReport, RELEASE_EXPERIMENT_DAY, RELEASE_EXPERIMENT_HORIZON,
-  VERSY_RELEASE_EXPERIMENTS, VERSY_RELEASE_VERSION,
+  VERSY_PAYWALL_ACCESS_EXPERIMENT, VERSY_RELEASE_EXPERIMENTS, VERSY_RELEASE_VERSION,
   type ReleaseExposure, type ReleaseTransaction, type VersyReleaseReport,
 } from "./versy-release-experiments";
 
@@ -33,12 +34,17 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
     const asOf = Date.now();
     return { ...buildVersyReleaseReport([], null, asOf), status: "setup_required" };
   }
-  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}:run-duration`, async () => {
+  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}:soft-upgrade-placements`, async () => {
     const asOf = Date.now();
     try {
       const exposures = await loadExposures(asOf, project, posthog);
       const transactions = await loadTransactions(exposures, asOf, superwall).catch(() => null);
-      return buildVersyReleaseReport(exposures, transactions, asOf);
+      const purchaseAttributes = transactions && await loadSoftPurchaseAttributes(exposures, transactions, superwall)
+        .catch((error: unknown) => {
+          console.error("tap_and_swipe.versy_soft_upgrade_attribution_failed", { error: error instanceof Error ? error.message : String(error) });
+          return null;
+        });
+      return buildVersyReleaseReport(exposures, transactions, asOf, purchaseAttributes);
     } catch (error) {
       console.error("tap_and_swipe.versy_release_experiments_failed", { error: error instanceof Error ? error.message : String(error) });
       return { ...buildVersyReleaseReport([], null, asOf), status: "unavailable" };
@@ -96,6 +102,7 @@ type StoreRow = {
   at: string | number;
   revision: string | number;
   isRefund: string | number;
+  name: string;
   trial: string | number;
   proceeds: string | number | null;
 };
@@ -108,7 +115,7 @@ async function loadTransactions(exposures: ReleaseExposure[], asOf: number, key:
     Math.max(last, Math.min(asOf, exposure.enrolledAt + RELEASE_EXPERIMENT_HORIZON * RELEASE_EXPERIMENT_DAY)), start);
   const query = async (clause: string) => {
     const rows = await querySuperwall<StoreRow>(`
-      SELECT appUserId, originalTransactionId, transactionId,
+      SELECT appUserId, originalTransactionId, transactionId, name,
         toUnixTimestamp64Milli(ts) AS at, toUnixTimestamp64Milli(attributionTs) AS revision,
         isRefund, lower(ifNull(periodType, '')) = 'trial' AS trial, proceeds
       FROM open_revenue.attributed_events_by_ts_rep FINAL
@@ -120,7 +127,7 @@ async function loadTransactions(exposures: ReleaseExposure[], asOf: number, key:
     if (rows.length > 10_000) throw new Error("Release experiment transactions exceed the reporting limit");
     return rows.map((row): ReleaseTransaction => ({
       appUserId: row.appUserId, originalTransactionId: row.originalTransactionId, transactionId: row.transactionId,
-      at: Number(row.at), revision: Number(row.revision), refund: Number(row.isRefund) === 1,
+      name: row.name, at: Number(row.at), revision: Number(row.revision), refund: Number(row.isRefund) === 1,
       trial: Number(row.trial) === 1, proceeds: row.proceeds == null || row.proceeds === "" ? null : Number(row.proceeds),
     }));
   };
@@ -137,4 +144,30 @@ async function loadTransactions(exposures: ReleaseExposure[], asOf: number, key:
     transactions.push(...await query(`originalTransactionId IN (${identities}) AND isRefund = 1`));
   }
   return transactions;
+}
+
+
+async function loadSoftPurchaseAttributes(
+  exposures: ReleaseExposure[],
+  transactions: ReleaseTransaction[],
+  key: string,
+): Promise<PaywallAttribute[]> {
+  const softUsers = new Set(exposures.filter(({ experiment, variant }) =>
+    experiment === VERSY_PAYWALL_ACCESS_EXPERIMENT && variant === "soft").map(({ user }) => user));
+  const keys = [...new Set(transactions.filter(({ appUserId, name, transactionId, refund }) =>
+    appUserId && softUsers.has(appUserId) && name === "initial_purchase" && !refund && /^\d{1,30}$/.test(transactionId))
+    .map(({ transactionId }) => `gp1_t_${transactionId}`))];
+  const attributes: PaywallAttribute[] = [];
+  for (let offset = 0; offset < keys.length; offset += PAGE_SIZE) {
+    const chunk = keys.slice(offset, offset + PAGE_SIZE);
+    const rows = await querySuperwall<PaywallAttribute>(`
+      SELECT appUserId, key, value FROM sw.user_attributes_rep FINAL
+      WHERE applicationId = ${APPLICATION} AND isSandbox = 0 AND isDeleted = 0 AND ts < now()
+        AND key IN (${chunk.map(quote).join(", ")})
+      LIMIT 10001 FORMAT JSON
+    `, ORGANIZATION, key);
+    if (rows.length > 10_000) throw new Error("Soft paywall purchase attributes exceed the reporting limit");
+    attributes.push(...rows);
+  }
+  return attributes;
 }
