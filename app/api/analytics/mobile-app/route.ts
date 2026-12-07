@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAnalyticsViewer } from "@/lib/analytics-session";
 import { canAccessAnalyticsApp } from "@/lib/analytics-access";
 import { getMobileAppById, type MobileAppAnalytics } from "@/lib/mobile-app-analytics";
+import { getVersyWidgetGuideReport } from "@/lib/versy-widget-guide-experiment-queries";
 import { getVersyReleaseReport } from "@/lib/versy-release-experiment-queries";
 import { versyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 
@@ -26,14 +27,16 @@ export async function GET(request: NextRequest) {
 
   try {
     const platform = versyAnalyticsPlatform(request.nextUrl.searchParams.get("platform"));
-    const [app, releaseExperiments] = await Promise.all([
+    const [app, releaseExperiments, widgetGuideExperiment] = await Promise.all([
       getMobileAppById("month", appId as MobileAppAnalytics["id"], { platform }),
       appId === "versy" && platform === "ios" ? getVersyReleaseReport() : null,
+      appId === "versy" && platform === "ios" ? getVersyWidgetGuideReport() : null,
     ]);
     return NextResponse.json({
       snapshotUpdatedAt: app.snapshotUpdatedAt,
       experiments: app.experiments,
       ...(releaseExperiments ? { releaseExperiments } : {}),
+      ...(widgetGuideExperiment ? { widgetGuideExperiment } : {}),
       countries: app.countries,
       nativePaywalls: app.nativePaywalls ?? null,
       onboardingExperience: app.onboardingExperience ?? null,

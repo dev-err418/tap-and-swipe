@@ -10,6 +10,12 @@ The app persists each assignment. PostHog uses `versy_release_experiment_session
 
 Net USD proceeds come from Superwall's production App Store transaction ledger. ARPU includes non-paying users. D8 ARPU counts the first eight days of proceeds among users with eight full days of follow-up. Refund rate is the share of paying users with a refund of a post-exposure charge, matched by Apple transaction ID. Reports distinguish missing data from zero and exclude conflicting assignments and test builds.
 
+## Add Widget guide experiment
+
+The Versy iOS analytics page and authenticated mobile-app route report `versy_widget_guide_v1`. iOS persists a 50/50 assignment at the first Add Widget sheet view when WidgetKit confirms the user has no Versy widget. The two versions are the shipped half-phone walkthrough and the continuous Lock Screen animation.
+
+PostHog records enrollment in `versy_release_experiment_session` and the first detected installation in `versy_widget_guide_installed`. The report pairs those events using user, variant and enrollment timestamp. D7 uses people with seven complete days of follow-up. The early installation count includes eligible detections from cohorts that are still maturing. A user must return to the app for WidgetKit detection to be reported.
+
 ## Paywall placements
 
 The Paywalls tab at `/analytics?app=versy` now uses the same verified native purchase report as Poky. It shows onboarding routes and original purchase placements with conversions (including trials), paid users, net USD proceeds, APPU including non-payers, refunds and refund rate. New Welcome enrollments use `versy_onboarding_outcomes_v1`; users first observed later use `versy_returning_paywalls_v1`. Actual purchases, later renewals and refunds join through immutable `gp1_t_<Apple transaction ID>` records to Apple's integration events by original transaction ID. Debug/sandbox records are excluded. All-country native outcomes are descriptive because they include forced Mexico and saved assignments; randomized onboarding and yearly price comparisons remain in **A/B tests**. The table includes all languages and Portuguese.

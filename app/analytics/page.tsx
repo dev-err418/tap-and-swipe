@@ -1,3 +1,5 @@
+import { VersyWidgetGuideExperimentCard } from "@/components/analytics/VersyWidgetGuideExperimentCard";
+import { getVersyWidgetGuideReport } from "@/lib/versy-widget-guide-experiment-queries";
 import VersyReleaseExperimentsPanel from "@/components/analytics/VersyReleaseExperimentsPanel";
 import { getVersyIOSJourneyRuns } from "@/lib/versy-product-queries";
 import { getVersyReleaseReport } from "@/lib/versy-release-experiment-queries";
@@ -691,9 +693,14 @@ async function AppDetail({
 
       <AppOverviewPanel
         releaseExperiments={appId === "versy" && platform === "ios" ? (
-          <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading 1.4.0 experiments…</p>}>
-            <VersyReleaseExperiments />
-          </Suspense>
+          <>
+            <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading 1.4.0 experiments…</p>}>
+              <VersyReleaseExperiments />
+            </Suspense>
+            <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading widget guide experiment…</p>}>
+              <VersyWidgetGuideExperiment />
+            </Suspense>
+          </>
         ) : null}
         headerStart={<div className="flex min-w-0 items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -736,6 +743,10 @@ async function AppDetail({
       />
     </div>
   );
+}
+
+async function VersyWidgetGuideExperiment() {
+  return <VersyWidgetGuideExperimentCard report={await getVersyWidgetGuideReport()} />;
 }
 
 async function VersyReleaseExperiments() {
