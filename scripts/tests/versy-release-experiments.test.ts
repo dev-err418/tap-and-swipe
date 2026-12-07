@@ -89,13 +89,13 @@ test("weekly and monthly retain separate cohorts and count all post-exposure rev
 
 test("soft upgrade placement counts only the first verified subscription start per soft user", () => {
   const initial = { name: "initial_purchase" };
-  const purchase = (owner: string, id: string, chain: string, placement: string, environment = "production") => ({
+  const purchase = (owner: string, id: string, chain: string, placement: string, environment = "production", variant = "bible_widget") => ({
     appUserId: owner,
     key: `gp1_t_${id}`,
     value: JSON.stringify({
       context: {
         schema: 1, environment, experiment: "versy_onboarding_outcomes_v3",
-        experimentName: "Versy", variant: "bible_widget", variantName: "Bible Widget", paywall: "bible_widget",
+        experimentName: "Versy", variant, variantName: "Bible Widget", paywall: "bible_widget",
         language: "en", randomized: false, assignedAt: start, variantCount: 3, expectedProduct: "yearly",
         placement, viewedAt: start + 1, reachedAt: start + 1,
       },
@@ -108,6 +108,8 @@ test("soft upgrade placement counts only the first verified subscription start p
     exposure("christmas", paywall, "soft"),
     exposure("theme", paywall, "soft"),
     exposure("hard", paywall, "hard"),
+    exposure("learn", paywall, "soft"),
+    exposure("gift", paywall, "soft"),
     exposure("conflicting", paywall, "soft"),
     exposure("conflicting", paywall, "hard"),
     exposure("renewal", paywall, "soft"),
@@ -120,6 +122,8 @@ test("soft upgrade placement counts only the first verified subscription start p
     tx("christmas", "200", start + DAY, 8, { ...initial, originalTransactionId: "200" }),
     tx("theme", "300", start + DAY, 8, { ...initial, originalTransactionId: "300" }),
     tx("hard", "400", start + DAY, 8, initial),
+    tx("learn", "410", start + DAY, 0, { ...initial, trial: true, originalTransactionId: "410" }),
+    tx("gift", "420", start + DAY, 24, { ...initial, originalTransactionId: "420" }),
     tx("conflicting", "500", start + DAY, 8, initial),
     tx("renewal", "600", start + DAY, 8, { name: "renewal" }),
     tx("late", "700", start + 30 * DAY, 8, initial),
@@ -129,6 +133,8 @@ test("soft upgrade placement counts only the first verified subscription start p
     purchase("christmas", "200", "200", "christmas_reading_upgrade"),
     purchase("wrong_owner", "300", "300", "themes_upgrade"),
     purchase("theme", "300", "300", "themes_upgrade", "sandbox"),
+    purchase("learn", "410", "410", "onboarding_bible_widget", "production", "bible_widget_learn"),
+    purchase("gift", "420", "420", "onboarding_recovery"),
   ]);
 
   const origins = new Map(result.softPaywallUpgrades.rows.map((row) => [row.placement, [row.starts, row.trials, row.paid]]));
@@ -137,7 +143,12 @@ test("soft upgrade placement counts only the first verified subscription start p
   assert.deepEqual(origins.get("christmas_reading_upgrade"), [1, 0, 1]);
   assert.deepEqual(origins.get("themes_upgrade"), [0, 0, 0]);
   assert.deepEqual(origins.get("unknown"), [1, 0, 1]);
-  assert.equal(result.softPaywallUpgrades.rows.reduce((sum, row) => sum + row.starts, 0), 3);
+  assert.deepEqual(origins.get("onboarding_bible_widget_learn"), [1, 1, 0]);
+  assert.deepEqual(origins.get("onboarding_recovery"), [1, 0, 1]);
+  assert.equal(result.softPaywallUpgrades.rows.find((row) => row.placement === "reading_plans_upgrade")?.surface, "In-app");
+  assert.equal(result.softPaywallUpgrades.rows.find((row) => row.placement === "onboarding_bible_widget_learn")?.surface, "Onboarding");
+  assert.equal(result.softPaywallUpgrades.rows.find((row) => row.placement === "unknown")?.surface, "Unknown");
+  assert.equal(result.softPaywallUpgrades.rows.reduce((sum, row) => sum + row.starts, 0), 5);
   assert.equal(buildVersyReleaseReport([], [], start, []).softPaywallUpgrades.status, "empty");
   assert.equal(buildVersyReleaseReport([], [], start).softPaywallUpgrades.status, "unavailable");
 });

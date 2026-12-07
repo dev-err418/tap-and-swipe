@@ -694,7 +694,7 @@ async function AppDetail({
       <AppOverviewPanel
         releaseExperiments={appId === "versy" && platform === "ios" ? (
           <>
-            <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading 1.4.0 experiments…</p>}>
+            <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading Versy release experiments…</p>}>
               <VersyReleaseExperiments />
             </Suspense>
             <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading widget guide experiment…</p>}>

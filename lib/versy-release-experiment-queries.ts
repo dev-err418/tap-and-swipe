@@ -34,7 +34,7 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
     const asOf = Date.now();
     return { ...buildVersyReleaseReport([], null, asOf), status: "setup_required" };
   }
-  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}:soft-upgrade-placements`, async () => {
+  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}:soft-upgrade-surfaces`, async () => {
     const asOf = Date.now();
     try {
       const exposures = await loadExposures(asOf, project, posthog);

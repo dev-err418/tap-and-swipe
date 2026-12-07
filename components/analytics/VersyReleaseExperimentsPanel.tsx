@@ -27,7 +27,7 @@ function format(value: number | null, formatter = integer) {
 }
 
 export default function VersyReleaseExperimentsPanel({ report }: { report: VersyReleaseReport }) {
-  return <section id="versy-release-experiments" aria-label="Versy 1.4.0 A/B tests" className="min-w-0 scroll-mt-24 space-y-4">
+  return <section id="versy-release-experiments" aria-label="Versy release A/B tests" className="min-w-0 scroll-mt-24 space-y-4">
     <Tooltip.Provider delayDuration={150}>
       {report.experiments.map((experiment) => <div key={experiment.id} className="space-y-4">
         <ReleaseExperimentCard experiment={experiment} status={report.status} />
@@ -133,6 +133,7 @@ function SoftPaywallPlacements({ upgrades }: { upgrades: SoftPaywallUpgrades }) 
           <thead className="bg-analytics-subtle text-muted-foreground">
             <tr>
               <th scope="col" className="px-4 py-3 font-medium text-foreground">Placement</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-3 font-medium">Surface</th>
               <Heading>Subscription starts</Heading>
               <Heading>Free trials</Heading>
               <Heading>Paid users</Heading>
@@ -141,6 +142,7 @@ function SoftPaywallPlacements({ upgrades }: { upgrades: SoftPaywallUpgrades }) 
           <tbody>
             {upgrades.rows.map((row) => <tr key={row.placement} className="border-t border-foreground/[0.06]">
               <th scope="row" className="whitespace-nowrap px-4 py-3 font-medium">{row.label}</th>
+              <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">{row.surface}</td>
               <Value>{format(row.starts)}</Value>
               <Value>{format(row.trials)}</Value>
               <Value>{format(row.paid)}</Value>

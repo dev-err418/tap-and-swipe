@@ -68,7 +68,7 @@ type ReleaseUserMetrics = {
 
 export type SoftPaywallUpgrades = {
   status: "ready" | "empty" | "unavailable";
-  rows: { placement: string; label: string; starts: number; trials: number; paid: number }[];
+  rows: { placement: string; label: string; surface: "Onboarding" | "In-app" | "Unknown"; starts: number; trials: number; paid: number }[];
 };
 
 export type VersyReleaseReport = {
@@ -190,7 +190,15 @@ const placementLabels: Record<string, string> = {
   prayer_upgrade: "Prayer",
   daily_gift_app_open: "Daily Gift",
   onboarding_recovery: "Onboarding Recovery",
-  onboarding: "Onboarding",
+  onboarding_bible_widget: "Bible Widget · Full",
+  onboarding_bible_widget_learn: "Bible Widget · Learn",
+  onboarding_bible_widget_shorter: "Bible Widget · Shorter",
+  onboarding_scroll_bible: "Bible Scroll",
+  onboarding_scroll_bible_animations: "Bible Scroll · Animations",
+  onboarding_scroll_bible_videos: "Bible Scroll · Videos",
+  onboarding_short_prayer: "Onboarding paywall",
+  onboarding_short_prayer_no_trial: "Onboarding paywall · No trial",
+  winback_offer: "Win-back offer",
   unknown: "Unattributed",
 };
 
@@ -226,18 +234,24 @@ function summarizeSoftPaywallUpgrades(
 
   const { purchases } = parsePaywallAttributes(attributes);
   const origins = new Map(purchases.map(({ owner, purchase }) =>
-    [`${owner}:${purchase.originalTransactionID}:${purchase.transactionID}`, purchase.context.placement]));
+    [`${owner}:${purchase.originalTransactionID}:${purchase.transactionID}`, purchase.context]));
   const rows = new Map<string, SoftPaywallUpgrades["rows"][number]>();
   for (const placement of ["reading_plans_upgrade", "christmas_reading_upgrade", "themes_upgrade", "verse_study_upgrade", "icons_upgrade"]) {
-    rows.set(placement, { placement, label: placementLabels[placement], starts: 0, trials: 0, paid: 0 });
+    rows.set(placement, { placement, label: placementLabels[placement], surface: "In-app", starts: 0, trials: 0, paid: 0 });
   }
   for (const [user, tx] of starts) {
     const chain = `${user}:${tx.originalTransactionId}`;
-    const origin = origins.get(`${chain}:${tx.transactionId}`) ?? "unknown";
-    const placement = origin.startsWith("onboarding_") && origin !== "onboarding_recovery" ? "onboarding" : origin;
+    const context = origins.get(`${chain}:${tx.transactionId}`);
+    const origin = context?.placement ?? "unknown";
+    // The native ledger shares one widget paywall ID across Full and Learn.
+    const placement = origin === "onboarding_bible_widget" && context?.variant === "bible_widget_learn"
+      ? "onboarding_bible_widget_learn" : origin;
     const row = rows.get(placement) ?? {
-      placement, label: placementLabels[placement] ?? placement.replaceAll("_", " "), starts: 0, trials: 0, paid: 0,
-    };
+      placement,
+      label: placementLabels[placement] ?? placement.replaceAll("_", " "),
+      surface: placement === "unknown" ? "Unknown" : placement.startsWith("onboarding_") ? "Onboarding" : "In-app",
+      starts: 0, trials: 0, paid: 0,
+    } satisfies SoftPaywallUpgrades["rows"][number];
     row.starts++;
     if (tx.trial) row.trials++;
     if ((paidChains.get(chain) ?? 0) >= tx.at) row.paid++;
