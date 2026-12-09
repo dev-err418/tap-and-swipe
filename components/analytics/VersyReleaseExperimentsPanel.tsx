@@ -26,8 +26,9 @@ function format(value: number | null, formatter = integer) {
   return value == null ? "—" : formatter.format(value);
 }
 
-export default function VersyReleaseExperimentsPanel({ report }: { report: VersyReleaseReport }) {
-  return <section id="versy-release-experiments" aria-label="Versy release A/B tests" className="min-w-0 scroll-mt-24 space-y-4">
+export default function VersyReleaseExperimentsPanel({ report, archived = false }: { report: VersyReleaseReport; archived?: boolean }) {
+  return <section id={archived ? undefined : "versy-release-experiments"}
+    aria-label={archived ? "Archived Versy release A/B tests" : "Versy release A/B tests"} className="min-w-0 scroll-mt-24 space-y-4">
     <Tooltip.Provider delayDuration={150}>
       {report.experiments.map((experiment) => <div key={experiment.id} className="space-y-4">
         <ReleaseExperimentCard experiment={experiment} status={report.status} />
@@ -59,7 +60,7 @@ function ReleaseExperimentCard({ experiment, status }: { experiment: Experiment;
     return { metrics, comparisons, readiness: appuComparisonReadiness(ordered, "users"), extent };
   }, [rows, baselineId]);
   const baselineLabel = rows.find((row) => row.id === comparisons[0]?.baseline)?.label ?? "baseline";
-  const message = status === "setup_required" ? "PostHog or Superwall read access is missing."
+  const message = status === "setup_required" ? "Superwall read access is missing."
     : status === "unavailable" ? "Experiment data is unavailable. Try again later."
     : rows.some((row) => row.users > 0 && row.arpu == null) ? "Payment data is unavailable for some users." : null;
 
@@ -87,7 +88,7 @@ function ReleaseExperimentCard({ experiment, status }: { experiment: Experiment;
             <Heading title="Refunded users / paid users">Refund rate</Heading>
             <Heading>Net proceeds</Heading>
             <Heading>Sessions</Heading>
-            <Heading title="Includes days with no sessions">Sessions / user-day</Heading>
+            <Heading title="Includes inactive days from each user's first session tracked in Superwall.">Sessions / user-day</Heading>
           </tr>
         </thead>
         <tbody>

@@ -1,8 +1,8 @@
 import { VersyWidgetGuideExperimentCard } from "@/components/analytics/VersyWidgetGuideExperimentCard";
 import { getVersyWidgetGuideReport } from "@/lib/versy-widget-guide-experiment-queries";
 import VersyReleaseExperimentsPanel from "@/components/analytics/VersyReleaseExperimentsPanel";
-import { getVersyIOSJourneyRuns } from "@/lib/versy-product-queries";
-import { getVersyReleaseReport } from "@/lib/versy-release-experiment-queries";
+import { versyExperimentHistory } from "@/lib/versy-experiment-history";
+import { getVersyIOSJourneyRuns, getVersyReleaseReport } from "@/lib/versy-release-experiment-queries";
 import { getVersyMetaRoas } from "@/lib/versy-meta-roas-server";
 import RealizedAppu from "@/components/analytics/RealizedAppu";
 import { Suspense } from "react";
@@ -700,6 +700,7 @@ async function AppDetail({
             <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading widget guide experiment…</p>}>
               <VersyWidgetGuideExperiment />
             </Suspense>
+            <VersyExperimentHistory />
           </>
         ) : null}
         headerStart={<div className="flex min-w-0 items-center gap-3">
@@ -751,6 +752,23 @@ async function VersyWidgetGuideExperiment() {
 
 async function VersyReleaseExperiments() {
   return <VersyReleaseExperimentsPanel report={await getVersyReleaseReport()} />;
+}
+
+function VersyExperimentHistory() {
+  const { releaseExperiments, widgetGuideExperiment } = versyExperimentHistory;
+  const capturedAt = new Date(releaseExperiments.asOf);
+  const label = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris",
+  }).format(capturedAt);
+  return <details className="min-w-0 rounded-[28px] bg-card p-4">
+    <summary className="cursor-pointer text-sm font-medium">
+      Results before the Superwall update · <time dateTime={capturedAt.toISOString()}>{label} Paris</time>
+    </summary>
+    <div className="mt-4 min-w-0 space-y-4">
+      <VersyReleaseExperimentsPanel report={releaseExperiments} archived />
+      <VersyWidgetGuideExperimentCard report={widgetGuideExperiment} archived />
+    </div>
+  </details>;
 }
 
 function formatNumber(value: number | bigint) {

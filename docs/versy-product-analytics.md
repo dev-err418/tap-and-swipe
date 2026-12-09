@@ -6,7 +6,11 @@ The Versy iOS analytics page and the authenticated mobile-app route report three
 
 Weekly vs Monthly assigns 50% to the current weekly product and 50% to the new upfront monthly product. The app enrolls a user once the assigned offer appears next to the annual option and StoreKit has returned both short-term products. Both arms include all post-exposure purchases when reporting revenue, including annual purchases.
 
-The app persists each assignment. PostHog uses `versy_release_experiment_session` to report the exposure timestamp and one session per cold launch or foreground return after at least 30 minutes in the background. The dashboard counts production iOS enrollments from 1.4.0 only and divides sessions by elapsed user-days, including inactive days. Engagement and transaction outcomes are capped at the first 30 days after exposure. The date picker above the comparison does not change this cohort.
+The app persists each assignment and publishes it as a scalar JSON user attribute in Superwall under `versy_release_<experiment ID>`. The record keeps the original variant and exposure timestamp across updates. It tracks one session at first exposure, on a later cold launch, or after at least 30 minutes in the background. Sessions per user-day uses the first session tracked in Superwall as the start of observed time and includes inactive days after that. Engagement and transaction outcomes are capped at the first 30 days after exposure. The date picker above the comparison does not change this cohort.
+
+For earlier Soft and Hard enrollments, the dashboard can use the existing Superwall arm and the immutable first native onboarding paywall view. The experiment record takes precedence when an updated app publishes it. Other saved assignments become visible in Superwall when those installs run the updated app. Session history from the prior app is unavailable through these attributes. The iOS User journey start badges use saved Superwall onboarding enrollment times.
+
+The iOS page also includes a dated snapshot of results before the Superwall update. It preserves the original aggregate counts and is separate from the live cohort totals.
 
 Net USD proceeds come from Superwall's production App Store transaction ledger. ARPU includes non-paying users. D8 ARPU counts the first eight days of proceeds among users with eight full days of follow-up. Refund rate is the share of paying users with a refund of a post-exposure charge, matched by Apple transaction ID. Reports distinguish missing data from zero and exclude conflicting assignments and test builds.
 
@@ -14,7 +18,7 @@ Net USD proceeds come from Superwall's production App Store transaction ledger. 
 
 The Versy iOS analytics page and authenticated mobile-app route report `versy_widget_guide_v1`. iOS persists a 50/50 assignment at the first Add Widget sheet view when WidgetKit confirms the user has no Versy widget. The two versions are the shipped half-phone walkthrough and the continuous Lock Screen animation.
 
-PostHog records enrollment in `versy_release_experiment_session` and the first detected installation in `versy_widget_guide_installed`. The report pairs those events using user, variant and enrollment timestamp. D7 uses people with seven complete days of follow-up. The early installation count includes eligible detections from cohorts that are still maturing. A user must return to the app for WidgetKit detection to be reported.
+The Superwall attribute `versy_release_versy_widget_guide_v1` holds the enrollment and the first widget installation detected within seven days. The updated app republishes saved enrollments and any eligible detection already recorded on that device. D7 uses people with seven complete days of follow-up. The early installation count includes eligible detections from cohorts that are still maturing. A user must return to the app for WidgetKit detection to be reported.
 
 ## Paywall placements
 
@@ -36,6 +40,8 @@ Set these in the Tap & Swipe server environment (Coolify for production):
 | `POSTHOG_VERSY_REGION` | `eu` |
 | `POSTHOG_VERSY_READ_KEY` | The existing PostHog **personal API key** (`phx_…`) used for Glow, with `query:read` for project 92537. Keep it server-side. A `phs_` project secret cannot read the Query API. |
 | `VERSY_ANALYTICS_AGENT_TOKEN` | Optional, independent random bearer token for a trusted agent. Do not reuse the PostHog API key. |
+
+The iOS A/B reports use `SUPERWALL_VERSY_API_KEY`. The PostHog key serves the separate product-usage and cancellation reports, Android onboarding screen history, and the historical paywall event panel.
 
 The route also accepts the signed-in owner's Discord admin session. A bearer token is needed only for an external agent such as a private Grok tool. The server returns `401` without either credential outside development. Give the agent only this route and token, never the PostHog key. Examples after deployment:
 

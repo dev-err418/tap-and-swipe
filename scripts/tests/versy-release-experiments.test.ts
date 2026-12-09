@@ -76,6 +76,17 @@ test("missing ledger preserves engagement and no exposure gives empty configured
   assert.ok(empty.experiments.every(({ rows }) => rows.every((row) => row.run === undefined)));
 });
 
+test("pre-migration days do not count as inactive days in the Superwall session rate", () => {
+  const result = buildVersyReleaseReport([
+    { ...exposure("migrated", paywall, "soft"), sessionsFrom: start + 3 * DAY },
+    { ...exposure("legacy-soft", paywall, "soft", start, 0), sessionsFrom: null },
+    { ...exposure("legacy-hard", paywall, "hard", start, 0), sessionsFrom: null },
+  ], [], start + 5 * DAY, []);
+  const [soft, hard] = result.experiments[1].rows;
+  assert.deepEqual([soft.users, soft.sessions, soft.sessionsPerUserDay], [2, 2, 1]);
+  assert.deepEqual([hard.users, hard.sessions, hard.sessionsPerUserDay], [1, null, null]);
+});
+
 test("weekly and monthly retain separate cohorts and count all post-exposure revenue", () => {
   const billing = "versy_paywall_weekly_monthly_v1";
   const result = buildVersyReleaseReport([

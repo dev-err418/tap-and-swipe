@@ -3,7 +3,6 @@ import { parsePaywallAttributes, type PaywallAttribute } from "./native-paywall-
 import { observedExperimentRun, type ExperimentRun } from "./experiment-run";
 
 export const VERSY_PAYWALL_ACCESS_EXPERIMENT = "versy_paywall_access_140_v1";
-export const VERSY_RELEASE_VERSION = "1.4.0";
 export const VERSY_RELEASE_EXPERIMENTS = [
   {
     id: "versy_bottom_tabs_v1",
@@ -40,6 +39,7 @@ export type ReleaseExposure = {
   variant: string;
   enrolledAt: number;
   sessions: number;
+  sessionsFrom?: number | null;
 };
 
 export type ReleaseTransaction = {
@@ -84,7 +84,7 @@ export type VersyReleaseReport = {
       allocation: number;
       run?: ExperimentRun;
       users: number;
-      sessions: number;
+      sessions: number | null;
       sessionsPerUserDay: number | null;
       trials: number | null;
       paid: number | null;
@@ -130,9 +130,10 @@ export function buildVersyReleaseReport(
 
     const metrics = new Map<string, ReleaseUserMetrics>();
     for (const [user, exposure] of users) {
+      const sessionStart = exposure.sessionsFrom === undefined ? exposure.enrolledAt : exposure.sessionsFrom;
       metrics.set(user, {
         sessions: exposure.sessions,
-        days: observedSessionDays(exposure.enrolledAt, exposure.enrolledAt, endAt(exposure, asOf)),
+        days: sessionStart === null ? 0 : observedSessionDays(sessionStart, sessionStart, endAt(exposure, asOf)),
         trial: false, paid: false, refunded: false, proceeds: 0, proceedsD8: 0,
         matureD8: exposure.enrolledAt + 8 * RELEASE_EXPERIMENT_DAY <= asOf, incompleteMoney: false,
       });
@@ -152,7 +153,7 @@ export function buildVersyReleaseReport(
       const mature = members.filter((member) => member.matureD8);
       return {
         ...variant, run: observedExperimentRun(cohort.map(({ enrolledAt }) => enrolledAt), asOf),
-        users: members.length, sessions, sessionsPerUserDay: days > 0 ? sessions / days : null,
+        users: members.length, sessions: days > 0 ? sessions : null, sessionsPerUserDay: days > 0 ? sessions / days : null,
         trials: moneyAvailable ? members.filter((member) => member.trial).length : null,
         paid: moneyAvailable ? paid : null,
         paidRate: moneyAvailable ? paid / members.length : null,

@@ -1,31 +1,54 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildWidgetGuideReport, widgetGuideExperimentQuery, WIDGET_GUIDE_WINDOW_MS } from "../../lib/versy-widget-guide-experiment";
+import { versyReleaseAttribute } from "../../lib/versy-release-assignment";
+import { buildWidgetGuideReport, WIDGET_GUIDE_EXPERIMENT, WIDGET_GUIDE_WINDOW_MS } from "../../lib/versy-widget-guide-experiment";
 
 const asOf = Date.parse("2026-12-20T12:00:00Z");
 const first = asOf - WIDGET_GUIDE_WINDOW_MS;
+const previous = "legacy_half_phone";
+const continuous = "continuous_lock_screen";
+
+function observed(user: string, variant: string, enrolledAt: number, widgetInstalledAt?: number, environment = "production") {
+  return {
+    appUserId: user,
+    key: versyReleaseAttribute(WIDGET_GUIDE_EXPERIMENT),
+    value: JSON.stringify({ schema: 1, environment, experiment: WIDGET_GUIDE_EXPERIMENT,
+      assignment: { variant, enrolledAt, widgetInstalledAt } }),
+  };
+}
 
 test("D7 add widget rate uses only mature exposures and conversions", () => {
   const { status, rows } = buildWidgetGuideReport([
-    ["legacy_half_phone", "18", "6", "11", "2", String(first)],
-    ["continuous_lock_screen", 20, 7, 0, 0, first + 1000],
+    observed("install", previous, first, asOf),
+    observed("no-install", previous, first - 2000, asOf - 1000),
+    observed("early", previous, first + 1000, first + 2000),
+    observed("new", continuous, first + 1000, asOf),
   ], asOf);
   assert.equal(status, "ready");
-  assert.equal(rows[0]?.installed, 6);
-  assert.equal(rows[0]?.installRateD7, 2 / 11);
-  assert.equal(rows[1]?.installRateD7, null);
+  assert.equal(rows[0].users, 3);
+  assert.equal(rows[0].installed, 2);
+  assert.equal(rows[0].matureUsers, 2);
+  assert.equal(rows[0].installRateD7, 1 / 2);
+  assert.equal(rows[1].installRateD7, null);
 });
 
-test("empty, unavailable and invalid data are distinct", () => {
+test("empty, unavailable and ineligible attributes are distinct", () => {
   assert.equal(buildWidgetGuideReport([], asOf).status, "empty");
   assert.equal(buildWidgetGuideReport([], asOf, "unavailable").status, "unavailable");
-  assert.throws(() => buildWidgetGuideReport([["continuous_lock_screen", 2, 1, 0, 1, first]], asOf));
+  assert.equal(buildWidgetGuideReport([
+    observed("sandbox", continuous, first, undefined, "sandbox"), observed("future", previous, asOf + 1),
+    observed("invalid", "unknown", first), { ...observed("wrong-key", previous, first), key: "other" },
+    { ...observed("invalid-json", previous, first), value: "{" },
+  ], asOf).status, "empty");
 });
 
-test("the cohort query pairs install outcomes with the same eligible enrollment", () => {
-  const sql = widgetGuideExperimentQuery(asOf);
-  assert.match(sql, /GROUP BY userId, variant, cohortStart\s+HAVING exposures > 0/);
-  assert.match(sql, /HAVING uniqExact\(variant\) = 1/);
-  assert.match(sql, new RegExp(`cohortStart \\+ ${WIDGET_GUIDE_WINDOW_MS}`));
-  assert.match(sql, /properties.app_environment = 'production'/);
+test("duplicate updates count once and conflicting assignments do not enter either arm", () => {
+  const { rows } = buildWidgetGuideReport([
+    observed("one", previous, first), observed("one", previous, first, asOf),
+    observed("two", previous, first), observed("two", continuous, first, asOf),
+    observed("two", previous, first),
+  ], asOf);
+  assert.equal(rows[0].users, 1);
+  assert.equal(rows[0].installed, 1);
+  assert.equal(rows[1].users, 0);
 });

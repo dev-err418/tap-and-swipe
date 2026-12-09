@@ -2,42 +2,62 @@ import "server-only";
 import { analyticsSnapshot } from "./analytics-snapshot";
 import { querySuperwall } from "./mobile-app-analytics";
 import type { PaywallAttribute } from "./native-paywall-analytics";
-import { versyClientEvents } from "./versy-analytics-platform";
-import { queryPostHog } from "./versy-product-queries";
+import { observedExperimentRun, type ExperimentRun } from "./experiment-run";
+import { VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES } from "./versy-onboarding-routes";
+import { parseVersyReleaseAssignment, versyReleaseAttribute } from "./versy-release-assignment";
+import {
+  loadVersyReleaseAttributes, quoteVersyAttribute as quote,
+  VERSY_IOS_APPLICATION as APPLICATION, VERSY_ORGANIZATION as ORGANIZATION,
+} from "./versy-release-attributes";
 import {
   buildVersyReleaseReport, RELEASE_EXPERIMENT_DAY, RELEASE_EXPERIMENT_HORIZON,
-  VERSY_PAYWALL_ACCESS_EXPERIMENT, VERSY_RELEASE_EXPERIMENTS, VERSY_RELEASE_VERSION,
+  VERSY_PAYWALL_ACCESS_EXPERIMENT, VERSY_RELEASE_EXPERIMENTS,
   type ReleaseExposure, type ReleaseTransaction, type VersyReleaseReport,
 } from "./versy-release-experiments";
 
-const ORGANIZATION = 25476;
-const APPLICATION = 51393;
 const START = Date.parse("2026-12-06T00:00:00+01:00");
 const PAGE_SIZE = 1_000;
-const LIMIT = 40_000;
 
-function quote(value: string) {
-  return `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
-}
-
-function epochMillis(property: "enrolled_at_ms" | "session_at_ms") {
-  const value = `properties.${property}`;
-  // PostHog can type epoch-millisecond properties as DateTime64 in HogQL.
-  return `coalesce(toInt64OrNull(toString(${value})), toUnixTimestamp64Milli(toDateTime64(${value}, 3, 'UTC')))`;
+export async function getVersyIOSJourneyRuns(): Promise<Readonly<Record<string, ExperimentRun | undefined>>> {
+  const key = process.env.SUPERWALL_VERSY_API_KEY?.trim();
+  if (!key) return {};
+  return analyticsSnapshot(`versy-ios-journey-runs:superwall:${VERSY_WIDGET_LEARN_EXPERIMENT}`, async () => {
+    const asOf = Date.now();
+    const rows = await querySuperwall<{ route: string; firstAt: number | string }>(`
+      SELECT journey.route AS route, min(journey.assignedAt) AS firstAt
+      FROM (
+        SELECT appUserId, JSONExtractString(value, 'variant') AS route, JSONExtractFloat(value, 'assignedAt') AS assignedAt
+        FROM sw.user_attributes_rep FINAL
+        WHERE applicationId = ${APPLICATION} AND isSandbox = 0 AND isDeleted = 0 AND ts < now()
+          AND key IN ('gp1_a_versy_onboarding_outcomes_v1', 'gp1_a_versy_onboarding_outcomes_v3')
+          AND JSONExtractString(value, 'environment') = 'production' AND assignedAt > 0 AND assignedAt < ${asOf}
+      ) AS journey LEFT JOIN (
+        SELECT appUserId, value FROM sw.user_attributes_rep FINAL
+        WHERE applicationId = ${APPLICATION} AND isSandbox = 0 AND isDeleted = 0 AND ts < now()
+          AND key = 'onboarding_experiment_id' AND value = '${VERSY_WIDGET_LEARN_EXPERIMENT}'
+      ) AS active ON journey.appUserId = active.appUserId
+      WHERE journey.route IN ('scroll_the_bible', 'scroll_the_bible_animations', 'scroll_the_bible_videos')
+        OR (active.value = '${VERSY_WIDGET_LEARN_EXPERIMENT}'
+          AND journey.route IN (${VERSY_WIDGET_LEARN_ROUTES.map(({ key }) => quote(key)).join(", ")}))
+      GROUP BY route FORMAT JSON
+    `, ORGANIZATION, key);
+    return Object.fromEntries(rows.map(({ route, firstAt }) => [route, observedExperimentRun([Number(firstAt)], asOf)]));
+  }, { maxAgeMs: 30 * 60_000 }).catch((error: unknown) => {
+    console.warn("tap_and_swipe.versy_journey_run_dates_failed", { error: error instanceof Error ? error.message : String(error) });
+    return {};
+  });
 }
 
 export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
-  const project = process.env.POSTHOG_VERSY_PROJECT_ID?.trim();
-  const posthog = process.env.POSTHOG_VERSY_READ_KEY?.trim();
   const superwall = process.env.SUPERWALL_VERSY_API_KEY?.trim();
-  if (!project || !/^\d+$/.test(project) || !posthog || !superwall) {
+  if (!superwall) {
     const asOf = Date.now();
     return { ...buildVersyReleaseReport([], null, asOf), status: "setup_required" };
   }
-  return analyticsSnapshot(`versy-release-experiments:${VERSY_RELEASE_VERSION}:${VERSY_RELEASE_EXPERIMENTS.length}:soft-upgrade-surfaces`, async () => {
+  return analyticsSnapshot("versy-release-experiments:superwall", async () => {
     const asOf = Date.now();
     try {
-      const exposures = await loadExposures(asOf, project, posthog);
+      const exposures = await loadExposures(asOf, superwall);
       const transactions = await loadTransactions(exposures, asOf, superwall).catch(() => null);
       const purchaseAttributes = transactions && await loadSoftPurchaseAttributes(exposures, transactions, superwall)
         .catch((error: unknown) => {
@@ -52,45 +72,66 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
   }, { maxAgeMs: 120_000 });
 }
 
-async function loadExposures(asOf: number, project: string, key: string): Promise<ReleaseExposure[]> {
-  const experiments = VERSY_RELEASE_EXPERIMENTS.map(({ id }) => quote(id)).join(", ");
-  const sessionAt = epochMillis("session_at_ms");
-  const exposures: ReleaseExposure[] = [];
-  let cursor: string | undefined;
+async function loadExposures(asOf: number, key: string): Promise<ReleaseExposure[]> {
+  const [records, legacy] = await Promise.all([
+    loadVersyReleaseAttributes(VERSY_RELEASE_EXPERIMENTS.map(({ id }) => versyReleaseAttribute(id)), key),
+    loadLegacyPaywallExposures(asOf, key),
+  ]);
+  const exposures = VERSY_RELEASE_EXPERIMENTS.flatMap(({ id, variants }) => {
+    const variantIds = variants.map(({ id }) => id);
+    return records.flatMap((row): ReleaseExposure[] => {
+      const assignment = parseVersyReleaseAssignment(row, id, variantIds, START, asOf);
+      if (!assignment) return [];
+      const { user, variant, enrolledAt, sessions, firstSessionAt } = assignment;
+      const end = Math.min(asOf, enrolledAt + RELEASE_EXPERIMENT_HORIZON * RELEASE_EXPERIMENT_DAY);
+      const countedFrom = typeof firstSessionAt === "number" && firstSessionAt >= enrolledAt && firstSessionAt < end
+        && typeof sessions === "number" && Number.isSafeInteger(sessions) && sessions > 0 ? Math.trunc(firstSessionAt) : null;
+      return [{ user, experiment: id, variant, enrolledAt, sessions: countedFrom === null ? 0 : Number(sessions), sessionsFrom: countedFrom }];
+    });
+  });
+  const published = new Set(exposures.filter(({ experiment }) => experiment === VERSY_PAYWALL_ACCESS_EXPERIMENT).map(({ user }) => user));
+  return exposures.concat(legacy.filter(({ user }) => !published.has(user)));
+}
+
+// 1.4.0 and 1.4.1 already saved the Access arm and first native Widget paywall view.
+// A mutable attribute's upload time cannot stand in for the view timestamp.
+async function loadLegacyPaywallExposures(asOf: number, key: string): Promise<ReleaseExposure[]> {
+  const results: ReleaseExposure[] = [];
+  let cursor = "";
   for (;;) {
-    const rows = await queryPostHog(`
-      SELECT userId, groupArray(tuple(experimentId, variantId, enrolledAt, sessions))
+    const rows: { user: string; variant: string; enrolledAt: number | string }[] = await querySuperwall(`
+      SELECT access.appUserId AS user, if(access.variant = 'dismissible', 'soft', 'hard') AS variant,
+        floor(views.enrolledAt) AS enrolledAt
       FROM (
-        SELECT distinct_id AS userId,
-          toString(properties.experiment_id) AS experimentId,
-          toString(properties.variant) AS variantId,
-          ${epochMillis("enrolled_at_ms")} AS enrolledAt,
-          uniqExactIf(toString(properties.experiment_session_id),
-            ${sessionAt} >= enrolledAt
-            AND ${sessionAt} < least(${asOf}, enrolledAt + ${RELEASE_EXPERIMENT_HORIZON * RELEASE_EXPERIMENT_DAY})
-            AND notEmpty(toString(properties.experiment_session_id))) AS sessions
-        FROM events
-        WHERE timestamp >= fromUnixTimestamp64Milli(${START}) AND timestamp < now()
-          AND ${versyClientEvents("ios")}
-          AND event = 'versy_release_experiment_session'
-          AND properties.enrollment_version = '${VERSY_RELEASE_VERSION}'
-          AND properties.experiment_id IN (${experiments})
-          AND enrolledAt >= ${START} AND enrolledAt < ${asOf}
-          AND notEmpty(distinct_id) ${cursor ? `AND distinct_id > ${quote(cursor)}` : ""}
-        GROUP BY userId, experimentId, variantId, enrolledAt
-      )
-      GROUP BY userId ORDER BY userId LIMIT ${PAGE_SIZE}
-    `, project, key);
-    for (const [user, assignments] of rows) {
-      if (typeof user !== "string" || !user || !Array.isArray(assignments)) throw new Error("Invalid release experiment cohort");
-      for (const [experiment, variant, enrolledAt, sessions] of assignments) {
-        exposures.push({ user, experiment: String(experiment), variant: String(variant), enrolledAt: Number(enrolledAt), sessions: Number(sessions) });
-      }
-    }
-    if (exposures.length > LIMIT) throw new Error("Release experiment cohort exceeds the reporting limit");
-    if (rows.length < PAGE_SIZE) return exposures;
-    const next = rows.at(-1)?.[0];
-    if (typeof next !== "string" || next === cursor) throw new Error("Release experiment cohort pagination stalled");
+        SELECT appUserId, anyIf(value, key = 'onboarding_paywall_access_variant') AS variant
+        FROM sw.user_attributes_rep FINAL
+        WHERE applicationId = ${APPLICATION} AND isSandbox = 0 AND isDeleted = 0 AND ts < now()
+          AND appUserId > ${quote(cursor)} AND key IN ('onboarding_paywall_assignment_experiment_id', 'onboarding_paywall_access_variant')
+        GROUP BY appUserId
+        HAVING countIf(key = 'onboarding_paywall_assignment_experiment_id' AND value = '${VERSY_PAYWALL_ACCESS_EXPERIMENT}') > 0
+          AND variant IN ('hard', 'dismissible')
+      ) AS access INNER JOIN (
+        SELECT appUserId, min(JSONExtractFloat(value, 'viewedAt')) AS enrolledAt
+        FROM sw.user_attributes_rep FINAL
+        WHERE applicationId = ${APPLICATION} AND isSandbox = 0 AND isDeleted = 0 AND ts < now()
+          AND appUserId > ${quote(cursor)} AND key IN (
+            'gp1_p_versy_onboarding_outcomes_v3__onboarding_bible_widget',
+            'gp1_p_versy_onboarding_outcomes_v3__onboarding_bible_widget_shorter',
+            'gp1_p_versy_onboarding_outcomes_v1__onboarding_bible_widget',
+            'gp1_p_versy_onboarding_outcomes_v1__onboarding_bible_widget_shorter')
+          AND JSONExtractString(value, 'environment') = 'production'
+          AND JSONExtractFloat(value, 'viewedAt') >= ${START} AND JSONExtractFloat(value, 'viewedAt') < ${asOf}
+        GROUP BY appUserId
+      ) AS views ON views.appUserId = access.appUserId
+      ORDER BY user LIMIT ${PAGE_SIZE} FORMAT JSON
+    `, ORGANIZATION, key);
+    results.push(...rows.map(({ user, variant, enrolledAt }) => ({
+      user, experiment: VERSY_PAYWALL_ACCESS_EXPERIMENT, variant, enrolledAt: Number(enrolledAt), sessions: 0, sessionsFrom: null,
+    })));
+    if (results.length > 40_000) throw new Error("Legacy Versy access cohort exceeds the reporting limit");
+    if (rows.length < PAGE_SIZE) return results;
+    const next = rows.at(-1)!.user;
+    if (!next || next === cursor) throw new Error("Legacy Versy access pagination stalled");
     cursor = next;
   }
 }
