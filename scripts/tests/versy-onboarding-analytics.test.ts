@@ -22,6 +22,8 @@ test("each flow measures its own final paywall screen", () => {
   assert.equal(versyOnboardingPaywallReached({ onboarding_variant: "scroll_the_bible", scroll_bible_trial_screen_seen: "1" }), true);
   assert.equal(versyOnboardingPaywallReached({ onboarding_variant: "bible_widget", bible_widget_paywall_screen_seen: "true" }), true);
   assert.equal(versyOnboardingPaywallReached({ onboarding_variant: "bible_widget_shorter", scroll_bible_trial_screen_seen: "true" }), false);
+  assert.equal(versyOnboardingPaywallReached({ onboarding_variant: "verso", verso_paywall_screen_seen: "true" }), true);
+  assert.equal(versyOnboardingPaywallReached({ onboarding_variant: "verso", bible_widget_paywall_screen_seen: "true" }), false);
 });
 
 test("current funnel includes the optional benefits branch and explicit production enrollment", () => {
@@ -41,9 +43,10 @@ test("current funnel includes the optional benefits branch and explicit producti
 
 test("the iOS map shows the France note split and 50/50 elsewhere", () => {
   const flow = appExperimentFlow("versy")!;
-  for (const route of ["bible_widget", "bible_widget_learn", "bible_widget_shorter"]) {
+  for (const route of ["bible_widget", "bible_widget_shorter"]) {
     assert.deepEqual(flow.edges.filter((edge) => edge.from === route).map((edge) => edge.to), ["reviews"]);
   }
+  assert.ok(flow.edges.some((edge) => edge.from === "verso" && edge.to === "verso-reviews"));
   assert.deepEqual(flow.edges.filter((edge) => edge.from === "reviews").map((edge) => [edge.to, edge.label]),
     [["note-control", "33.33%"], ["note-note", "66.67%"]]);
   assert.match(flow.nodes.find((node) => node.id === "note-control")?.detail ?? "", /50% outside France/);
@@ -53,7 +56,7 @@ test("the iOS map shows the France note split and 50/50 elsewhere", () => {
   assert.ok(flow.nodes.every((node) => node.y < flow.height));
 });
 
-test("the iOS user journey hatches all three Scroll rows and keeps their previews accessible", () => {
+test("the iOS user journey shows Verso and keeps Full Learn unhatched", () => {
   const definition = userJourneyDefinition("versy")!;
   const report = buildUserJourney(definition, definition.variants.map(({ key }) => ({ variant: key, key: ASSIGNED_KEY, users: 1 })));
   const render = (platform: "ios" | "android") => renderToStaticMarkup(createElement(UserJourneyFunnel, {
@@ -61,12 +64,20 @@ test("the iOS user journey hatches all three Scroll rows and keeps their preview
   }));
   const ios = render("ios");
   assert.match(ios, /id="versy-user-journey"/);
-  assert.match(ios, /New iOS installs · 50% Full · 35% Full Learn · 15% Shorter/);
-  assert.match(ios, /View screens for Bible Widget · Full · Learn/);
+  assert.match(ios, /New iOS installs · 50% Full · 35% Verso · 15% Shorter · Full Learn is retired/);
+  const funnelRows = [...ios.matchAll(/<tr class="([^"]*)"[^>]*><th scope="row"[^>]*><button[^>]*aria-label="View screens for ([^"]+)/g)];
+  assert.deepEqual(funnelRows.map(([, classes, label]) => [label, classes.includes("analytics-hatched-row")]), [
+    ["Bible Widget · Full", false],
+    ["Verso", false],
+    ["Bible Widget · Shorter", false],
+    ["Bible Widget · Full · Learn", false],
+    ["Bible Scroll", true],
+    ["Bible Scroll · Animations", true],
+    ["Bible Scroll · Videos", true],
+  ]);
   assert.match(ios, /Hatched rows show retired Scroll routes/);
-  assert.equal((ios.match(/analytics-hatched-row/g) ?? []).length, 3);
   assert.equal((ios.match(/aria-label="View screens for Bible Scroll[^"]*"/g) ?? []).length, 3);
-  assert.doesNotMatch(render("android"), /analytics-hatched-row|retired Scroll routes/);
+  assert.doesNotMatch(render("android"), /analytics-hatched-row|Hatched rows|Full Learn is retired/);
 });
 
 // The control cohort skips benefits; this must not reset the main-path baseline.
@@ -89,7 +100,7 @@ test("optional benefits visits do not create a false reminder drop-off", () => {
 
 test("the optional note never replaces the main journey drop-off baseline", () => {
   const definition = userJourneyDefinition("versy")!;
-  for (const route of definition.variants) {
+  for (const route of definition.variants.filter(({ key }) => key !== "verso")) {
     const reviews = route.steps.findIndex((step) => step.attribute.includes("reviews"));
     assert.ok(route.steps[reviews + 1].attribute.includes("teamNote"));
     assert.equal(route.steps[reviews + 1].branch, true);

@@ -26,10 +26,10 @@ test("compact app data preserves every selectable market and strict ROAS without
   assert.ok(JSON.stringify(compact).length < JSON.stringify(report).length / 4);
 });
 
-test("cached Versy iOS views keep Learn in the country journey table only", () => {
+test("cached Versy iOS views include Verso and historical Learn in the country journey table", () => {
   const definition = userJourneyDefinition("versy")!;
   const journey = buildUserJourney({
-    ...definition, variants: definition.variants.filter(({ key }) => key !== "bible_widget_learn"),
+    ...definition, variants: definition.variants.filter(({ key }) => key !== "bible_widget_learn" && key !== "verso"),
   }, [{ variant: "bible_widget", key: ASSIGNED_KEY, users: 12 }]);
   const report = {
     id: "versy", userJourney: journey,
@@ -41,6 +41,7 @@ test("cached Versy iOS views keep Learn in the country journey table only", () =
   for (const updated of [
     compact.userJourney, compact.countryComparisons?.slices.FR.userJourney, compact.countryComparisons?.slices.ES.userJourney,
   ]) {
+    assert.equal(updated?.variants.find(({ key }) => key === "verso")?.assigned, 0);
     const widgetRows = updated?.variants.filter(({ family }) => family === "Bible Widget");
     assert.deepEqual(widgetRows?.map(({ key, assigned }) => [key, assigned]), [
       ["bible_widget", 12], ["bible_widget_shorter", 0], ["bible_widget_learn", 0],

@@ -1,4 +1,4 @@
-import { isVersyScrollRoute } from "./versy-onboarding-routes";
+import { isVersyScrollRoute, VERSY_VERSO_VARIANT } from "./versy-onboarding-routes";
 
 /** The app does not publish an immutable assignment-country attribute yet. */
 export function versyOnboardingAudience(installCountry: string, attributes?: Record<string, string>): "comparison" | "mexico" | "unknown" {
@@ -12,7 +12,8 @@ export function versyOnboardingAudience(installCountry: string, attributes?: Rec
 }
 
 export function versyOnboardingPaywallReached(attributes?: Record<string, string>): boolean {
-  const key = isVersyScrollRoute(attributes?.onboarding_variant)
-    ? "scroll_bible_trial_screen_seen" : "bible_widget_paywall_screen_seen";
+  const route = attributes?.onboarding_variant;
+  const key = route === VERSY_VERSO_VARIANT ? "verso_paywall_screen_seen"
+    : isVersyScrollRoute(route) ? "scroll_bible_trial_screen_seen" : "bible_widget_paywall_screen_seen";
   return ["true", "1"].includes(attributes?.[key] ?? "");
 }

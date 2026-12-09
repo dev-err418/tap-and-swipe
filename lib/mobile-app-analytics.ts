@@ -2,7 +2,7 @@ import { createOfferAccumulator, hasVersyProducts, offerProductResolver, type Wi
 import { VERSY_ANDROID_ATTRIBUTE_KEYS, VERSY_ANDROID_RECOVERY_EXPERIMENT, VERSY_ANDROID_YEARLY_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import { buildVersyAndroidJourney } from "./versy-android-journey";
-import { VERSY_ONBOARDING_REPORT, VERSY_ONBOARDING_V2_VARIANTS, VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ROUTES } from "./versy-onboarding-routes";
+import { VERSY_ONBOARDING_REPORT, VERSY_ONBOARDING_V2_VARIANTS, VERSY_VERSO_ALLOCATION, VERSY_VERSO_EXPERIMENT, VERSY_VERSO_ROUTES, VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ROUTES } from "./versy-onboarding-routes";
 import { versyNoteExperiment, VERSY_NOTE_ATTRIBUTE } from "./versy-paywall-note";
 import { VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-scroll-paywall-access";
 import { buildDailyAppReport } from "./daily-app-report";
@@ -225,7 +225,7 @@ const GLOW_ICON_URL =
   "/community-icons/glow-wordmark.png";
 
 const GLOW_ATTRIBUTE_KEYS = ["onboarding_variant", "yearly_product", "widget_screen_seen", GLOW_ONBOARDING_KEY, GLOW_ONBOARDING_COPY_KEY, GLOW_ONBOARDING_LEGACY_KEY] as const;
-const VERSY_ATTRIBUTE_KEYS = [VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_NOTE_ATTRIBUTE, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, "country", "scroll_bible_trial_screen_seen", "bible_widget_paywall_screen_seen", "onboarding_experiment_id", "onboarding_variant", "widget_screen_seen",
+const VERSY_ATTRIBUTE_KEYS = [VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_NOTE_ATTRIBUTE, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, "country", "scroll_bible_trial_screen_seen", "bible_widget_paywall_screen_seen", "verso_paywall_screen_seen", "onboarding_experiment_id", "onboarding_variant", "widget_screen_seen",
   "scroll_benefits_experiment_id", "scroll_benefits_variant", "scroll_benefits_allocation",
   "scroll_benefits_assigned_at", "scroll_benefits_screen_seen", "scroll_benefits_completed",
   "bible_widget_widget_screen_seen",
@@ -1294,7 +1294,13 @@ function versyExperiments(facts: AppFacts): MobileAppExperiment[] {
   };
   return [
     attributeExperiment(facts, {
-      ...currentOnboarding, id: VERSY_WIDGET_LEARN_EXPERIMENT, title: "Widget onboarding",
+      ...currentOnboarding, id: VERSY_VERSO_EXPERIMENT, title: "Verso onboarding",
+      subtitle: `All countries · ${VERSY_VERSO_ALLOCATION}`,
+      variants: VERSY_VERSO_ROUTES.map(({ key, label }) => ({ key, label,
+        attributes: { onboarding_experiment_id: VERSY_VERSO_EXPERIMENT, onboarding_variant: key } })),
+    }),
+    attributeExperiment(facts, {
+      ...currentOnboarding, id: VERSY_WIDGET_LEARN_EXPERIMENT, title: "Historical onboarding · Full Learn",
       subtitle: `All countries · ${VERSY_WIDGET_LEARN_ALLOCATION}`,
       variants: VERSY_WIDGET_LEARN_ROUTES.map(({ key, label }) => ({ key, label,
         attributes: { onboarding_experiment_id: VERSY_WIDGET_LEARN_EXPERIMENT, onboarding_variant: key } })),

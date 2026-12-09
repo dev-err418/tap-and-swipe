@@ -1,4 +1,4 @@
-import { VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES } from "./versy-onboarding-routes";
+import { VERSY_VERSO_ALLOCATION, VERSY_VERSO_EXPERIMENT, VERSY_VERSO_ROUTES } from "./versy-onboarding-routes";
 import { GLOW_ONBOARDING_ID } from "./glow-onboarding-experience";
 import { GLOW_FRANCE_YEARLY_PRICES, GLOW_YEARLY_PRICE_EXPERIMENT } from "./native-paywall-allocation";
 import { POKY_OFFER_VARIANTS } from "./poky-onboarding-offer";
@@ -109,8 +109,8 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
     return {
       tests: [
         {
-          id: VERSY_WIDGET_LEARN_EXPERIMENT, label: "Onboarding", scope: "iOS · all countries", tone: "blue",
-          branches: VERSY_WIDGET_LEARN_ROUTES.map(({ key, label, percent }) => ({ id: key, label, percent })),
+          id: VERSY_VERSO_EXPERIMENT, label: "Onboarding", scope: "iOS · all countries", tone: "blue",
+          branches: VERSY_VERSO_ROUTES.map(({ key, label, percent }) => ({ id: key, label, percent })),
         },
         {
           id: "versy_paywall_note_v1", label: "Team note", tone: "orange",
@@ -122,8 +122,8 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
         },
       ],
       notes: [
-        `New iOS installs in every country use this split: ${VERSY_WIDGET_LEARN_ALLOCATION}. Incomplete Scroll onboarding resumes in Short Widget, with the original Scroll record kept for reporting.`,
-        "On all three routes in France, two-thirds see the team note after reviews and one-third skip it. The split is 50/50 outside France.",
+        `New iOS installs in every country use this split: ${VERSY_VERSO_ALLOCATION}. Incomplete Full Learn onboarding starts Verso, and the original assignment remains historical.`,
+        "On Full and Shorter in France, two-thirds see the team note after reviews and one-third skip it. The split is 50/50 outside France.",
       ],
     };
   }

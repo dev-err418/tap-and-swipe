@@ -28,7 +28,7 @@ import {
 } from "@/lib/user-journey";
 import { cn } from "@/lib/utils";
 import { experimentCohortLabel } from "@/lib/app-experiment-cohort";
-import { isVersyScrollRoute, VERSY_WIDGET_LEARN_ALLOCATION } from "@/lib/versy-onboarding-routes";
+import { isVersyScrollRoute, VERSY_VERSO_ALLOCATION } from "@/lib/versy-onboarding-routes";
 import type { VersyAnalyticsPlatform } from "@/lib/versy-analytics-platform";
 
 const DROP_COLOR = "var(--analytics-orange)";
@@ -82,10 +82,10 @@ export default function UserJourneyFunnel({
     );
   }
   const isVersyIOS = appId === "versy" && platform === "ios";
-  const isHistoricalRoute = appId === "poky" ? isPokyRetiredJourneyRoute : isVersyIOS ? isVersyScrollRoute : null;
-  const historicalRows = isHistoricalRoute
-    ? report.variants.filter(({ key }) => isHistoricalRoute(key)).map(({ key }) => key) : [];
-  const retiredRoutes = appId === "poky" ? "Plan A and original Plan B routes" : "Scroll routes";
+  const isHatchedRoute = appId === "poky" ? isPokyRetiredJourneyRoute : isVersyIOS ? isVersyScrollRoute : null;
+  const historicalRows = isHatchedRoute
+    ? report.variants.filter(({ key }) => isHatchedRoute(key)).map(({ key }) => key) : [];
+  const hatchedRoutes = appId === "poky" ? "Plan A and original Plan B routes" : "Scroll routes";
 
   return (
     <Dialog open={graphOpen} onOpenChange={setGraphOpen}>
@@ -93,7 +93,7 @@ export default function UserJourneyFunnel({
         id={isVersyIOS ? "versy-user-journey" : undefined}
         title={report.title}
         titleAccessory={<AppuReadinessIndicator cohorts={report.variants.map((row) => ({ version: row.key, installs: row.assigned, tracked: row.assigned, variants: [row], conversions: row.conversions }))} />}
-        action={<span className="text-xs text-muted-foreground">{historicalRows.length > 0 && `Hatched rows show retired ${retiredRoutes} · `}{cohortLabel}</span>}
+        action={<span className="text-xs text-muted-foreground">{historicalRows.length > 0 && `Hatched rows show retired ${hatchedRoutes} · `}{cohortLabel}</span>}
         contentClassName="pt-0"
       >
         <JourneyVersionComparison
@@ -114,7 +114,7 @@ export default function UserJourneyFunnel({
             setGraphOpen(true);
           }}
         />
-        {isVersyIOS && <p className="mt-2 text-xs text-muted-foreground">New iOS installs · {VERSY_WIDGET_LEARN_ALLOCATION}</p>}
+        {isVersyIOS && <p className="mt-2 text-xs text-muted-foreground">New iOS installs · {VERSY_VERSO_ALLOCATION} · Full Learn is retired</p>}
       </DashboardCard>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[min(96vw,1400px)]" onCloseAutoFocus={(event) => {
         event.preventDefault();

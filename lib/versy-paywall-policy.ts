@@ -1,4 +1,4 @@
-import { VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
+import { VERSY_VERSO_VARIANT, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 
 /** Next iOS release: fixed policy IDs are distinct from retired randomized assignments. */
 export const VERSY_FIXED_YEARLY_PRICE = {
@@ -19,7 +19,7 @@ export function isVersyFixedYearlyPriceAssignment(values: Record<string, string>
 
 /** Scroll has its own dismissible paywall; never infer its access from Widget attributes. */
 export function versyWidgetPaywallAccess(values: Record<string, string>): "hard" | "dismissible" | null {
-  if (!["bible_widget", "bible_widget_shorter", VERSY_WIDGET_LEARN_VARIANT].includes(values.onboarding_variant)) return null;
+  if (!["bible_widget", "bible_widget_shorter", VERSY_VERSO_VARIANT, VERSY_WIDGET_LEARN_VARIANT].includes(values.onboarding_variant)) return null;
   if (values.onboarding_paywall_experiment_id === VERSY_HARD_PAYWALL_EXPERIMENT) {
     return values.onboarding_paywall_access_variant === "hard" ? "hard" : null;
   }

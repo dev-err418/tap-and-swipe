@@ -3,7 +3,7 @@ import { analyticsSnapshot } from "./analytics-snapshot";
 import { querySuperwall } from "./mobile-app-analytics";
 import type { PaywallAttribute } from "./native-paywall-analytics";
 import { observedExperimentRun, type ExperimentRun } from "./experiment-run";
-import { VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES } from "./versy-onboarding-routes";
+import { VERSY_VERSO_EXPERIMENT, VERSY_VERSO_ROUTES, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 import { parseVersyReleaseAssignment, versyReleaseAttribute } from "./versy-release-assignment";
 import {
   loadVersyReleaseAttributes, quoteVersyAttribute as quote,
@@ -21,7 +21,7 @@ const PAGE_SIZE = 1_000;
 export async function getVersyIOSJourneyRuns(): Promise<Readonly<Record<string, ExperimentRun | undefined>>> {
   const key = process.env.SUPERWALL_VERSY_API_KEY?.trim();
   if (!key) return {};
-  return analyticsSnapshot(`versy-ios-journey-runs:superwall:${VERSY_WIDGET_LEARN_EXPERIMENT}`, async () => {
+  return analyticsSnapshot(`versy-ios-journey-runs:superwall:${VERSY_VERSO_EXPERIMENT}`, async () => {
     const asOf = Date.now();
     const rows = await querySuperwall<{ route: string; firstAt: number | string }>(`
       SELECT journey.route AS route, min(journey.assignedAt) AS firstAt
@@ -34,11 +34,12 @@ export async function getVersyIOSJourneyRuns(): Promise<Readonly<Record<string, 
       ) AS journey LEFT JOIN (
         SELECT appUserId, value FROM sw.user_attributes_rep FINAL
         WHERE applicationId = ${APPLICATION} AND isSandbox = 0 AND isDeleted = 0 AND ts < now()
-          AND key = 'onboarding_experiment_id' AND value = '${VERSY_WIDGET_LEARN_EXPERIMENT}'
+          AND key = 'onboarding_experiment_id' AND value IN ('${VERSY_VERSO_EXPERIMENT}', '${VERSY_WIDGET_LEARN_EXPERIMENT}')
       ) AS active ON journey.appUserId = active.appUserId
       WHERE journey.route IN ('scroll_the_bible', 'scroll_the_bible_animations', 'scroll_the_bible_videos')
-        OR (active.value = '${VERSY_WIDGET_LEARN_EXPERIMENT}'
-          AND journey.route IN (${VERSY_WIDGET_LEARN_ROUTES.map(({ key }) => quote(key)).join(", ")}))
+        OR journey.route = '${VERSY_WIDGET_LEARN_VARIANT}'
+        OR (active.value = '${VERSY_VERSO_EXPERIMENT}'
+          AND journey.route IN (${VERSY_VERSO_ROUTES.map(({ key }) => quote(key)).join(", ")}))
       GROUP BY route FORMAT JSON
     `, ORGANIZATION, key);
     return Object.fromEntries(rows.map(({ route, firstAt }) => [route, observedExperimentRun([Number(firstAt)], asOf)]));
@@ -117,6 +118,7 @@ async function loadLegacyPaywallExposures(asOf: number, key: string): Promise<Re
           AND appUserId > ${quote(cursor)} AND key IN (
             'gp1_p_versy_onboarding_outcomes_v3__onboarding_bible_widget',
             'gp1_p_versy_onboarding_outcomes_v3__onboarding_bible_widget_shorter',
+            'gp1_p_versy_onboarding_outcomes_v3__onboarding_verso',
             'gp1_p_versy_onboarding_outcomes_v1__onboarding_bible_widget',
             'gp1_p_versy_onboarding_outcomes_v1__onboarding_bible_widget_shorter')
           AND JSONExtractString(value, 'environment') = 'production'

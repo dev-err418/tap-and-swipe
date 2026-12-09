@@ -1,7 +1,7 @@
 import type { VersionConversions } from "./version-cohort-conversions";
 import type { ExperimentRun } from "./experiment-run";
 import { versionParts } from "./app-version";
-import { VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
+import { VERSY_VERSO_ALLOCATION, VERSY_VERSO_VARIANT, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 export type UserJourneyStep = {
   attribute: string;
   label: string;
@@ -242,6 +242,21 @@ const VERSY_WIDGET_LEARN_STEPS = [
     .map((name) => VERSY_WIDGET_STEPS.find(({ attribute }) => attribute === `bible_widget_${name}_screen_seen`)!),
 ];
 
+const VERSY_VERSO_STEPS = [
+  ["welcome", "Welcome"], ["name", "Name"], ["goals", "Spiritual goals"],
+  ["reassurance", "Reassurance"], ["favoritesIntro", "Favorites introduction"], ["favorites", "Verse favorites"],
+  ["selectedVerse", "Selected verse"], ["reminders", "Reminders"], ["questionsIntro", "Questions introduction"],
+  ["age", "Age"], ["closeness", "Closeness to God"], ["tradition", "Christian tradition"],
+  ["faithHabit", "Faith practice"], ["challenge", "Spiritual challenge"], ["screenTime", "Screen time"],
+  ["screenTimeSummary", "Screen-time summary"], ["bibleFrequency", "Bible reading frequency"], ["topics", "Topics"],
+  ["encouragement", "Encouragement"], ["widget", "Widget preview"], ["profile", "Spiritual profile"],
+  ["readingTime", "Daily reading goal"], ["journey", "Journey introduction"], ["plan", "Starter plan"],
+  ["commitment", "Commitment"], ["dayOne", "Day one"], ["reviews", "Reviews"],
+  ["offer", "Premium introduction"], ["paywall", "Paywall"], ["recovery", "Recovery offer"],
+].map(([key, label]) => ({ attribute: `verso_${key}_screen_seen`, label,
+  ...(key === "paywall" ? { paywall: true } : {}), ...(key === "recovery" ? { branch: true } : {}),
+}));
+
 /** Poky's activeSequence; the animated intro is inserted just before the plan. */
 const POKY_STEPS: UserJourneyStep[] = [
   ["welcome", "Welcome"],
@@ -312,9 +327,10 @@ export function userJourneyDefinition(appId: "glow" | "poky" | "versy"): UserJou
       variantAttribute: "versy_onboarding_journey_variant",
       showEmptyVariants: true,
       cohortAttributes: { versy_onboarding_journey_schema: "2", versy_tracking_environment: "production" },
-      note: `New iOS installs use this split in every country: ${VERSY_WIDGET_LEARN_ALLOCATION}. Two-thirds see the team note in France and half see it elsewhere. The three historical Scroll paths remain available, including earlier forced assignments.`,
+      note: `New iOS installs use this split in every country: ${VERSY_VERSO_ALLOCATION}. The team-note experiment continues on Full and Shorter. Historical Full Learn and Scroll paths remain available.`,
       variants: [
         { key: "bible_widget", label: "Full", family: "Bible Widget", steps: VERSY_WIDGET_STEPS },
+        { key: VERSY_VERSO_VARIANT, label: "Verso", steps: VERSY_VERSO_STEPS },
         { key: "bible_widget_shorter", label: "Shorter", family: "Bible Widget", steps: VERSY_WIDGET_STEPS.filter(
           (step) => !["bible_widget_relationshipWithGod_screen_seen", "bible_widget_habit_screen_seen"].includes(step.attribute),
         ) },

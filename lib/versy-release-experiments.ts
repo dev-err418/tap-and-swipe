@@ -194,6 +194,7 @@ const placementLabels: Record<string, string> = {
   onboarding_bible_widget: "Bible Widget · Full",
   onboarding_bible_widget_learn: "Bible Widget · Learn",
   onboarding_bible_widget_shorter: "Bible Widget · Shorter",
+  onboarding_verso: "Verso",
   onboarding_scroll_bible: "Bible Scroll",
   onboarding_scroll_bible_animations: "Bible Scroll · Animations",
   onboarding_scroll_bible_videos: "Bible Scroll · Videos",

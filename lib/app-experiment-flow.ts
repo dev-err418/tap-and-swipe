@@ -36,6 +36,8 @@ function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
   const nodes: ExperimentFlowNode[] = [
     { id: "start", x: 36, y: 228, width: 0, label: "New install", kind: "start", tone: "blue" },
     { id: "reviews", x: 430, y: 228, width: 160, label: "Reviews", tone: "neutral" },
+    { id: "verso-reviews", x: 430, y: 96, width: 160, label: "Verso reviews", tone: "neutral" },
+    { id: "verso-paywall", x: 920, y: 96, width: 200, label: "Verso paywall", detail: "Yearly trial · Recovery offer", tone: "orange" },
     { id: "widget-paywall", x: 920, y: 228, width: 200, label: "Widget paywall", detail: "Yearly trial · Recovery offer", tone: "orange" },
   ];
   const edges: ExperimentFlowEdge[] = [];
@@ -43,8 +45,9 @@ function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
     nodes.push({ id: branch.id, x: 145, y: 110 + index * 118, width: 215,
       label: branch.label, tone: "blue", experimentId: onboarding.id, variantId: branch.id });
     edges.push({ from: "start", to: branch.id, label: formatPaywallAllocation(branch.percent) });
-    edges.push({ from: branch.id, to: "reviews" });
+    edges.push({ from: branch.id, to: branch.id === "verso" ? "verso-reviews" : "reviews" });
   });
+  edges.push({ from: "verso-reviews", to: "verso-paywall" });
   note.branches.forEach((branch, index) => {
     const id = `note-${branch.id}`;
     nodes.push({ id, x: 650, y: 155 + index * 146, width: 200, label: branch.id === "note" ? "Team note" : "Skip note",
