@@ -213,3 +213,16 @@ revenue query, rather than borrowing the detail view's install-cohort revenue. M
 amounts or totals that do not reconcile show an unavailable mix. Only aggregates leave
 the server; subscription identities remain private. Snapshot schema v32 refreshes the
 new report shape. No database migration, app release or new ingestion is needed.
+
+## iOS yearly price retirement (December 9, 2026)
+
+The updated iOS app splits new yearly assignments equally between €39.99 and €44.99
+under `versy_yearly_price_3999_4499_v1` with allocation `50_50`. Existing assignments
+to those prices retain their original price and timestamp. Users assigned €49.99
+in the three-arm test switch to one of the two active prices and publish their
+original assignment time in `yearly_price_retired_4999_assigned_at`.
+
+The Data report retains the original €49.99 cohort as a hatched row and excludes
+it from winner estimates and readiness. For migrated users, the row retains chains
+that started before reassignment, including later renewals and refunds. Users from
+that cohort do not also enter the active rows. The app release controls the split.

@@ -173,7 +173,7 @@ function journeyVariantLabel(variant: UserJourneyVariantResult) {
   return variant.family && variant.family !== variant.label ? `${variant.family} · ${variant.label}` : variant.label;
 }
 
-export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, showDay8 = false, onRowClick, clickableRows, historicalRows, hatchedRows, showRunDuration = false, runRows }: {
+export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, showDay8 = false, onRowClick, clickableRows, historicalRows, hatchedRows, comparisonExcludedRows, showRunDuration = false, runRows }: {
   cohorts: JourneyVersionCohort[];
   showOfferBreakdown?: boolean;
   allUsersOnly?: boolean;
@@ -190,18 +190,21 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
   clickableRows?: readonly string[];
   historicalRows?: "all" | readonly string[];
   hatchedRows?: readonly string[];
+  comparisonExcludedRows?: readonly string[];
   showRunDuration?: boolean;
   runRows?: JourneyVersionCohort[];
 }) {
   const audiences = allUsersOnly ? [{ key: "global", label: "All users" }] as const : splitAdSources
     ? [{ key: "global", label: "All users" }, { key: "metaAds", label: "Meta Ads" }, { key: "asa", label: "ASA" }, { key: "nonAds", label: "Organic" }] as const
     : [{ key: "global", label: "All users" }, { key: "ads", label: "Ads" }, { key: "nonAds", label: "Non-ads" }] as const;
+  const comparisonCohorts = useMemo(() => comparisonExcludedRows
+    ? cohorts.filter(({ version }) => !comparisonExcludedRows.includes(version)) : cohorts, [cohorts, comparisonExcludedRows]);
   const comparisons = useMemo(() => Object.fromEntries((showAppuComparison ? ["global", "ads", "metaAds", "asa", "nonAds"] as const : []).map((audience) => {
-    const results = compareArpu(cohorts.map((cohort) => ({ key: cohort.version, metric: cohort.conversions?.[audience] })));
+    const results = compareArpu(comparisonCohorts.map((cohort) => ({ key: cohort.version, metric: cohort.conversions?.[audience] })));
     const extent = Math.max(0.1, ...results.flatMap((result) => result.interval && result.lift != null
       ? [Math.abs(result.lift) + 3 * (result.interval[1] - result.interval[0]) / (2 * APPU_CONFIDENCE_Z)] : []));
     return [audience, { results, extent }];
-  })), [cohorts, showAppuComparison]);
+  })), [comparisonCohorts, showAppuComparison]);
   const labelFor = (key: string) => rowLabels?.[key] ?? (key === "unknown" ? "Unknown" : `v${key}`);
   const fields: ("trials" | "paid" | "installPaid")[] = [
     ...(showTrialConversions ? ["trials", "paid"] as const : []),
@@ -256,18 +259,21 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
             </th>
             {audiences.map(({ key: audience }) => {
               const metric = cohort.conversions?.[audience];
+              const isComparable = !comparisonExcludedRows?.includes(cohort.version);
+              const comparison = comparisons[audience]?.results.find((result) => result.key === cohort.version);
               const appu = metric && metric.installs > 0 && !metric.missingProceeds && Number.isFinite(metric.proceeds)
                 ? metric.proceeds / metric.installs : null;
-              const bestAppu = appu != null && appu > 0 && !cohorts.some((other) => {
+              const bestAppu = isComparable && appu != null && appu > 0 && !comparisonCohorts.some((other) => {
                 const candidate = other.conversions?.[audience];
                 return candidate && candidate.installs > 0 && !candidate.missingProceeds
                   && candidate.proceeds / candidate.installs > appu;
               });
               return <Fragment key={audience}>
                 <td className="border-l border-foreground/[0.06] px-3 py-4 text-right tabular-nums">{metric ? metric.installs.toLocaleString("en-US") : "—"}</td>
-                {showAppuComparison ? <ArpuComparisonCells result={comparisons[audience].results.find((result) => result.key === cohort.version)!}
+                {showAppuComparison ? comparison ? <ArpuComparisonCells result={comparison}
                   showGraph={showArpuGraph} metric={metric} label={labelFor(cohort.version)} extent={comparisons[audience].extent}
-                  baselineLabel={labelFor(comparisons[audience].results[0]?.baseline ?? cohort.version)} /> : null}
+                  baselineLabel={labelFor(comparisons[audience].results[0]?.baseline ?? cohort.version)} />
+                  : <><td className="px-3 text-right text-muted-foreground" title="Retired price">—</td><td className="px-3 text-right text-muted-foreground">—</td></> : null}
                 <td title={bestAppu ? "Highest average proceeds per user among these cohorts" : "Average proceeds per user (USD)"}
                   className={cn("whitespace-nowrap px-3 py-4 text-right font-semibold tabular-nums", bestAppu && "bg-analytics-highlight-bg text-analytics-highlight")}>
                   {appu == null ? "—" : appu.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -279,7 +285,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
                   const denominator = metric ? (field === "paid" ? metric.finishedTrials : metric.installs) : 0;
                   const available = metric && denominator > 0 && !(field === "paid" && metric.missingMoney) && !(field === "installPaid" && metric.missingInstallMoney);
                   const rate = available ? metric[field] / denominator : 0;
-                  const best = rate > 0 && !cohorts.some((other) => {
+                  const best = isComparable && rate > 0 && !comparisonCohorts.some((other) => {
                     const candidate = other.conversions?.[audience];
                     const candidateDenominator = candidate ? (field === "paid" ? candidate.finishedTrials : candidate.installs) : 0;
                     return candidate && candidateDenominator > 0 && !(field === "paid" && candidate.missingMoney) && !(field === "installPaid" && candidate.missingInstallMoney)

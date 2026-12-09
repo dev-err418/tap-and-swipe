@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import AppOverviewPanel from "../../components/analytics/AppOverviewPanel";
 import VersyYearlyPriceTable from "../../components/analytics/VersyYearlyPriceTable";
-import { buildVersyYearlyPriceComparison, VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT, VERSY_CURRENT_YEARLY_PRICES, VERSY_RECOVERY_PRICE_EXPERIMENT, VERSY_RECOVERY_PRICES, VERSY_YEARLY_PRICE_EXPERIMENT, VERSY_RETIRED_YEARLY_PRICE_EXPERIMENT, VERSY_YEARLY_PRICES } from "../../lib/versy-yearly-price-cohorts";
+import { buildVersyYearlyPriceComparison, VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT, VERSY_CURRENT_YEARLY_PRICES, VERSY_RECOVERY_PRICE_EXPERIMENT, VERSY_RECOVERY_PRICES, VERSY_YEARLY_PRICE_EXPERIMENT, VERSY_RETIRED_YEARLY_PRICE_EXPERIMENT, VERSY_THREE_ARM_YEARLY_PRICE_EXPERIMENT, VERSY_YEARLY_PRICES } from "../../lib/versy-yearly-price-cohorts";
 import { buildUserJourney, userJourneyDefinition } from "../../lib/user-journey";
 import { VERSY_FIXED_YEARLY_PRICE, isVersyFixedYearlyPriceAssignment } from "../../lib/versy-paywall-policy";
 import { buildAppCountryComparisons } from "../../lib/app-country-comparisons";
@@ -28,7 +28,7 @@ const fixedAssignment = (extra = {}) => assignment(1, {
 
 const currentAssignment = (main: number, recovery: number, extra = {}) => ({
   versy_tracking_environment: "production",
-  yearly_price_experiment_id: VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT,
+  yearly_price_experiment_id: VERSY_THREE_ARM_YEARLY_PRICE_EXPERIMENT,
   yearly_price_allocation: "equal_thirds",
   yearly_price_product_id: VERSY_CURRENT_YEARLY_PRICES[main].productID,
   yearly_price_assigned_at: String(start),
@@ -114,7 +114,33 @@ test("three main arms cross independently with both recovery arms without mixing
   const mainIndex = html.indexOf("Yearly prices · A/B test"), recoveryIndex = html.indexOf("Recovery prices · A/B test");
   assert.ok(mainIndex >= 0 && recoveryIndex > mainIndex);
   assert.doesNotMatch(html, /Yearly price · historical fixed|Yearly prices · historical test/);
-  for (const label of ["€44.99/year", "€19.99/year", "€24.99/year", "Equal thirds"]) assert.ok(html.includes(label), label);
+  for (const label of ["€44.99/year", "€19.99/year", "€24.99/year", "50/50 for new assignments"]) assert.ok(html.includes(label), label);
+});
+
+test("the 50/50 split keeps both active rows and hatches the original 49.99 cohort", () => {
+  const active = { yearly_price_experiment_id: VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT, yearly_price_allocation: "50_50" };
+  const attributes = new Map([
+    ["lower", currentAssignment(0, 0, active)],
+    ["middle", currentAssignment(1, 0, active)],
+    ["original", currentAssignment(2, 0)],
+    ["invalid-new-49", currentAssignment(2, 0, active)],
+    ["migrated", currentAssignment(0, 0, { ...active, yearly_price_retired_4999_assigned_at: String(start),
+      yearly_price_assigned_at: String(start + 2 * day) })],
+  ]);
+  const events = [event("migrated", { originalTransactionId: "before" }),
+    event("", { originalTransactionId: "before", name: "renewal", transactionId: "before-renewal", eventTs: start + 4 * day }),
+    event("migrated", { originalTransactionId: "after", transactionId: "after", eventTs: start + 3 * day, netProceeds: 50 }),
+    event("", { originalTransactionId: "after", name: "renewal", transactionId: "after-renewal", eventTs: start + 4 * day, netProceeds: 50 })];
+  const report = buildVersyYearlyPriceComparison([...attributes.keys()].map((id) => install(id)), events, attributes, asOf);
+  assert.deepEqual(report.current.rows.map((row) => row.installs), [1, 1, 2]);
+  assert.deepEqual(report.current.rows.map((row) => row.conversions?.global.proceeds), [0, 0, 24]);
+  const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
+  const yearlyRows = [...html.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>(€(?:39|44|49)\.99\/year \(7d\))(.*?)<\/tr>/g)];
+  assert.deepEqual(yearlyRows.map(([, classes, price]) => [price, classes.includes("analytics-hatched-row")]), [
+    ["€39.99/year (7d)", false], ["€44.99/year (7d)", false], ["€49.99/year (7d)", true],
+  ]);
+  assert.match(yearlyRows[2][3], /title="Retired price"/);
+  assert.doesNotMatch(yearlyRows[2][3], /analytics-highlight/);
 });
 
 test("current tests reject invalid metadata independently and use their own assignment cutoff", () => {

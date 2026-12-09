@@ -14,12 +14,15 @@ export type VersyYearlyPriceComparison = PaywallCohortComparison & {
 
 export { VERSY_PRICE_TEST_START, VERSY_PRICE_TEST_START_ISO } from "./versy-paywall-policy";
 
-export const VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT = "versy_yearly_price_3999_4499_4999_v1";
+export const VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT = "versy_yearly_price_3999_4499_v1";
+export const VERSY_THREE_ARM_YEARLY_PRICE_EXPERIMENT = "versy_yearly_price_3999_4499_4999_v1";
+export const VERSY_RETIRED_4999_YEARLY_PRICE =
+  { key: "eur_49_99", label: "€49.99/year (7d)", productID: "com.arthurbuildsstuff.bible.yearly_4999" } as const;
 export const VERSY_CURRENT_YEARLY_PRICES = [
   { key: "eur_39_99", label: "€39.99/year (7d)", productID: "com.arthurbuildsstuff.bible.Yearly" },
   // Historical SKU name; this experiment uses the new price and seven-day offer.
   { key: "eur_44_99", label: "€44.99/year (7d)", productID: VERSY_REUSED_YEARLY_PRODUCT },
-  { key: "eur_49_99", label: "€49.99/year (7d)", productID: "com.arthurbuildsstuff.bible.yearly_4999" },
+  VERSY_RETIRED_4999_YEARLY_PRICE,
 ] as const;
 export const VERSY_RECOVERY_PRICE_EXPERIMENT = "versy_recovery_price_1999_2499_v1";
 export const VERSY_RECOVERY_PRICES = [
@@ -27,11 +30,19 @@ export const VERSY_RECOVERY_PRICES = [
   { key: "eur_24_99", label: "€24.99/year", productID: "com.arthurbuildsstuff.bible.yearly_2999" },
 ] as const;
 
-export function isVersyCurrentYearlyPriceAssignment(values: Record<string, string> | undefined): boolean {
-  return values?.versy_tracking_environment === "production"
-    && values.yearly_price_experiment_id === VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT
-    && values.yearly_price_allocation === "equal_thirds"
-    && VERSY_CURRENT_YEARLY_PRICES.some((price) => price.productID === values.yearly_price_product_id);
+function currentYearlyPriceAssignment(values: PriceAttributes): PriceAssignment | null {
+  if (values?.versy_tracking_environment !== "production") return null;
+  const { yearly_price_product_id: productID, yearly_price_experiment_id: experiment, yearly_price_allocation: allocation } = values;
+  const assignedAt = Number(values.yearly_price_assigned_at);
+  if (!VERSY_CURRENT_YEARLY_PRICES.some((price) => price.productID === productID)) return null;
+  if (experiment === VERSY_THREE_ARM_YEARLY_PRICE_EXPERIMENT && allocation === "equal_thirds") return { productID, assignedAt };
+  if (experiment !== VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT || allocation !== "50_50" || productID === VERSY_RETIRED_4999_YEARLY_PRICE.productID) return null;
+  const retiredAssignedAt = Number(values.yearly_price_retired_4999_assigned_at);
+  // Keep migrated installs in their original cohort when a new price is assigned.
+  if (retiredAssignedAt > 0 && retiredAssignedAt < assignedAt && Number.isFinite(assignedAt)) {
+    return { productID: VERSY_RETIRED_4999_YEARLY_PRICE.productID, assignedAt: retiredAssignedAt, retiredAt: assignedAt };
+  }
+  return { productID, assignedAt };
 }
 
 export function isVersyRecoveryPriceAssignment(values: Record<string, string> | undefined): boolean {
@@ -58,6 +69,7 @@ export function isVersyYearlyPriceAssignment(values: Record<string, string> | un
 }
 export const VERSY_YEARLY_PRICE_ATTRIBUTE_KEYS = [
   "yearly_price_experiment_id", "yearly_price_product_id", "yearly_price_allocation", "yearly_price_assigned_at",
+  "yearly_price_retired_4999_assigned_at",
 ] as const;
 export const VERSY_RECOVERY_PRICE_ATTRIBUTE_KEYS = [
   "recovery_price_experiment_id", "recovery_price_product_id", "recovery_price_allocation", "recovery_price_assigned_at",
@@ -79,20 +91,50 @@ export function buildVersyYearlyPriceComparison(
     };
   }
   return {
-    current: priceComparison(installs, events, attributes, asOf, isVersyCurrentYearlyPriceAssignment, VERSY_CURRENT_YEARLY_PRICES, "yearly_price", VERSY_PRICE_TEST_START),
-    recovery: priceComparison(installs, events, attributes, asOf, isVersyRecoveryPriceAssignment, VERSY_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START),
-    ...priceComparison(installs, events, attributes, asOf, isVersyYearlyPriceAssignment, VERSY_YEARLY_PRICES),
-    rollout: priceComparison(installs, events, attributes, asOf, isVersyFixedYearlyPriceAssignment, [VERSY_FIXED_YEARLY_PRICE]),
+    current: priceComparison(installs, events, attributes, asOf, currentYearlyPriceAssignment, VERSY_CURRENT_YEARLY_PRICES, "yearly_price", VERSY_PRICE_TEST_START),
+    recovery: priceComparison(installs, events, attributes, asOf, scalarPriceAssignment(isVersyRecoveryPriceAssignment, "recovery_price"), VERSY_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START),
+    ...priceComparison(installs, events, attributes, asOf, scalarPriceAssignment(isVersyYearlyPriceAssignment), VERSY_YEARLY_PRICES),
+    rollout: priceComparison(installs, events, attributes, asOf, scalarPriceAssignment(isVersyFixedYearlyPriceAssignment), [VERSY_FIXED_YEARLY_PRICE]),
   };
+}
+
+type PriceAssignment = { assignedAt: number; productID: string; retiredAt?: number };
+type PriceAttributes = Record<string, string> | undefined;
+type PriceAttributePrefix = "yearly_price" | "recovery_price";
+type PriceOutcome = Parameters<typeof versionCohortConversions>[1][number];
+
+function scalarPriceAssignment(check: (values: PriceAttributes) => boolean, prefix: PriceAttributePrefix = "yearly_price") {
+  return (values: PriceAttributes): PriceAssignment | null => values && check(values)
+    ? { assignedAt: Number(values[`${prefix}_assigned_at`]), productID: values[`${prefix}_product_id`] } : null;
+}
+
+function outcomesBeforeReassignment(events: PriceOutcome[], retiredAt: Map<string, number>) {
+  if (!retiredAt.size) return events;
+  const occurredAt = (event: PriceOutcome) => !event.isRefund && event.purchasedAt != null
+    && Number.isFinite(event.purchasedAt) && event.purchasedAt > 0 ? event.purchasedAt : event.eventTs;
+  const originalStarts = new Map<string, { at: number; cutoff: number }>();
+  for (const event of events) {
+    const cutoff = retiredAt.get(event.appUserId);
+    if (cutoff == null || event.name !== "initial_purchase" || event.isRefund || !event.originalTransactionId) continue;
+    const at = occurredAt(event);
+    const previous = originalStarts.get(event.originalTransactionId);
+    if (Number.isFinite(at) && (!previous || at < previous.at)) originalStarts.set(event.originalTransactionId, { at, cutoff });
+  }
+  return events.filter((event) => {
+    const original = originalStarts.get(event.originalTransactionId);
+    if (original) return original.at < original.cutoff;
+    const cutoff = retiredAt.get(event.appUserId);
+    return cutoff == null || occurredAt(event) < cutoff;
+  });
 }
 
 function priceComparison(
   installs: Parameters<typeof versionCohortConversions>[0],
   events: Parameters<typeof versionCohortConversions>[1],
   attributes: Map<string, Record<string, string>>, asOf: number,
-  assignmentCheck: typeof isVersyYearlyPriceAssignment | undefined,
+  readAssignment: ((values: PriceAttributes) => PriceAssignment | null) | undefined,
   prices: readonly { key: string; label: string; productID: string }[],
-  attributePrefix: "yearly_price" | "recovery_price" = "yearly_price",
+  attributePrefix: PriceAttributePrefix = "yearly_price",
   cohortStart = 0,
   platform: VersyAnalyticsPlatform = "ios",
 ): PaywallCohortComparison {
@@ -101,21 +143,22 @@ function priceComparison(
   const enrolled = eligible.flatMap((install) => {
     if (install.installedAt < cohortStart) return [];
     const values = attributes.get(install.appUserId);
-    const assignment = platform === "android" ? androidPriceAssignment(values, attributePrefix)
-      : values && assignmentCheck?.(values) ? {
-        assignedAt: Number(values[`${attributePrefix}_assigned_at`]), productID: values[`${attributePrefix}_product_id`],
-      } : null;
+    const assignment: PriceAssignment | null | undefined = platform === "android"
+      ? androidPriceAssignment(values, attributePrefix) : readAssignment?.(values);
     if (!assignment) return [];
-    const { assignedAt, productID } = assignment;
+    const { assignedAt, productID, retiredAt } = assignment;
     if (!Number.isFinite(assignedAt) || assignedAt <= 0 || assignedAt > asOf) { invalidTimes++; return []; }
     if (assignedAt < cohortStart) return [];
-    return [{ install, assignedAt, productID }];
+    return [{ install, assignedAt, productID, retiredAt }];
   });
   const rows = prices.map((price) => {
     const members = enrolled.filter((row) => row.productID === price.productID);
+    const retiredAt = new Map(members.flatMap((member) => member.retiredAt != null
+      ? [[member.install.appUserId, member.retiredAt] as const] : []));
     const calculate = cohortStart === VERSY_PRICE_TEST_START ? versionCohortConversionsWithDay8 : versionCohortConversions;
     const conversions = calculate(members.map(({ install }) => ({ ...install, appVersion: "0" })),
-      events, attributes, 0, asOf + 1, asOf, new Map(members.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
+      outcomesBeforeReassignment(events, retiredAt), attributes, 0, asOf + 1, asOf,
+      new Map(members.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
       ?? emptyVersionConversions();
     return { version: price.key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
       run: observedExperimentRun(members.map(({ assignedAt }) => assignedAt), asOf) };
