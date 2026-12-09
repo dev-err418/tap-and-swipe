@@ -13,6 +13,7 @@ import { glowMatureCountries } from "../../lib/glow-mature-countries";
 import { installCohortCountries } from "../../lib/install-cohort-countries";
 import { buildGlowPaywallCohortComparisons } from "../../lib/glow-paywall-cohort-comparisons";
 import { buildPokyPaywallFlowComparison } from "../../lib/poky-paywall-flow-cohorts";
+import { VERSY_PRICE_TEST_START, VERSY_REUSED_YEARLY_PRODUCT } from "../../lib/versy-paywall-policy";
 
 const start = Date.parse("2026-10-01T00:00:00Z"), day = 86_400_000, asOf = start + 10 * day;
 const annual = "com.arthurbuildsstuff.bible.yearly_4999";
@@ -49,6 +50,25 @@ test("three-day offers mature at their actual end; unknown expiry and a newly st
   const frozen = JSON.stringify({ schema: 1, environment: "production", expectedProduct: `${annual}.trial3` });
   assert.equal(versyMember(install("three"), { gp1_a_versy_onboarding_outcomes_v1: frozen,
     yearly_price_product_id: annual, yearly_price_assigned_at: String(start + 8 * day) }).trialDays, 3);
+});
+
+test("the reused Versy annual product honors the offer at assignment and the recorded trial expiry", () => {
+  const offered = (appUserId: string, assignedAt: number, version: "v1" | "v3") => versyMember({
+    appUserId, installedAt: assignedAt,
+  }, { [`gp1_a_versy_onboarding_outcomes_${version}`]: JSON.stringify({
+    schema: 1, environment: "production", expectedProduct: VERSY_REUSED_YEARLY_PRODUCT, assignedAt,
+  }) });
+  const historical = offered("historical", VERSY_PRICE_TEST_START - day, "v1");
+  const current = offered("current", VERSY_PRICE_TEST_START, "v3");
+  assert.deepEqual([historical.trialDays, current.trialDays], [3, 7]);
+  const assignedPrice = versyMember({ appUserId: "price-row", installedAt: VERSY_PRICE_TEST_START }, {
+    yearly_price_assigned_at: String(VERSY_PRICE_TEST_START), yearly_price_product_id: VERSY_REUSED_YEARLY_PRODUCT,
+  });
+  assert.equal(assignedPrice.trialDays, 7);
+  assert.deepEqual([...realizedAppuByUser([historical, current], [], VERSY_PRICE_TEST_START + 3 * day).keys()], ["historical"]);
+  const lateTrial = event("current", { eventTs: VERSY_PRICE_TEST_START + day, expiresAt: VERSY_PRICE_TEST_START + 8 * day });
+  assert.equal(realizedAppuByUser([current], [lateTrial], VERSY_PRICE_TEST_START + 7 * day).has("current"), false);
+  assert.equal(realizedAppuByUser([current], [lateTrial], VERSY_PRICE_TEST_START + 8 * day).has("current"), true);
 });
 
 test("renewals and cancellation refunds follow anonymous chains and deduplicate; old chains and future money stay out", () => {

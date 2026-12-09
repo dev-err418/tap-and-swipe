@@ -79,9 +79,9 @@ function ReleaseExperimentCard({ experiment, status }: { experiment: Experiment;
             <th scope="col" className="sticky left-0 z-10 min-w-32 bg-analytics-subtle px-4 py-3 font-medium text-foreground">Variant</th>
             <Heading className="border-l border-foreground/[0.06]">Allocation</Heading>
             <Heading>Users</Heading>
-            <Heading title={`Observed lift in net proceeds per exposed user with an approximate ${Math.round(APPU_CONFIDENCE_LEVEL * 100)}% interval`}>APPU lift</Heading>
-            <Heading title="Estimated chance of highest net proceeds per exposed user">Win %</Heading>
-            <Heading title="Net proceeds per exposed user, including non-payers and refunds">APPU</Heading>
+            <Heading title={`Observed lift in booked net proceeds per exposed user with an approximate ${Math.round(APPU_CONFIDENCE_LEVEL * 100)}% interval`}>Booked APPU lift</Heading>
+            <Heading title="Estimated chance of highest booked net proceeds per exposed user">Win %</Heading>
+            <Heading title="Net proceeds to date per exposed user, including non-payers and refunds">Booked APPU</Heading>
             <Heading title="Net proceeds per exposed user with eight full days of follow-up">D8 APPU</Heading>
             <Heading>Trial start</Heading>
             <Heading>Paid conversion</Heading>
@@ -101,7 +101,7 @@ function ReleaseExperimentCard({ experiment, status }: { experiment: Experiment;
             <ArpuComparisonCells result={comparisons.find((result) => result.key === row.id)!} metric={metrics[index].metric}
               label={row.label} baselineLabel={baselineLabel} extent={extent} population="users" showGraph />
             <Value className="font-semibold">{format(row.arpu, dollars)}</Value>
-            <Value>{format(row.arpuD8, dollars)}{row.arpuD8 != null && <span className="ml-1 text-muted-foreground">({format(row.matureD8Users)})</span>}</Value>
+            <Value>{format(row.arpuD8, dollars)}<span className="ml-1 text-muted-foreground">({format(row.matureD8Users)})</span></Value>
             <Value><Conversion count={row.trials} total={row.users} /></Value>
             <Value><Conversion count={row.paid} total={row.users} /></Value>
             <Value><Conversion count={row.refundedUsers} total={row.paid ?? 0} /></Value>

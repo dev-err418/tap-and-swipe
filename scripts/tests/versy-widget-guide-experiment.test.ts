@@ -52,3 +52,19 @@ test("duplicate updates count once and conflicting assignments do not enter eith
   assert.equal(rows[0].installed, 1);
   assert.equal(rows[1].users, 0);
 });
+
+test("widget guide D8 APPU includes non-payers and excludes immature exposures and later charges", () => {
+  const day = 86_400_000;
+  const enrolled = asOf - 10 * day;
+  const charge = { appUserId: "paid", originalTransactionId: "chain", transactionId: "charge", at: enrolled + day,
+    revision: enrolled + day, name: "initial_purchase", refund: false, trial: false, proceeds: 24 };
+  const { rows } = buildWidgetGuideReport([
+    observed("paid", previous, enrolled), observed("free", previous, enrolled), observed("young", continuous, first),
+  ], asOf, undefined, [
+    charge, { ...charge, appUserId: null, refund: true, at: enrolled + 2 * day, proceeds: 4 },
+    { ...charge, transactionId: "late", at: enrolled + 9 * day, proceeds: null },
+    { ...charge, appUserId: "young", transactionId: "young-charge", at: first + day },
+  ]);
+  assert.deepEqual(rows[0].day8, { users: 2, proceeds: 20 });
+  assert.deepEqual(rows[1].day8, { users: 0, proceeds: 0 });
+});

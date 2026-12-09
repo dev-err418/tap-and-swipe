@@ -10,7 +10,7 @@ import { loadCompleteAttributeRows } from "./analytics-attribute-batches";
 import { buildAnalyticsMarkets, marketLanguage, marketCountry, type AnalyticsMarkets } from "./analytics-markets";
 import { productionAnalyticsFilter } from "./analytics-production";
 import { experimentInstallCohort, experimentMinimumInstallVersion, installVersionPredicateSql } from "./app-experiment-cohort";
-import { ACQUISITION_ATTRIBUTE_KEYS, versionCohortConversions } from "./version-cohort-conversions";
+import { ACQUISITION_ATTRIBUTE_KEYS, versionCohortConversions, type Day8Proceeds } from "./version-cohort-conversions";
 import { analyticsSnapshot, type SnapshotMetadata } from "./analytics-snapshot";
 import { installCohortTrialSurvival } from "./install-cohort-trial-survival";
 import { onboardingSessionActivity } from "./onboarding-session-activity";
@@ -25,7 +25,7 @@ import { loadUserJourney } from "./user-journey-queries";
 import { journeyCohortAttributeKeys, withJourneyConversions } from "./journey-cohort-conversions";
 import { buildGlowPaywallCohortComparisons, GLOW_PAYWALL_COHORT_KEYS, type GlowPaywallCohortComparisons } from "./glow-paywall-cohort-comparisons";
 import { buildVersyYearlyPriceComparison, VERSY_YEARLY_PRICE_ATTRIBUTE_KEYS, VERSY_RECOVERY_PRICE_ATTRIBUTE_KEYS, isVersyYearlyPriceAssignment, VERSY_YEARLY_PRICES, type VersyYearlyPriceComparison } from "./versy-yearly-price-cohorts";
-import { buildVersyPaywallComparison, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, type VersyPaywallComparison } from "./versy-paywall-comparison";
+import { buildVersyPaywallComparison, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, VERSY_CURRENT_ONBOARDING_ASSIGNMENT_ATTRIBUTE, type VersyPaywallComparison } from "./versy-paywall-comparison";
 import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons";
 import { withJourneyInstallVersions, type UserJourneyReport } from "./user-journey";
 import { orderAppExperiments } from "./app-experiment-order";
@@ -93,6 +93,7 @@ export type MobileAppRetentionCountryRow = {
 };
 
 export type MobileAppExperimentSlice = WithOfferBreakdown & WithRealizedAppu & {
+  day8?: Day8Proceeds;
   offersD7?: WithOfferBreakdown;
   offersD14?: WithOfferBreakdown;
   users: number;
@@ -134,6 +135,7 @@ export type MobileAppExperimentScoreMetric =
   | "sessions_per_day";
 
 export type MobileAppExperiment = {
+  showDay8?: boolean;
   unavailableReason?: string;
   paidUsersOnly?: boolean;
   id: string;
@@ -225,7 +227,7 @@ const GLOW_ICON_URL =
   "/community-icons/glow-wordmark.png";
 
 const GLOW_ATTRIBUTE_KEYS = ["onboarding_variant", "yearly_product", "widget_screen_seen", GLOW_ONBOARDING_KEY, GLOW_ONBOARDING_COPY_KEY, GLOW_ONBOARDING_LEGACY_KEY] as const;
-const VERSY_ATTRIBUTE_KEYS = [VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_NOTE_ATTRIBUTE, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, "country", "scroll_bible_trial_screen_seen", "bible_widget_paywall_screen_seen", "verso_paywall_screen_seen", "onboarding_experiment_id", "onboarding_variant", "widget_screen_seen",
+const VERSY_ATTRIBUTE_KEYS = [VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_NOTE_ATTRIBUTE, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, VERSY_CURRENT_ONBOARDING_ASSIGNMENT_ATTRIBUTE, "country", "scroll_bible_trial_screen_seen", "bible_widget_paywall_screen_seen", "verso_paywall_screen_seen", "onboarding_experiment_id", "onboarding_variant", "widget_screen_seen",
   "scroll_benefits_experiment_id", "scroll_benefits_variant", "scroll_benefits_allocation",
   "scroll_benefits_assigned_at", "scroll_benefits_screen_seen", "scroll_benefits_completed",
   "bible_widget_widget_screen_seen",
@@ -449,11 +451,11 @@ async function getSuperwallAppAnalytics(
   includeReports = true,
 ): Promise<MobileAppAnalytics> {
   const versyDetail = includeCountries && app.id === "versy";
-  const cacheKey = `${app.id}:${period}:${includeCountries ? "detail" : "list"}${sessions ? "" : ":nosessions"}${includeReports ? "" : ":data"}:install-v${experimentMinimumInstallVersion(app.id) ?? "all"}${app.id === "poky" ? ":offer-merged-flows-us-hp-20261025" : app.id === "versy" ? ":yearly-recovery-prices-20261118" : ":yearly-trial3-20261023"}:${app.id === "poky" ? "keyword-cohorts-v2" : "keyword-cohorts-v3-matched-roas"}${versyDetail ? ":note-languages-v2:meta-onboarding" : ""}${includeCountries ? ":monthly-country-picker-v1" : ""}`;
+  const cacheKey = `${app.id}:${period}:${includeCountries ? "detail" : "list"}${sessions ? "" : ":nosessions"}${includeReports ? "" : ":data"}:install-v${experimentMinimumInstallVersion(app.id) ?? "all"}${app.id === "poky" ? ":offer-merged-flows-us-hp-20261025" : app.id === "versy" ? ":yearly-recovery-prices-20261118:trial-maturity-v2" : ":yearly-trial3-20261023"}:${app.id === "poky" ? "keyword-cohorts-v2" : "keyword-cohorts-v3-matched-roas"}${versyDetail ? ":note-languages-v2:meta-onboarding" : ""}${includeCountries ? ":monthly-country-picker-v1" : ""}`;
   const iosLearnDetail = versyDetail && app.platform === "ios";
   const previousIosDetailRevision = ":spain-brazil-country-picker-v1:widget-learn-v2";
-  const detailRevision = iosLearnDetail ? `${previousIosDetailRevision}:france-note-v1`
-    : versyDetail ? ":spain-brazil-country-picker-v1"
+  const detailRevision = iosLearnDetail ? `${previousIosDetailRevision}:experiments-d8-v2`
+    : versyDetail ? ":spain-brazil-country-picker-v1:experiments-d8-v2"
     : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1"
     : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";
   const snapshotKey = `mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`;
@@ -461,12 +463,8 @@ async function getSuperwallAppAnalytics(
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
     project: includeReports ? undefined : (report) => compactAppDataView(report, iosLearnDetail),
     maxAgeMs: app.platform === "android" ? 90_000 : undefined,
-    // Only the keyword ROAS definition changed; the rest of these saved reports is compatible.
-    // The projection removes old estimates until the scheduler supplies a matched-period basis.
-    fallbackKeys: iosLearnDetail
-      ? [snapshotKey, `mobile:${cacheKey}${previousIosDetailRevision}`, ...["widget-learn-v2", "widget-learn-v1", "widget-learn-fr-v1"]
-        .map((revision) => `mobile:${cacheKey}:spain-country-picker-v1:${revision}`), `mobile:${cacheKey}:spain-country-picker-v1`]
-      : app.platform !== "android" && !includeCountries && !includeReports && app.id !== "poky"
+    // The projection can remove older Glow keyword estimates. Versy's old snapshots contain outdated trial maturity.
+    fallbackKeys: app.id === "glow" && !includeCountries && !includeReports
         ? [`mobile:${cacheKey.replace("keyword-cohorts-v3-matched-roas", "keyword-cohorts-v2")}`] : [],
   });
 }
@@ -741,14 +739,14 @@ function versyAndroidPriceExperiments(report: VersyYearlyPriceComparison): Mobil
     { id: VERSY_ANDROID_RECOVERY_EXPERIMENT, title: "Recovery prices", subtitle: "50/50 · independent · no trial", comparison: report.recovery, showTrials: false },
   ]).map(({ id, title, subtitle, comparison, showTrials }) => {
     const incomplete = comparison.rows.some(({ conversions }) => conversions?.global.missingMoney || conversions?.global.missingProceeds || conversions?.global.missingInstallMoney);
-    return { id, title, subtitle, showTrials, showDownloadPaid: true, randomized: true, scoreMetrics: ["appu", "download_paid"],
+    return { id, title, subtitle, showTrials, showDay8: true, showDownloadPaid: true, randomized: true, scoreMetrics: ["appu", "download_paid"],
       unavailableReason: incomplete ? "Some transaction amounts or identities are missing." : undefined,
       variants: incomplete ? [] : comparison.rows.map((row) => {
         const metric = row.conversions?.global;
         return { ...emptyExperimentVariant(row.version, comparison.labels[row.version]),
           installs: row.installs, users: row.installs, trials: metric?.trials ?? 0, converted: metric?.paid ?? 0,
           paid: metric?.installPaid ?? 0, proceeds: metric?.proceeds ?? 0, proceedsVariance: metric?.proceedsVariance ?? undefined,
-          offerBreakdown: metric?.offerBreakdown, realizedAppu: metric?.realizedAppu };
+          offerBreakdown: metric?.offerBreakdown, realizedAppu: metric?.realizedAppu, day8: metric?.day8 };
       }) };
   });
 }
@@ -1774,7 +1772,7 @@ function addExperimentMetrics(
   row: Partial<MobileAppExperimentSlice> & { country?: string },
 ) {
   const next = emptyExperimentSlice();
-  for (const key of Object.keys(next) as (Exclude<keyof MobileAppExperimentSlice, "offerBreakdown" | "offersD7" | "offersD14" | "realizedAppu">)[]) {
+  for (const key of Object.keys(next) as (Exclude<keyof MobileAppExperimentSlice, "offerBreakdown" | "offersD7" | "offersD14" | "realizedAppu" | "day8">)[]) {
     next[key] = Number(row[key] ?? 0);
   }
   target.users += next.users;

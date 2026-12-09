@@ -1,5 +1,7 @@
 import type { PaywallAttribute } from "./native-paywall-analytics";
 import { parseVersyReleaseAssignment } from "./versy-release-assignment";
+import { releaseDay8Proceeds, type ReleaseTransaction } from "./versy-release-experiments";
+import type { Day8Proceeds } from "./version-cohort-conversions";
 
 export const WIDGET_GUIDE_EXPERIMENT = "versy_widget_guide_v1";
 export const WIDGET_GUIDE_WINDOW_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -12,9 +14,13 @@ const VARIANTS = [
 const variantIds = VARIANTS.map(({ id }) => id);
 
 type Status = "ready" | "empty" | "setup_required" | "unavailable";
-type Enrollment = { variant: string; enrolledAt: number; installed: boolean };
+type Enrollment = { user: string; variant: string; enrolledAt: number; installed: boolean };
+type WidgetGuideRow = typeof VARIANTS[number] & {
+  allocation: number; users: number; installed: number; matureUsers: number; matureInstalled: number;
+  installRateD7: number | null; firstExposure: string | null; day8?: Day8Proceeds;
+};
 
-export function buildWidgetGuideReport(attributes: PaywallAttribute[], asOf: number, status?: Status) {
+export function widgetGuideEnrollments(attributes: PaywallAttribute[], asOf: number) {
   const enrollments = new Map<string, Enrollment | null>();
   for (const row of attributes) {
     const assignment = parseVersyReleaseAssignment(row, WIDGET_GUIDE_EXPERIMENT, variantIds, START, asOf);
@@ -27,10 +33,14 @@ export function buildWidgetGuideReport(attributes: PaywallAttribute[], asOf: num
       enrollments.set(user, null);
       continue;
     }
-    enrollments.set(user, { variant, enrolledAt, installed: installed || prior?.installed === true });
+    enrollments.set(user, { user, variant, enrolledAt, installed: installed || prior?.installed === true });
   }
-  const eligible = [...enrollments.values()].filter((row) => row !== null);
-  const rows = VARIANTS.map((variant) => {
+  return [...enrollments.values()].filter((row) => row !== null);
+}
+
+export function buildWidgetGuideReport(attributes: PaywallAttribute[], asOf: number, status?: Status, transactions: ReleaseTransaction[] | null = null) {
+  const eligible = widgetGuideEnrollments(attributes, asOf);
+  const rows = VARIANTS.map((variant): WidgetGuideRow => {
     const cohort = eligible.filter((row) => row.variant === variant.id);
     const mature = cohort.filter(({ enrolledAt }) => enrolledAt <= asOf - WIDGET_GUIDE_WINDOW_MS);
     const matureInstalled = mature.filter(({ installed }) => installed).length;
@@ -39,6 +49,7 @@ export function buildWidgetGuideReport(attributes: PaywallAttribute[], asOf: num
       ...variant, allocation: 50, users: cohort.length, installed: cohort.filter(({ installed }) => installed).length,
       matureUsers: mature.length, matureInstalled,
       installRateD7: mature.length ? matureInstalled / mature.length : null,
+      day8: releaseDay8Proceeds(cohort, transactions, asOf),
       firstExposure: cohort.length ? new Date(firstExposure).toISOString() : null,
     };
   });

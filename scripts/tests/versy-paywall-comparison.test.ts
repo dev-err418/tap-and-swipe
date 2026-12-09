@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildVersyPaywallComparison, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE } from "../../lib/versy-paywall-comparison";
+import { buildVersyPaywallComparison, VERSY_CURRENT_ONBOARDING_ASSIGNMENT_ATTRIBUTE, VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE } from "../../lib/versy-paywall-comparison";
 import { buildAppCountryComparisons } from "../../lib/app-country-comparisons";
 import VersyPaywallComparisonPanel from "../../components/analytics/VersyPaywallComparisonPanel";
 import { VERSY_YEARLY_PRICES } from "../../lib/versy-yearly-price-cohorts";
 import { VERSY_HARD_PAYWALL_EXPERIMENT, VERSY_FIXED_YEARLY_PRICE } from "../../lib/versy-paywall-policy";
-import { VERSY_META_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "../../lib/versy-onboarding-routes";
+import { VERSY_META_ONBOARDING_EXPERIMENT, VERSY_VERSO_EXPERIMENT, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "../../lib/versy-onboarding-routes";
 
 const hour = 3_600_000, start = Date.parse("2026-10-20T00:00:00Z"), asOf = start + 72 * hour;
 const install = (appUserId: string, extra = {}) => ({ appUserId, country: "US", appVersion: "1.2.6", installedAt: start, ...extra });
@@ -25,6 +25,25 @@ const enrollment = (extra = {}) => JSON.stringify({ schema: 1, environment: "pro
   variant: "bible_widget", variantName: "Bible Widget", paywall: "bible_widget", language: "en",
   assignedAt: start, randomized: false, variantCount: 3, expectedProduct: VERSY_YEARLY_PRICES[0].productID, ...extra });
 
+test("onboarding D8 only joins the matching test and verified Welcome timestamp", () => {
+  const attributes = new Map([
+    ["verso", assignment({ onboarding_experiment_id: VERSY_VERSO_EXPERIMENT,
+      [VERSY_CURRENT_ONBOARDING_ASSIGNMENT_ATTRIBUTE]: enrollment({ experiment: "versy_onboarding_outcomes_v3", assignedAt: start + hour }) })],
+    ["learn", assignment({ onboarding_experiment_id: VERSY_WIDGET_LEARN_EXPERIMENT, [VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE]: enrollment() })],
+    ["unverified", assignment({ onboarding_experiment_id: VERSY_VERSO_EXPERIMENT })],
+    ["forced", assignment({ onboarding_experiment_id: VERSY_META_ONBOARDING_EXPERIMENT, [VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE]: enrollment() })],
+  ]);
+  const report = buildVersyPaywallComparison([...attributes.keys()].map((id) => install(id)), [
+    event("verso", { periodType: "normal", netProceeds: 18, eventTs: start + 2 * hour }),
+    event("learn", { periodType: "normal", netProceeds: 55 }),
+    event("unverified", { periodType: "normal", netProceeds: 100 }),
+  ], attributes, start + 9 * 24 * hour);
+  const metric = (id: string) => report.onboardingExperiments?.find((test) => test.id === id)
+    ?.rows.find((row) => row.version === "bible_widget")?.conversions?.global;
+  assert.deepEqual(metric(VERSY_VERSO_EXPERIMENT)?.day8, { users: 1, proceeds: 18 });
+  assert.deepEqual(metric(VERSY_WIDGET_LEARN_EXPERIMENT)?.day8, { users: 1, proceeds: 55 });
+});
+
 test("current iOS route assignments without a note record remain in the paywall flow cohort", () => {
   const attrs = new Map([
     ["current", assignment({ onboarding_experiment_id: VERSY_WIDGET_ONBOARDING_EXPERIMENT })],
@@ -34,7 +53,8 @@ test("current iOS route assignments without a note record remain in the paywall 
   const report = buildVersyPaywallComparison([...attrs.keys()].map((id) => install(id, { appVersion: "1.3.8" })),
     [event("current", { periodType: "normal", netProceeds: 20 }), event("migrated", { periodType: "normal", netProceeds: 50 })], attrs, asOf);
   assert.equal(report.rows.find((row) => row.version === "hard")?.installs, 2);
-  assert.equal(report.noteExperiment?.flows.rows.find((row) => row.version === "bible_widget")?.conversions?.global.proceeds, 20);
+  assert.equal(report.rows.find((row) => row.version === "hard")?.conversions?.global.proceeds, 20);
+  assert.ok(report.noteExperiment!.day8!.fiftyFifty.every((row) => row.enrolled === 0));
   assert.ok(report.noteExperiment?.overall.rows.every((row) => row.installs === 0));
 });
 
@@ -59,7 +79,7 @@ test("fixed hard rollout includes both Widgets, preserves original outcomes and 
   assert.deepEqual(report.rows.map((r) => r.installs), [2, 1, 1, 0, 0]);
   assert.equal(report.rows[0].conversions!.global.proceeds, 15);
   assert.equal(report.checkpoints.hard[0].paid, 1);
-  assert.equal(report.noteExperiment!.flows.rows.find((r) => r.version === "bible_widget_shorter")!.installs, 1);
+  assert.ok(report.noteExperiment!.day8!.fiftyFifty.every((row) => row.enrolled === 0));
 });
 
 test("original enrollment retains both trial lengths, direct purchases and non-payers across price migrations", () => {
@@ -147,8 +167,8 @@ test("country comparisons include verified ad-routed installs in their saved flo
   assert.deepEqual(france.rows.map((row) => [row.installs, row.conversions!.global.trials]), [[0, 0], [0, 0], [1, 1], [0, 0], [0, 0]]);
   assert.equal(germany.rows[0].conversions!.global.trials, 1);
   assert.match(france.warnings[0], /1 invalid original onboarding records/);
-  assert.ok(france.noteExperiment!.flows.rows.every((row) => row.installs === 0));
-  assert.ok(germany.noteExperiment!.flows.rows.every((row) => row.installs === 0));
+  assert.ok(france.noteExperiment!.day8!.fiftyFifty.every((row) => row.enrolled === 0));
+  assert.ok(germany.noteExperiment!.day8!.fiftyFifty.every((row) => row.enrolled === 0));
 });
 
 test("all countries and trial offers enter; widget flows pool and Scroll ignores its access draw", () => {
@@ -223,10 +243,11 @@ test("country slicing rebuilds the comparison, retaining anonymous transaction f
   assert.equal(report.slices.FR.versyPaywallComparison!.checkpoints.hard[1].uncancelledTrials, 1);
   assert.equal(report.slices.DE.versyPaywallComparison!.status, "ready");
   assert.equal(report.slices.DE.versyPaywallComparison!.rows[0].conversions!.global.trials, 1);
-  assert.equal(report.slices.DE.versyPaywallComparison!.noteExperiment!.flows.rows.find((row) => row.version === "bible_widget")!.installs, 1);
+  assert.ok(report.slices.DE.versyPaywallComparison!.noteExperiment!.day8!.fiftyFifty.every((row) => row.enrolled === 0));
   const html = renderToStaticMarkup(createElement(VersyPaywallComparisonPanel, { report: report.slices.ES.versyPaywallComparison! }));
-  assert.ok(html.indexOf("Onboarding paywalls") < html.indexOf("Paywall flows · note variants"));
-  const paywallCard = html.slice(html.indexOf('id="versy-onboarding-paywalls"'), html.indexOf("Paywall flows · note variants"));
+  assert.ok(html.indexOf("Onboarding paywalls") < html.indexOf("Team note A/B test"));
+  assert.match(html, /Onboarding A\/B test · Full \/ Verso \/ Shorter/);
+  const paywallCard = html.slice(html.indexOf('id="versy-onboarding-paywalls"'), html.indexOf("Onboarding A/B test"));
   const rows = [...paywallCard.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>([^<]+)<span[^>]*title="([^"]+)"/g)];
   assert.deepEqual(rows.map(([, classes, label]) => [label, classes.includes("analytics-hatched-row")]), [
     ["Hard Widget", false],
@@ -263,6 +284,6 @@ test("v2 Scroll demos retain distinct revenue, nonpayers and immutable Welcome a
     const row = report.rows.find((r) => r.version === `bible_scroll_${suffix}`)!;
     assert.equal(row.installs, 2);
     assert.equal(row.conversions!.global.proceeds, proceeds);
-    assert.equal(report.noteExperiment!.flows.rows.find((r) => r.version === `scroll_the_bible_${suffix}`)!.installs, 2);
+    assert.ok(report.noteExperiment!.day8!.fiftyFifty.filter((candidate) => candidate.flow === `scroll_the_bible_${suffix}`).every((candidate) => candidate.enrolled === 0));
   }
 });

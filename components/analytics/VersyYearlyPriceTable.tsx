@@ -31,7 +31,7 @@ function PriceTestCard({ title, allocation, report, runSource, cohortLabel, reco
         {report.warnings.map((warning) => <p key={warning} role="status" className="pb-2 text-xs text-muted-foreground">{warning}</p>)}
         <JourneyVersionComparison cohorts={report.rows} rowLabels={report.labels} rowHeading="Price"
           historicalRows={historicalRows} runRows={runSource?.rows}
-          allUsersOnly showAppuComparison showArpuGraph showInstallPaid showRefundRate showTrialConversions={!recovery} showRunDuration />
+          allUsersOnly showAppuComparison showArpuGraph showDay8 showInstallPaid showRefundRate showTrialConversions={!recovery} showRunDuration />
       </>}
   </DashboardCard>;
 }

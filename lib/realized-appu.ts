@@ -1,5 +1,6 @@
 import { isMobileMoneyEvent } from "./mobile-app-money";
 import { isPokyOfferAssignment } from "./poky-onboarding-offer";
+import { VERSY_PRICE_TEST_START, VERSY_REUSED_YEARLY_PRODUCT } from "./versy-paywall-policy";
 
 const DAY = 86_400_000;
 const GLOW_YEARLY_PRODUCTS: Record<string, string> = {
@@ -33,7 +34,11 @@ export function realizedAppuSuffix(metric: RealizedAppu | undefined): string {
   return ` (${value == null ? "—" : value.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 })} realized)`;
 }
 
-export function versyProductTrialDays(product?: string): number {
+export function versyProductTrialDays(product?: string, offeredAt?: number): number {
+  // This SKU switched to a seven-day trial without changing its ID.
+  if (product === VERSY_REUSED_YEARLY_PRODUCT) {
+    return offeredAt !== undefined && offeredAt < VERSY_PRICE_TEST_START ? 3 : 7;
+  }
   if (product?.endsWith(".trial3")) return 3;
   if (product === "com.arthurbuildsstuff.bible.YearlyDiscount" || product === "com.arthurbuildsstuff.bible.Weekly") return 0;
   // Historical/unknown standard offers use the full seven-day observation window.
@@ -45,27 +50,34 @@ export function versyMember(install: { appUserId: string; installedAt: number },
   attributes?: Record<string, string>, outcomeStart = install.installedAt): Member {
   const startedAt = Math.max(install.installedAt, outcomeStart);
   let product: string | undefined;
+  let offeredAt = startedAt;
   const currentAssignedAt = Number(attributes?.yearly_price_assigned_at);
   if (Number.isFinite(currentAssignedAt) && currentAssignedAt > 0 && currentAssignedAt === outcomeStart) {
     product = attributes?.yearly_price_product_id;
+    offeredAt = currentAssignedAt;
   } else {
-    try {
-      let record = JSON.parse(attributes?.gp1_a_versy_onboarding_outcomes_v1 ?? "null");
-      if (typeof record === "string") record = JSON.parse(record);
-      if (record?.schema === 1 && record.environment === "production" && typeof record.expectedProduct === "string") product = record.expectedProduct;
-    } catch { /* Unknown original offers retain the conservative seven-day window. */ }
+    for (const key of ["gp1_a_versy_onboarding_outcomes_v1", "gp1_a_versy_onboarding_outcomes_v3"]) {
+      try {
+        let record = JSON.parse(attributes?.[key] ?? "null");
+        if (typeof record === "string") record = JSON.parse(record);
+        if (record?.schema !== 1 || record.environment !== "production" || typeof record.expectedProduct !== "string") continue;
+        product = record.expectedProduct;
+        if (Number.isFinite(record.assignedAt) && record.assignedAt > 0) offeredAt = record.assignedAt;
+        break;
+      } catch { /* Unknown original offers retain the conservative seven-day window. */ }
+    }
   }
-  return { appUserId: install.appUserId, startedAt, trialDays: versyProductTrialDays(product) };
+  return { appUserId: install.appUserId, startedAt, trialDays: versyProductTrialDays(product, offeredAt) };
 }
 
 /** Offered observation window, including non-payers; purchases never select the cohort. */
-export function productTrialDays(product?: string): number {
+export function productTrialDays(product?: string, offeredAt?: number): number {
   if (product === "arthurbuildsstuff.peptides.yearly.trial") return 3;
   if (product === "arthurbuildsstuff.peptides.yearly.trial7") return 7;
   if (["arthurbuildsstuff.peptides.yearly", "arthurbuildsstuff.peptides.yearly.5999",
     "arthurbuildsstuff.peptides.weekly.899", "arthurbuildsstuff.peptides.yearly.recovery.2499",
     "com.arthurbuildsstuff.glow.Weekly"].includes(product ?? "")) return 0;
-  return versyProductTrialDays(product);
+  return versyProductTrialDays(product, offeredAt);
 }
 
 /** Match each app's saved assignment; unknown offers keep the full seven-day window. */

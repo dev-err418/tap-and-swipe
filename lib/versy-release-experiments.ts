@@ -47,6 +47,7 @@ export type ReleaseTransaction = {
   originalTransactionId: string;
   transactionId: string;
   at: number;
+  purchasedAt?: number;
   revision: number;
   refund: boolean;
   name?: string;
@@ -64,6 +65,7 @@ type ReleaseUserMetrics = {
   proceedsD8: number;
   matureD8: boolean;
   incompleteMoney: boolean;
+  incompleteD8Money: boolean;
 };
 
 export type SoftPaywallUpgrades = {
@@ -135,7 +137,7 @@ export function buildVersyReleaseReport(
         sessions: exposure.sessions,
         days: sessionStart === null ? 0 : observedSessionDays(sessionStart, sessionStart, endAt(exposure, asOf)),
         trial: false, paid: false, refunded: false, proceeds: 0, proceedsD8: 0,
-        matureD8: exposure.enrolledAt + 8 * RELEASE_EXPERIMENT_DAY <= asOf, incompleteMoney: false,
+        matureD8: exposure.enrolledAt + 8 * RELEASE_EXPERIMENT_DAY <= asOf, incompleteMoney: false, incompleteD8Money: false,
       });
     }
     if (transactions) applyMoney(transactions, users, metrics, asOf);
@@ -164,7 +166,7 @@ export function buildVersyReleaseReport(
           ? members.reduce((sum, member) => sum + (member.proceeds - meanProceeds) ** 2, 0) / (members.length - 1) : null,
         arpu: meanProceeds,
         matureD8Users: mature.length,
-        arpuD8: moneyAvailable && mature.length > 0
+        arpuD8: transactions !== null && mature.length > 0 && !mature.some((member) => member.incompleteD8Money)
           ? mature.reduce((sum, member) => sum + member.proceedsD8, 0) / mature.length : null,
       };
     });
@@ -173,7 +175,7 @@ export function buildVersyReleaseReport(
   return { status: experiments.some(({ rows }) => rows.some(({ users }) => users > 0)) ? "ready" : "empty", asOf, softPaywallUpgrades, experiments };
 }
 
-function endAt(exposure: ReleaseExposure, asOf: number) {
+function endAt(exposure: { enrolledAt: number }, asOf: number) {
   return Math.min(asOf, exposure.enrolledAt + RELEASE_EXPERIMENT_HORIZON * RELEASE_EXPERIMENT_DAY);
 }
 
@@ -265,9 +267,22 @@ function summarizeSoftPaywallUpgrades(
   };
 }
 
+export function releaseDay8Proceeds(exposures: { user: string; enrolledAt: number }[], transactions: ReleaseTransaction[] | null, asOf: number) {
+  const mature = exposures.filter(({ enrolledAt }) => enrolledAt + 8 * RELEASE_EXPERIMENT_DAY <= asOf);
+  if (!transactions || !mature.length) return { users: mature.length, proceeds: transactions ? 0 : null };
+  const metrics = new Map<string, ReleaseUserMetrics>(mature.map(({ user }) => [user, {
+    sessions: 0, days: 0, trial: false, paid: false, refunded: false, proceeds: 0, proceedsD8: 0,
+    matureD8: true, incompleteMoney: false, incompleteD8Money: false,
+  }]));
+  applyMoney(transactions, new Map(mature.map((row) => [row.user, row])), metrics, asOf);
+  const values = [...metrics.values()];
+  return { users: mature.length, proceeds: values.some((row) => row.incompleteD8Money)
+    ? null : values.reduce((sum, row) => sum + row.proceedsD8, 0) };
+}
+
 function applyMoney(
   transactions: ReleaseTransaction[],
-  users: Map<string, ReleaseExposure>,
+  users: Map<string, { user: string; enrolledAt: number }>,
   metrics: Map<string, ReleaseUserMetrics>,
   asOf: number,
 ) {
@@ -277,7 +292,11 @@ function applyMoney(
     const key = tx.originalTransactionId && tx.transactionId ? `${tx.originalTransactionId}:${tx.transactionId}` : null;
     const owner = tx.appUserId ? users.get(tx.appUserId) : undefined;
     if (!key || !Number.isFinite(tx.at) || !Number.isFinite(tx.revision)) {
-      if (owner && owner.enrolledAt <= tx.at && tx.at < endAt(owner, asOf)) metrics.get(owner.user)!.incompleteMoney = true;
+      if (owner && owner.enrolledAt <= tx.at && tx.at < endAt(owner, asOf)) {
+        const user = metrics.get(owner.user)!;
+        user.incompleteMoney = true;
+        if (tx.at <= owner.enrolledAt + 8 * RELEASE_EXPERIMENT_DAY) user.incompleteD8Money = true;
+      }
       continue;
     }
     const collection = tx.refund ? refunds : charges;
@@ -289,14 +308,21 @@ function applyMoney(
     const exposure = charge.appUserId ? users.get(charge.appUserId) : undefined;
     if (!exposure || charge.at < exposure.enrolledAt || charge.at >= endAt(exposure, asOf)) continue;
     const user = metrics.get(exposure.user)!;
+    const day8End = exposure.enrolledAt + 8 * RELEASE_EXPERIMENT_DAY;
+    const purchasedAt = charge.purchasedAt != null && Number.isFinite(charge.purchasedAt) && charge.purchasedAt > 0
+      ? charge.purchasedAt : charge.at;
+    const withinDay8 = purchasedAt >= exposure.enrolledAt && purchasedAt <= day8End;
     const amount = charge.proceeds;
     if (charge.trial) user.trial = true;
     if (amount === null || !Number.isFinite(amount)) {
-      if (!charge.trial) user.incompleteMoney = true;
+      if (!charge.trial) {
+        user.incompleteMoney = true;
+        if (withinDay8) user.incompleteD8Money = true;
+      }
       continue;
     }
     user.proceeds += amount;
-    if (charge.at < exposure.enrolledAt + 8 * RELEASE_EXPERIMENT_DAY) user.proceedsD8 += amount;
+    if (withinDay8) user.proceedsD8 += amount;
     if (amount <= 0) continue;
     user.paid = true;
 
@@ -305,10 +331,11 @@ function applyMoney(
     user.refunded = true;
     if (refund.proceeds === null || !Number.isFinite(refund.proceeds)) {
       user.incompleteMoney = true;
+      if (withinDay8 && refund.at <= day8End) user.incompleteD8Money = true;
       continue;
     }
     const reversal = Math.abs(refund.proceeds);
     user.proceeds -= reversal;
-    if (refund.at < exposure.enrolledAt + 8 * RELEASE_EXPERIMENT_DAY) user.proceedsD8 -= reversal;
+    if (withinDay8 && refund.at <= day8End) user.proceedsD8 -= reversal;
   }
 }

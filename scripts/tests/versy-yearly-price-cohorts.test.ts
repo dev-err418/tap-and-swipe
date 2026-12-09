@@ -39,6 +39,21 @@ const currentAssignment = (main: number, recovery: number, extra = {}) => ({
   ...extra,
 });
 
+test("yearly and recovery D8 APPU use their independent assignment clocks", () => {
+  const attributes = new Map([
+    ["paid", currentAssignment(1, 0, { recovery_price_assigned_at: String(start + 2 * day) })],
+    ["free", currentAssignment(1, 0, { recovery_price_assigned_at: String(start + 2 * day) })],
+    ["recent", currentAssignment(1, 0, { yearly_price_assigned_at: String(start + 6 * day) })],
+  ]);
+  const report = buildVersyYearlyPriceComparison([...attributes.keys()].map((id) => install(id)), [
+    event("paid", { eventTs: start + 9 * day, netProceeds: 20 }),
+    event("recent", { eventTs: start + 7 * day, netProceeds: 30 }),
+  ], attributes, start + 11 * day);
+  assert.deepEqual(report.current.rows[1].conversions?.global.day8, { users: 2, proceeds: 0 });
+  assert.deepEqual(report.recovery.rows[0].conversions?.global.day8, { users: 3, proceeds: 50 });
+  assert.match(renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report })), /D8 APPU/);
+});
+
 test("the iOS recovery card hatches only the retired price and preserves the A/B results", () => {
   const rollout = {
     versy_tracking_environment: "production",

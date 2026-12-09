@@ -55,11 +55,11 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
     const asOf = Date.now();
     return { ...buildVersyReleaseReport([], null, asOf), status: "setup_required" };
   }
-  return analyticsSnapshot("versy-release-experiments:superwall", async () => {
+  return analyticsSnapshot("versy-release-experiments:superwall:d8-v2", async () => {
     const asOf = Date.now();
     try {
       const exposures = await loadExposures(asOf, superwall);
-      const transactions = await loadTransactions(exposures, asOf, superwall).catch(() => null);
+      const transactions = await loadVersyExposureTransactions(exposures, asOf, superwall).catch(() => null);
       const purchaseAttributes = transactions && await loadSoftPurchaseAttributes(exposures, transactions, superwall)
         .catch((error: unknown) => {
           console.error("tap_and_swipe.versy_soft_upgrade_attribution_failed", { error: error instanceof Error ? error.message : String(error) });
@@ -143,6 +143,7 @@ type StoreRow = {
   originalTransactionId: string;
   transactionId: string;
   at: string | number;
+  paidAt: string | number;
   revision: string | number;
   isRefund: string | number;
   name: string;
@@ -150,7 +151,7 @@ type StoreRow = {
   proceeds: string | number | null;
 };
 
-async function loadTransactions(exposures: ReleaseExposure[], asOf: number, key: string): Promise<ReleaseTransaction[]> {
+export async function loadVersyExposureTransactions(exposures: { user: string; enrolledAt: number }[], asOf: number, key: string): Promise<ReleaseTransaction[]> {
   if (!exposures.length) return [];
   const users = [...new Set(exposures.map(({ user }) => user))];
   const start = exposures.reduce((first, exposure) => Math.min(first, exposure.enrolledAt), asOf);
@@ -159,7 +160,8 @@ async function loadTransactions(exposures: ReleaseExposure[], asOf: number, key:
   const query = async (clause: string) => {
     const rows = await querySuperwall<StoreRow>(`
       SELECT appUserId, originalTransactionId, transactionId, name,
-        toUnixTimestamp64Milli(ts) AS at, toUnixTimestamp64Milli(attributionTs) AS revision,
+        toUnixTimestamp64Milli(ts) AS at, toUnixTimestamp64Milli(purchasedAt) AS paidAt,
+        toUnixTimestamp64Milli(attributionTs) AS revision,
         isRefund, lower(ifNull(periodType, '')) = 'trial' AS trial, proceeds
       FROM open_revenue.attributed_events_by_ts_rep FINAL
       WHERE applicationId = ${APPLICATION} AND isSandbox = 0 AND isFamilyShare = 0 AND source = 'integration'
@@ -170,7 +172,7 @@ async function loadTransactions(exposures: ReleaseExposure[], asOf: number, key:
     if (rows.length > 10_000) throw new Error("Release experiment transactions exceed the reporting limit");
     return rows.map((row): ReleaseTransaction => ({
       appUserId: row.appUserId, originalTransactionId: row.originalTransactionId, transactionId: row.transactionId,
-      name: row.name, at: Number(row.at), revision: Number(row.revision), refund: Number(row.isRefund) === 1,
+      name: row.name, at: Number(row.at), purchasedAt: Number(row.paidAt), revision: Number(row.revision), refund: Number(row.isRefund) === 1,
       trial: Number(row.trial) === 1, proceeds: row.proceeds == null || row.proceeds === "" ? null : Number(row.proceeds),
     }));
   };

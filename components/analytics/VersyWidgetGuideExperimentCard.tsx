@@ -1,5 +1,6 @@
 import type { WidgetGuideReport } from "@/lib/versy-widget-guide-experiment";
 import { DashboardCard } from "./DashboardCard";
+import Day8Appu from "./Day8Appu";
 
 const integer = new Intl.NumberFormat("en-US");
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
@@ -17,6 +18,8 @@ export function VersyWidgetGuideExperimentCard({ report, archived = false }: { r
   const lift = baseline != null && challenger != null ? (challenger - baseline) * 100 : null;
   const notice = notices[report.status];
   const unavailable = report.status === "setup_required" || report.status === "unavailable";
+  const headings = ["Allocation", "Exposed", "Installed so far", "Add widget rate (D7)"];
+  if (!archived) headings.push("D8 APPU");
 
   return <DashboardCard title="Add Widget guide A/B test" id={archived ? undefined : "versy-widget-guide-experiment"}>
     <p className="mb-3 text-xs text-muted-foreground">
@@ -29,7 +32,7 @@ export function VersyWidgetGuideExperimentCard({ report, archived = false }: { r
         <thead className="bg-analytics-subtle text-muted-foreground">
           <tr>
             <th scope="col" className="px-4 py-3 font-medium text-foreground">Variant</th>
-            {["Allocation", "Exposed", "Installed so far", "Add widget rate (D7)"].map((heading) =>
+            {headings.map((heading) =>
               <th key={heading} scope="col" className={`${numberCell} font-medium`}>{heading}</th>)}
           </tr>
         </thead>
@@ -43,6 +46,7 @@ export function VersyWidgetGuideExperimentCard({ report, archived = false }: { r
               <span className="font-semibold">{percent.format(row.installRateD7)}</span>
               <span className="ml-1 text-muted-foreground">({integer.format(row.matureInstalled)} / {integer.format(row.matureUsers)})</span>
             </>}</td>
+            {!archived && <td className={numberCell}><Day8Appu metric={row.day8} /></td>}
           </tr>)}
         </tbody>
       </table>

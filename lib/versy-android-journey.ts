@@ -2,7 +2,7 @@ import { ASSIGNED_KEY, buildUserJourney, journeyVersion, type UserJourneyDefinit
 import { androidOnboardingAssignment, VERSY_ANDROID_ROUTES } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION } from "./versy-analytics-platform";
 import { experimentInstallCohort } from "./app-experiment-cohort";
-import { emptyVersionConversions, versionCohortConversions } from "./version-cohort-conversions";
+import { emptyVersionConversions, versionCohortConversionsWithDay8 } from "./version-cohort-conversions";
 import { marketCountry } from "./analytics-markets";
 import { observedExperimentRun } from "./experiment-run";
 
@@ -38,8 +38,8 @@ const definition: UserJourneyDefinition = {
 
 const eventRoute: Record<string, string> = { widget: "bible_widget", "widget-shorter": "bible_widget_shorter", scroll: "scroll_the_bible" };
 export type AndroidJourneyEvent = { screen: string; variant: string; seenAt: number };
-type Install = Parameters<typeof versionCohortConversions>[0][number] & { country: string };
-type Event = Parameters<typeof versionCohortConversions>[1][number];
+type Install = Parameters<typeof versionCohortConversionsWithDay8>[0][number] & { country: string };
+type Event = Parameters<typeof versionCohortConversionsWithDay8>[1][number];
 
 export function buildVersyAndroidJourney(installs: Install[], events: Event[], attributes: Map<string, Record<string, string>>,
   screens: Map<string, AndroidJourneyEvent[]>, asOf: number): UserJourneyReport & { countries: Record<string, UserJourneyReport> } {
@@ -66,7 +66,7 @@ export function buildVersyAndroidJourney(installs: Install[], events: Event[], a
     const report = buildUserJourney(definition, counts);
     return { ...report, variants: report.variants.map((variant) => {
       const cohort = members.filter((member) => member.route === variant.key);
-      const conversions = versionCohortConversions(cohort.map(({ install }) => ({ ...install, appVersion: "0" })),
+      const conversions = versionCohortConversionsWithDay8(cohort.map(({ install }) => ({ ...install, appVersion: "0" })),
         events, attributes, 0, asOf + 1, asOf, new Map(cohort.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
         ?? emptyVersionConversions();
       return { ...variant, conversions, run: observedExperimentRun(cohort.map(({ assignedAt }) => assignedAt), asOf) };

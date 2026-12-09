@@ -2,6 +2,7 @@
 
 import VersyOfferBreakdown, { VersyOffersScope } from "./VersyOfferBreakdown";
 import RealizedAppu from "./RealizedAppu";
+import Day8Appu from "./Day8Appu";
 import { emptyRealizedAppu } from "@/lib/realized-appu";
 
 import { useState } from "react";
@@ -120,9 +121,10 @@ export default function AppExperimentCard({
               ) : null}
               {scoreAppu ? (
                 <Th right className="font-bold text-foreground">
-                  APPU
+                  {experiment.showDay8 ? "Booked APPU" : "APPU"}
                 </Th>
               ) : null}
+              {experiment.showDay8 && <Th right>D8 APPU</Th>}
       </>}>
             {variants.map((row, index) => (
               <tr key={row.key} className="border-b border-foreground/[0.07]">
@@ -178,6 +180,7 @@ export default function AppExperimentCard({
                     <VersyOfferBreakdown breakdown={row.offerBreakdown} realizedAppu={row.realizedAppu} users={row.installs} proceeds={row.proceeds} />
                   </NumberTd>
                 ) : null}
+                {experiment.showDay8 && <NumberTd><Day8Appu metric={row.day8} /></NumberTd>}
               </tr>
             ))}
       </ExperimentTable>
@@ -258,6 +261,7 @@ function variantsForCountry(variants: MobileAppExperimentVariant[], country: str
       eligibleD30: 0,
       retainedD30: 0,
     }),
+    day8: variant.countries[country]?.day8,
   }));
 }
 

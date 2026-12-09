@@ -640,33 +640,26 @@ In Onboarding paywalls, Hard Widget is the current access mode for all three Wid
 
 Eligible users receive an independent assignment at Welcome and enroll at reviews. The scalar Superwall user attribute `vn1_versy_paywall_note_v1` carries schema `1`, experiment ID, allocation (`1_2` for France, `50_50`, or legacy `20_80`), production environment, randomized `true`, variant `control`/`note`, flow, language (`en`/`es`/`pt`/`de`/`fr`), access, yearlyProduct and assignedAt (Unix milliseconds). Optional first timestamps include viewedAt, continuedAt and paywallViewedAt. Development, sandbox, corrupt and temporally inconsistent assignments are excluded.
 
-The existing Superwall attribute query fetches this field. The Versy app detail keeps
-the overall onboarding paywall comparison first, followed by the always-visible
-**Paywall flows · note variants** table with clickable screen previews. Each
-without-note flow combines historical eligible users without a note record and
-current saved controls; each + note row contains saved note assignments. History
-uses the same production onboarding cohort, original enrollment timestamp, all
-countries/trial lengths and v1.2.6+ first-install floor as the comparison above.
-Existing saved note participants remain included even if their mutable onboarding
-experiment ID differs; their saved note flow takes precedence.
-Metrics are recalculated from combined users and transactions, including nonpayers,
-direct in-app purchases, linked renewals and refunds; they are not averages of the
-historical and current rates. Each install appears once. Invalid saved note records
-are excluded from the flow totals. The pooled flow
-table shows descriptive APPU lift against the first populated flow and estimates
-each flow's chance of having the highest APPU when the sample supports it.
+The iOS Team note A/B test in Data shows the original 50/50 test and the French
+2:1 restart in separate tables. Each table has Note and No Note rows by saved
+flow, plus totals. A row requires a valid randomized assignment. Historical
+users without an assignment and the earlier 20/80 allocation stay out of both
+tables. The country picker uses install geography. Saved assignments determine
+flow even if onboarding attributes change later.
 
-The separate **Team note A/B test**, its dedicated experiment card, flow map and
-optional journey step remain enrollment-based. The `1_2` and `50_50` tests have
-separate comparisons. The all-country 50/50 table includes older French
-assignments. All three allocation eras appear in descriptive flow totals.
-Historical users never become randomized controls. Review and note dropouts
-remain in each test's denominator.
-A/B date filters use enrollment; the all-time flow table uses eligible installs.
-New subscription chains beginning after note enrollment, their linked renewals
-and refunds follow the saved arm. Unknown amounts withhold the A/B winner; the
-detailed table keeps existing missing-money indicators. Country and language
-drilldowns use the same assignment. Price and access reports remain independent.
+D8 APPU divides net proceeds in the first eight days after enrollment at Reviews
+by users with eight full days of follow-up. The window starts at the later of
+first install and enrollment. It includes trial payments and other purchases,
+their linked renewals and refunds within that window, and zeroes for non-payers
+and dropouts. Charges use their purchase timestamp when available. The first
+purchase owns the subscription chain, so a renewal from before enrollment
+cannot enter the experiment. D8 trials and paid users use the same cohort and
+window. Immature rows show enrollment counts and a dash for D8 APPU. Missing
+amounts suppress the affected revenue result.
+
+The experiment map's iOS note card labels its separate booked results. The
+Old note vs new note card remains a descriptive before/after comparison of
+actual note viewers. Android keeps its existing 50/50 report.
 
 Native English preview images are under `public/analytics/versy/paywall-note/`. The preview shows the shared reviews and optional note; subsequent Widget or Scroll payment screens retain their existing sequence. No new backend, database, Superwall campaign or subscription product is required.
 
@@ -854,6 +847,19 @@ purchases or exposed users. Earlier subscription chains are excluded; linked
 renewals and refunds remain attached. The new report/cache key prevents old saved
 reports from hiding the new cards. Scheduled product changes take effect November
 20; dashboard availability is separate from the iOS release.
+
+The Versy Data view displays fixed D8 APPU alongside booked APPU for Yearly and
+Recovery prices, Android onboarding and Team Note, and iOS release tests.
+The iOS randomized onboarding tables use the matching experiment and Welcome
+record for Full / Full Learn / Shorter and Full / Verso / Shorter. These tables
+give the two allocations separate comparisons. The Widget guide keeps D7
+installation as its primary outcome and measures D8 proceeds after first guide
+exposure. A dash indicates missing revenue or insufficient follow-up.
+
+The reused €44.99 product still has a `.trial3` suffix. Realized APPU uses
+three days for that SKU before the Nov 20 reporting cutoff and seven days
+from the cutoff onward. A recorded trial expiration can extend the maturity
+threshold. Fixed D8 APPU uses eight days regardless of the SKU name.
 
 **Old note vs new note** is a descriptive before/after block below the existing
 note A/B table. Only production `note` participants with a recorded first view

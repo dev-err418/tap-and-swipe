@@ -391,7 +391,7 @@ function summarize(row: WorkingRow, asOf: number, placement: boolean): NativePay
   }
   mature.realizedAppu = emptyRealizedAppu();
   const realized = realizedAppuByUser([...row.people].map(([appUserId, person]) => ({ appUserId,
-    startedAt: person.record.assignedAt, trialDays: productTrialDays(person.record.expectedProduct) })),
+    startedAt: person.record.assignedAt, trialDays: productTrialDays(person.record.expectedProduct, person.record.assignedAt) })),
   [...row.people].flatMap(([appUserId, person]) => person.money.map((event) => ({ ...event, appUserId,
     eventTs: event.at, netProceeds: event.proceeds, isRefund: event.refund > 0 }))), asOf);
   for (const [user, metric] of realized) {

@@ -1,7 +1,7 @@
-import { VERSY_VERSO_EXPERIMENT, VERSY_META_ONBOARDING_EXPERIMENT, VERSY_ONBOARDING_EXPERIMENT, VERSY_WIDGET_FRANCE_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_PREVIOUS_LEARN_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-onboarding-routes";
-import { buildVersyNoteReport, buildVersyPaywallFlowHistory, type VersyNoteReport } from "./versy-paywall-note";
+import { VERSY_VERSO_EXPERIMENT, VERSY_VERSO_ROUTES, VERSY_META_ONBOARDING_EXPERIMENT, VERSY_ONBOARDING_EXPERIMENT, VERSY_WIDGET_FRANCE_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_PREVIOUS_LEARN_EXPERIMENT, VERSY_WIDGET_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-onboarding-routes";
+import { buildVersyNoteReport, type VersyNoteReport } from "./versy-paywall-note";
 import { experimentInstallCohort, EXPERIMENT_MINIMUM_INSTALL_VERSION } from "./app-experiment-cohort";
-import { emptyVersionConversions, versionCohortConversions } from "./version-cohort-conversions";
+import { emptyVersionConversions, versionCohortConversions, versionCohortConversionsWithDay8 } from "./version-cohort-conversions";
 import { parsePaywallAttributes } from "./native-paywall-analytics";
 import { isMobileMoneyEvent } from "./mobile-app-money";
 import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons";
@@ -13,7 +13,7 @@ import { observedExperimentRun } from "./experiment-run";
 
 type Install = Parameters<typeof versionCohortConversions>[0][number] & { country: string };
 type Event = Parameters<typeof versionCohortConversions>[1][number];
-type Member = { install: Install; start: number; variant: string; flow: string; adRouted: boolean };
+type Member = { install: Install; start: number; variant: string };
 export type VersyPaywallCheckpoint = {
   hours: 24 | 48; installs: number; trials: number; uncancelledTrials: number;
   paid: number; uncancelledOrPaid: number; missingMoney: boolean; missingTrialExpiry: boolean;
@@ -21,12 +21,20 @@ export type VersyPaywallCheckpoint = {
 export type VersyPaywallComparison = PaywallCohortComparison & {
   asOf: number;
   noteExperiment?: VersyNoteReport;
+  onboardingExperiments?: (PaywallCohortComparison & { id: string; title: string })[];
   scrollAccess?: ReturnType<typeof buildVersyScrollAccessComparison>;
   checkpoints: Record<string, VersyPaywallCheckpoint[]>;
 };
 const LABELS = { hard: "Hard Widget", dismissible: "Dismissible Widget", bible_scroll: "Bible Scroll · Current", bible_scroll_animations: "Bible Scroll · Animations", bible_scroll_videos: "Bible Scroll · Videos" };
 const ONBOARDING_EXPERIMENT = "versy_onboarding_outcomes_v1";
 export const VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE = `gp1_a_${ONBOARDING_EXPERIMENT}`;
+const CURRENT_ONBOARDING_OUTCOMES = "versy_onboarding_outcomes_v3";
+export const VERSY_CURRENT_ONBOARDING_ASSIGNMENT_ATTRIBUTE = `gp1_a_${CURRENT_ONBOARDING_OUTCOMES}`;
+
+const activeOnboarding = [
+  { id: VERSY_VERSO_EXPERIMENT, title: "Full / Verso / Shorter", routes: VERSY_VERSO_ROUTES },
+  { id: VERSY_WIDGET_LEARN_EXPERIMENT, title: "Full / Full Learn / Shorter", routes: VERSY_WIDGET_LEARN_ROUTES },
+] as const;
 
 /** All-country onboarding outcomes across trial lengths, including non-payers. */
 export function buildVersyPaywallComparison(installs: Install[], events: Event[],
@@ -38,7 +46,7 @@ export function buildVersyPaywallComparison(installs: Install[], events: Event[]
     });
     const rows = Object.keys(VERSY_ANDROID_ROUTES).map((route) => {
       const members = enrolled.filter((assignment) => assignment.route === route);
-      const conversions = versionCohortConversions(members.map(({ install }) => ({ ...install, appVersion: "0" })),
+      const conversions = versionCohortConversionsWithDay8(members.map(({ install }) => ({ ...install, appVersion: "0" })),
         events, attributes, 0, asOf + 1, asOf, new Map(members.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
         ?? emptyVersionConversions();
       return { version: route, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
@@ -50,9 +58,30 @@ export function buildVersyPaywallComparison(installs: Install[], events: Event[]
   let invalidTimes = 0;
   let invalidEnrollments = 0;
   const { assignments } = parsePaywallAttributes([...attributes].flatMap(([appUserId, values]) =>
-    values[VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE] === undefined ? []
-      : [{ appUserId, key: VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, value: values[VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE] }]));
-  const members: Member[] = experimentInstallCohort(installs, EXPERIMENT_MINIMUM_INSTALL_VERSION.versy, asOf)
+    [VERSY_ONBOARDING_ASSIGNMENT_ATTRIBUTE, VERSY_CURRENT_ONBOARDING_ASSIGNMENT_ATTRIBUTE].flatMap((key) =>
+      values[key] === undefined ? [] : [{ appUserId, key, value: values[key] }])));
+  const eligible = experimentInstallCohort(installs, EXPERIMENT_MINIMUM_INSTALL_VERSION.versy, asOf);
+  const onboardingExperiments = activeOnboarding.map(({ id, title, routes }) => {
+    const enrolled: { install: Install; flow: string; at: number }[] = [];
+    for (const install of eligible) {
+      const { appUserId } = install;
+      const values = attributes.get(appUserId);
+      if (values?.versy_tracking_environment !== "production" || values.onboarding_experiment_id !== id) continue;
+      // The assignment ID selects the test. The matching Welcome record supplies the clock.
+      const records = [assignments.get(`${appUserId}|${ONBOARDING_EXPERIMENT}`), assignments.get(`${appUserId}|${CURRENT_ONBOARDING_OUTCOMES}`)];
+      const record = records.find((item) => item?.variant === values.onboarding_variant && item?.paywall === item?.variant);
+      if (record && record.assignedAt <= asOf) enrolled.push({ install, flow: record.variant, at: record.assignedAt });
+    }
+    const labels = Object.fromEntries(routes.map(({ key, label }) => [key, label]));
+    const rows = routes.map(({ key }) => {
+      const arm = enrolled.filter((entry) => entry.flow === key);
+      const conversions = versionCohortConversionsWithDay8(arm.map(({ install }) => ({ ...install, appVersion: "0" })),
+        events, attributes, 0, asOf + 1, asOf, new Map(arm.map(({ install, at }) => [install.appUserId, at]))).get("0") ?? emptyVersionConversions();
+      return { version: key, installs: arm.length, tracked: arm.length, variants: [], conversions, run: observedExperimentRun(arm.map(({ at }) => at), asOf) };
+    });
+    return { id, title, labels, rows, status: enrolled.length ? "ready" as const : "empty" as const, warnings: [] };
+  });
+  const members: Member[] = eligible
     .flatMap((install) => {
       const values = attributes.get(install.appUserId);
       if (!values || values.versy_tracking_environment !== "production") return [];
@@ -78,7 +107,7 @@ export function buildVersyPaywallComparison(installs: Install[], events: Event[]
       }
       const assignedAt = enrollment?.assignedAt ?? Number(values.yearly_price_assigned_at);
       if (!Number.isFinite(assignedAt) || assignedAt <= 0 || assignedAt > asOf) { invalidTimes++; return []; }
-      return [{ install, variant, flow: values.onboarding_variant, start: Math.max(install.installedAt, assignedAt), adRouted }];
+      return [{ install, variant, start: Math.max(install.installedAt, assignedAt) }];
     });
   const observed = events.filter((event) => Number.isFinite(event.eventTs) && event.eventTs <= asOf);
   const chains = new Map<string, Event[]>();
@@ -134,11 +163,8 @@ export function buildVersyPaywallComparison(installs: Install[], events: Event[]
     return { version: variant, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
       run: observedExperimentRun(selected.map(({ start }) => start), asOf) };
   });
-  const noteExperiment = buildVersyNoteReport(installs, events, attributes, 0, asOf + 1, asOf, "install", false);
-  // Ad-routed users enter note rows through their saved note record. Without
-  // one, they may have left before note enrollment, so keep them out of history.
-  noteExperiment.flows = buildVersyPaywallFlowHistory(members.filter((member) => !member.adRouted), installs, events, attributes, asOf);
-  return { noteExperiment, scrollAccess: buildVersyScrollAccessComparison(installs, events, attributes, asOf),
+  const noteExperiment = buildVersyNoteReport(installs, events, attributes, 0, asOf + 1, asOf, "assignment");
+  return { noteExperiment, onboardingExperiments, scrollAccess: buildVersyScrollAccessComparison(installs, events, attributes, asOf),
     status: rows.some((row) => row.installs > 0) ? "ready" : "empty", asOf, rows, labels: LABELS, checkpoints,
     warnings: [
       ...(invalidTimes ? [`${invalidTimes} assignments with missing or invalid dates were excluded.`] : []),

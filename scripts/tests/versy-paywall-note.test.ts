@@ -67,73 +67,45 @@ test("note image comparison waits for new exposures and filters by view date", (
   assert.doesNotMatch(renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report })), /No new-note views recorded yet/);
 });
 
-test("flow totals pool historical no-note users with new controls while A/B results stay enrollment-only", () => {
-  const attributes = new Map<string, Record<string, string>>();
-  const installs: ReturnType<typeof install>[] = [];
-  const events: Event[] = [];
-  for (const { key: flow } of VERSY_NOTE_FLOWS) {
-    for (const kind of ["historical-paid", "historical-free", "control", "note"] as const) {
-      const id = `${flow}-${kind}`;
-      const base = historicalAttrs(flow);
-      attributes.set(id, kind.startsWith("historical") ? base
-        : { ...base, ...attrs({ flow, access: "dismissible", variant: kind as "control" | "note" }) });
-      installs.push(install(id, start, kind.startsWith("historical") ? "MX" : "US"));
-      if (kind === "historical-free") continue;
-      events.push(event(id));
-      if (kind === "historical-paid") {
-        const renewal = event("", { originalTransactionId: id, transactionId: `${id}-renewal`, name: "renewal", netProceeds: 6,
-          eventTs: start + 8 * day });
-        events.push(renewal, renewal,
-          event("", { originalTransactionId: id, transactionId: `${id}-renewal`, name: "cancellation", isRefund: true,
-            netProceeds: -2, eventTs: start + 10 * day }));
-      }
-    }
-  }
-  // Duplicate observations must not enroll the same historical install twice.
-  installs.push(install("bible_widget-historical-paid", start + day));
-  attributes.set("saved-note-other-id", { ...historicalAttrs("scroll_the_bible"),
-    ...attrs({ flow: "scroll_the_bible", access: "dismissible" }),
-    onboarding_experiment_id: "scroll_the_bible_all_countries_oct26_2026" });
-  installs.push(install("saved-note-other-id"));
-  attributes.set("older-version", historicalAttrs("bible_widget"));
-  const comparison = buildVersyPaywallComparison([
-    ...installs, { ...install("older-version"), appVersion: "1.2.5" },
-  ], [...events, event("older-version", { netProceeds: 999 })], attributes, asOf);
-  const report = comparison.noteExperiment!;
-  for (const { key: flow } of VERSY_NOTE_FLOWS) {
-    const without = report.flows.rows.find((r) => r.version === flow)!.conversions!.global;
-    const withNote = report.flows.rows.find((r) => r.version === `${flow}_note`)!.conversions!.global;
-    assert.deepEqual([without.installs, without.installPaid, without.proceeds, without.refunds], [3, 2, 28, 1]);
-    assert.equal(without.proceeds / without.installs, 28 / 3);
-    assert.deepEqual([withNote.installs, withNote.proceeds], [flow === "scroll_the_bible" ? 2 : 1, 12]);
-  }
-  assert.deepEqual(report.overall.rows.map((r) => [r.installs, r.conversions!.global.proceeds]), [[6, 72], [7, 72]]);
-  for (const field of ["installs", "installPaid", "purchases", "refunds", "proceeds"] as const) {
-    assert.equal(report.flows.rows.reduce((sum, r) => sum + r.conversions!.global[field], 0),
-      comparison.rows.reduce((sum, r) => sum + r.conversions!.global[field], 0) + (field === "installs" ? 1 : 0));
-  }
+test("day-eight flow rows use saved randomized assignments and the same revenue window", () => {
+  const cutoff = start + 8 * day + 1000;
+  const attributes = new Map<string, Record<string, string>>([
+    ["note", attrs()],
+    ["note-dropout", attrs({ viewedAt: start + 2000 })],
+    ["control", attrs({ variant: "control" })],
+    ["young-note", attrs({ assignedAt: asOf - day })],
+    ["legacy", historicalAttrs("bible_widget")],
+    ["older-version", attrs({ variant: "control" })],
+    ["wrong-flow", { ...attrs({ flow: "scroll_the_bible" }), onboarding_variant: "bible_widget" }],
+  ]);
+  const installs = [...attributes.keys()].map((id) => id === "older-version"
+    ? { ...install(id), appVersion: "1.2.5" } : install(id));
+  const conversion = event("", { originalTransactionId: "note", transactionId: "conversion",
+    name: "renewal", purchasedAt: cutoff, eventTs: cutoff + day, attributionTs: cutoff + day, netProceeds: 20 });
+  const report = buildVersyPaywallComparison([...installs, install("note", start + day)], [
+    event("note", { periodType: "trial", netProceeds: 0, expiresAt: cutoff }), conversion, conversion,
+    event("", { originalTransactionId: "note", transactionId: "refund", name: "cancellation", isRefund: true,
+      purchasedAt: cutoff, eventTs: cutoff + 2 * day, netProceeds: -20 }),
+    event("control", { netProceeds: 18 }),
+    event("", { originalTransactionId: "control", transactionId: "refund", name: "cancellation", isRefund: true,
+      eventTs: cutoff - 1, netProceeds: -4 }),
+    event("", { originalTransactionId: "control", transactionId: "late", name: "renewal", eventTs: cutoff + 1 }),
+    event("note", { originalTransactionId: "preexisting", transactionId: "old", eventTs: start }),
+    event("", { originalTransactionId: "preexisting", transactionId: "old-renewal", name: "renewal", eventTs: start + day }),
+    event("legacy", { netProceeds: 999 }), event("older-version", { netProceeds: 999 }),
+  ], attributes, asOf).noteExperiment!;
+  const rows = report.day8!.fiftyFifty;
+  const widgets = rows.filter((row) => row.flow === "bible_widget");
+  assert.deepEqual(widgets.map(({ arm, enrolled, mature, trials, paid, proceeds }) => [arm, enrolled, mature, trials, paid, proceeds]),
+    [["control", 1, 1, 0, 1, 14], ["note", 3, 2, 1, 1, 20]]);
+  assert.equal(rows.find((row) => row.flow === "scroll_the_bible" && row.arm === "note")?.enrolled, 1);
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, country: "FR" }));
   assert.match(html, /Installed on v1\.2\.6\+/);
-  const flowTable = html.split("Team note A/B test")[0];
-  const flowRows = (markup: string) => [...markup.split("Team note A/B test")[0].matchAll(/<tr class="([^"]+)"><th scope="row"[^>]*><button[^>]*aria-label="View screens for ([^"]+)"/g)]
-    .map(([, classes, label]) => [label, classes.includes("analytics-hatched-row")]);
-  const expectedRows = VERSY_NOTE_FLOWS.flatMap(({ label }) => {
-    const retired = label.startsWith("Bible Scroll · ");
-    return [[label, retired], [`${label} + note`, retired]];
-  });
-  assert.match(flowTable, /Hatched rows are retired/);
-  for (const country of ["FR", "all", "ES", "DE"]) {
-    const active = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, country }));
-    assert.deepEqual(flowRows(active), expectedRows);
-    assert.doesNotMatch(active.split("Team note A/B test")[1], /analytics-hatched-row|Historical results/);
-  }
-  const android = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, platform: "android", country: "FR" }));
-  assert.doesNotMatch(android, /analytics-hatched-row|Hatched rows|Historical results/);
-  assert.match(flowTable, />APPU lift<\/th>/);
-  assert.match(flowTable, />Win %<\/th>/);
-  assert.match(flowTable, /aria-label="Bible Widget: APPU baseline\./);
-  assert.match(flowTable, /aria-label="Bible Widget \+ note: APPU lift \+28\.6%\./);
-  assert.equal((flowTable.match(/viewBox="0 0 360 32"/g) ?? []).length, VERSY_NOTE_FLOWS.length * 2);
+  const testCard = html.split("Old note vs new note")[0];
+  assert.match(testCard, /D8 APPU/);
+  assert.match(testCard, /\$10\.00/);
+  assert.match(testCard, /analytics-hatched-row/);
+  assert.doesNotMatch(testCard, /Paywall flows · note variants|Win %|APPU lift|realized/);
 });
 
 test("invalid saved note assignments cannot be relabelled as historical users", () => {
@@ -141,11 +113,12 @@ test("invalid saved note assignments cannot be relabelled as historical users", 
     ["invalid", { ...historicalAttrs("bible_widget"), [VERSY_NOTE_ATTRIBUTE]: "{" }],
     ["legacy", historicalAttrs("bible_widget")],
   ]), asOf).noteExperiment!;
-  assert.equal(report.flows.rows.find((r) => r.version === "bible_widget")!.installs, 1);
-  assert.equal(report.flows.warnings.length, 1);
+  assert.equal(report.day8!.fiftyFifty.find((row) => row.flow === "bible_widget" && row.arm === "control")?.enrolled, 0);
+  assert.equal(report.day8!.warnings.length, 1);
   assert.equal(report.overall.warnings.length, 1);
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report }));
-  assert.doesNotMatch(html, /invalid team-note assignments were excluded|Note seen:|Continued:|Reached paywall:|Preview reviews and note/);
+  assert.match(html, /invalid team-note assignments were excluded/);
+  assert.doesNotMatch(html, /Note seen:|Continued:|Reached paywall:|Preview reviews and note/);
   assert.deepEqual(report.overall.rows.map((r) => r.installs), [0, 0]);
 });
 
@@ -159,12 +132,12 @@ test("French note assignments and their trials are counted in the France picker 
   ]);
   const report = buildAppCountryComparisons({ appId: "versy", installs, events, attributes,
     countries: [{ country: "FR", proceeds: 0 }, { country: "DE", proceeds: 0 }], asOf, journey: null });
-  const flows = report.slices.FR.versyPaywallComparison!.noteExperiment!.flows;
-  assert.deepEqual(flows.warnings, []);
-  assert.equal(flows.rows.find((row) => row.version === "bible_widget")!.installs, 1);
-  const note = flows.rows.find((row) => row.version === "scroll_the_bible_note")!.conversions!.global;
-  assert.deepEqual([note.installs, note.trials], [1, 1]);
-  assert.equal(flows.rows.find((row) => row.version === "bible_widget_note")!.installs, 0);
+  const day8 = report.slices.FR.versyPaywallComparison!.noteExperiment!.day8!;
+  assert.deepEqual(day8.warnings, []);
+  assert.equal(day8.fiftyFifty.find((row) => row.flow === "bible_widget" && row.arm === "control")?.enrolled, 1);
+  const note = day8.fiftyFifty.find((row) => row.flow === "scroll_the_bible" && row.arm === "note")!;
+  assert.deepEqual([note.enrolled, note.trials], [1, 1]);
+  assert.equal(day8.fiftyFifty.find((row) => row.flow === "bible_widget" && row.arm === "note")?.enrolled, 0);
   const experiment = versyNoteExperiment({ installs, events, attributes, startMs: start, endMs: end }, asOf);
   assert.deepEqual(experiment.languageVariants?.fr.map((row) => [row.installs, row.trials]), [[1, 0], [1, 1]]);
 });
@@ -182,23 +155,29 @@ test("the note test shows the France split alongside 50/50 outside France", () =
 test("France shows both new arms on all three routes without counting historical controls in the experiment", () => {
   const widgetFlows = ["bible_widget", "bible_widget_shorter", "bible_widget_learn"] as const;
   const attributes = new Map<string, Record<string, string>>(widgetFlows.flatMap((flow) => (["control", "note"] as const).map((variant) =>
-    [`${flow}-${variant}`, attrs({ variant, flow, allocation: "1_2" })] as const)));
+    [`${flow}-${variant}`, attrs({ variant, flow, allocation: "1_2", assignedAt: asOf - day })] as const)));
   attributes.set("historical-control", attrs({ variant: "control" }));
   const installs = [...attributes.keys()].map((id) => install(id, start, "FR"));
-  const { slices } = buildAppCountryComparisons({ appId: "versy", installs, attributes, events: [event("bible_widget_learn-note")],
+  const { slices } = buildAppCountryComparisons({ appId: "versy", installs, attributes, events: [event("bible_widget_learn-note", { eventTs: asOf - 1000 })],
     asOf, countries: [{ country: "FR", proceeds: 12 }], journey: null });
   const report = slices.FR.versyPaywallComparison!.noteExperiment!;
   assert.deepEqual(report.france?.rows.map((row) => [row.installs, row.conversions!.global.proceeds]), [[3, 0], [3, 12]]);
   assert.deepEqual(report.overall.rows.map((row) => row.installs), [1, 0]);
   for (const flow of widgetFlows) {
-    assert.equal(report.flows.rows.find((row) => row.version === `${flow}_note`)?.installs, 1);
+    assert.deepEqual(report.day8!.france.filter((row) => row.flow === flow).map((row) => [row.enrolled, row.mature]), [[1, 0], [1, 0]]);
   }
   assert.equal(parseVersyNoteAssignment(attrs({ allocation: "1_2", flow: "scroll_the_bible" }), asOf), null);
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report, country: "FR" }));
   const testTable = html.split("Team note A/B test")[1].split("Old note vs new note")[0];
-  assert.match(testTable, /Reviews → paywall · 1\/3/);
-  assert.match(testTable, /Reviews → note → paywall · 2\/3/);
-  assert.doesNotMatch(testTable, /analytics-hatched-row|paywall · 50%/);
+  assert.match(testTable, /France restart · 2:1/);
+  assert.match(testTable, /Original France test · 50\/50/);
+  assert.match(testTable.split("Original France test")[0], /Waiting for eight full days of follow-up/);
+  assert.doesNotMatch(testTable.split("Original France test")[0], /\$0\.00/);
+  const cached = renderToStaticMarkup(createElement(VersyPaywallNotePanel, {
+    report: { ...report, day8: undefined }, country: "FR",
+  }));
+  assert.match(cached, /Day-eight results will appear after the next refresh/);
+  assert.doesNotMatch(cached, /Paywall flows · note variants|Reviews → paywall · 1\/3/);
 });
 
 test("strict production records reject missing, corrupt, future and impossible milestones", () => {
@@ -213,7 +192,7 @@ test("strict production records reject missing, corrupt, future and impossible m
   assert.deepEqual(parseVersyNoteAssignment({ ...attrs(), [VERSY_NOTE_ATTRIBUTE]: JSON.stringify(JSON.stringify(record())) }, asOf), record());
 });
 
-test("earlier 20/80 assignments retain their flow and revenue without entering the new 50/50 comparison", () => {
+test("earlier 20/80 assignments stay outside the 50/50 and France restart tables", () => {
   const attributes = new Map<string, Record<string, string>>();
   const installs: ReturnType<typeof install>[] = [];
   const events: Event[] = [];
@@ -230,7 +209,8 @@ test("earlier 20/80 assignments retain their flow and revenue without entering t
     }
   }
   const report = buildVersyPaywallComparison(installs, events, attributes, asOf).noteExperiment!;
-  assert.deepEqual(report.flows.rows.map((row) => [row.installs, row.conversions!.global.proceeds]), Array(VERSY_NOTE_FLOWS.length * 2).fill([2, 24]));
+  assert.deepEqual(report.day8!.fiftyFifty.filter((row) => row.flow !== null).map((row) => [row.enrolled, row.proceeds]), Array(VERSY_NOTE_FLOWS.length * 2).fill([1, 12]));
+  assert.ok(report.day8!.france.every((row) => row.enrolled === 0));
   assert.deepEqual(report.overall.rows.map((row) => [row.installs, row.conversions!.global.proceeds]), [[6, 72], [6, 72]]);
   assert.deepEqual(report.overall.warnings, []);
   const experiment = versyNoteExperiment({ installs, events, attributes, startMs: start, endMs: end }, asOf);
@@ -244,15 +224,15 @@ test("all assigned nonpayers, including note dropouts, stay in their frozen flow
   attributes.set("legacy", { versy_tracking_environment: "production", onboarding_offer_variant: "current" });
   const report = buildVersyNoteReport([...attributes.keys()].map((id) => install(id)), [], attributes, start, end, asOf);
   assert.deepEqual(report.overall.rows.map((r) => r.installs), [6, 6]);
-  assert.deepEqual(report.flows.rows.map((r) => r.installs), Array(VERSY_NOTE_FLOWS.length * 2).fill(1));
+  assert.deepEqual(report.day8!.fiftyFifty.filter((row) => row.flow !== null).map((row) => [row.enrolled, row.mature, row.proceeds]), Array(VERSY_NOTE_FLOWS.length * 2).fill([1, 1, 0]));
   assert.deepEqual(report.reached.note, { note: 6, continued: 0, paywall: 0 });
   assert.equal(report.overall.rows[1].conversions!.global.proceeds, 0);
   const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report }));
   assert.doesNotMatch(html, /<details|<summary|Compare within each onboarding flow/);
-  assert.match(html, /Paywall flows · note variants/);
+  assert.match(html, /Team note A\/B test/);
   for (const { label } of VERSY_NOTE_FLOWS) {
-    assert.ok(html.includes(`View screens for ${label}"`));
-    assert.ok(html.includes(`View screens for ${label} + note"`));
+    assert.ok(html.includes(`View screens for ${label} · No Note"`));
+    assert.ok(html.includes(`View screens for ${label} · Note"`));
   }
 });
 
@@ -288,8 +268,8 @@ test("pre-assignment subscription chains and future money are excluded", () => {
 test("route, access and price are frozen independently of later mutable attributes", () => {
   const attributes = new Map([["saved", { ...attrs({ flow: "scroll_the_bible", access: "dismissible" }), onboarding_variant: "bible_widget", onboarding_paywall_access_variant: "hard" }]]);
   const report = buildVersyNoteReport([install("saved")], [], attributes, start, end, asOf);
-  assert.equal(report.flows.rows.find((r) => r.version === "scroll_the_bible_note")?.installs, 1);
-  assert.equal(report.flows.rows.find((r) => r.version === "bible_widget_note")?.installs, 0);
+  assert.equal(report.day8!.fiftyFifty.find((row) => row.flow === "scroll_the_bible" && row.arm === "note")?.enrolled, 1);
+  assert.equal(report.day8!.fiftyFifty.find((row) => row.flow === "bible_widget" && row.arm === "note")?.enrolled, 0);
 });
 
 test("A/B results use assignment date, frozen language and country with note dropouts included", () => {
@@ -312,9 +292,16 @@ test("A/B results use assignment date, frozen language and country with note dro
 
 test("incomplete transaction money cannot declare an A/B winner", () => {
   const attributes = new Map([["missing", attrs()]]);
-  const report = versyNoteExperiment({ installs: [install("missing")], events: [event("missing", { netProceeds: null })],
+  const installs = [install("missing")];
+  const events = [event("missing", { netProceeds: null })];
+  const report = versyNoteExperiment({ installs, events,
     attributes, startMs: start, endMs: end }, asOf);
   assert.match(report.unavailableReason ?? "", /missing/);
   assert.deepEqual(report.variants, []);
   assert.deepEqual(report.languageVariants, {});
+  const details = buildVersyNoteReport(installs, events, attributes, start, end, asOf);
+  const missing = details.day8!.fiftyFifty.find((row) => row.flow === "bible_widget" && row.arm === "note");
+  assert.deepEqual([missing?.mature, missing?.proceeds], [1, null]);
+  const html = renderToStaticMarkup(createElement(VersyPaywallNotePanel, { report: details }));
+  assert.match(html, /Some day-eight transaction amounts are unavailable/);
 });

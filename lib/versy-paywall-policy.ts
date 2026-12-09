@@ -1,5 +1,10 @@
 import { VERSY_VERSO_VARIANT, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 
+// The corrected storefront prices and seven-day trials share this reporting cutoff.
+export const VERSY_PRICE_TEST_START_ISO = "2026-11-20T00:00:00Z";
+export const VERSY_PRICE_TEST_START = Date.parse(VERSY_PRICE_TEST_START_ISO);
+export const VERSY_REUSED_YEARLY_PRODUCT = "com.arthurbuildsstuff.bible.yearly_3999_80.trial3";
+
 /** Next iOS release: fixed policy IDs are distinct from retired randomized assignments. */
 export const VERSY_FIXED_YEARLY_PRICE = {
   experiment: "versy_yearly_price_fixed_4999_v1",

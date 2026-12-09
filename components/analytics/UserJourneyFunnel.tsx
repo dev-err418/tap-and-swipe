@@ -6,6 +6,7 @@ import { Fragment, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Tooltip } from "radix-ui";
 import { APPU_CONFIDENCE_LEVEL, APPU_CONFIDENCE_Z, compareArpu } from "@/lib/arpu-comparison";
 import { ArpuComparisonCells } from "./ArpuComparisonCells";
+import Day8Appu from "./Day8Appu";
 import { AppuReadinessIndicator } from "./AppuReadinessIndicator";
 import { ExperimentRunBadge } from "./ExperimentRunBadge";
 import RealizedAppu from "./RealizedAppu";
@@ -106,6 +107,7 @@ export default function UserJourneyFunnel({
           showArpuGraph
           showRefundRate
           showInstallPaid
+          showDay8={appId === "versy" && platform === "android"}
           historicalRows={historicalRows.length ? historicalRows : undefined}
           showRunDuration={appId === "versy"}
           onRowClick={(key, trigger) => {
@@ -171,7 +173,7 @@ function journeyVariantLabel(variant: UserJourneyVariantResult) {
   return variant.family && variant.family !== variant.label ? `${variant.family} · ${variant.label}` : variant.label;
 }
 
-export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, onRowClick, clickableRows, historicalRows, hatchedRows, showRunDuration = false, runRows }: {
+export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, allUsersOnly = false, showRefundRate = false, splitAdSources = false, showInstallPaid = false, showTrialConversions = true, rowHeading = "First version", rowLabels, showAppuComparison = false, showArpuGraph = false, showDay8 = false, onRowClick, clickableRows, historicalRows, hatchedRows, showRunDuration = false, runRows }: {
   cohorts: JourneyVersionCohort[];
   showOfferBreakdown?: boolean;
   allUsersOnly?: boolean;
@@ -183,6 +185,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
   rowLabels?: Record<string, string>;
   showAppuComparison?: boolean;
   showArpuGraph?: boolean;
+  showDay8?: boolean;
   onRowClick?: (key: string, trigger: HTMLButtonElement) => void;
   clickableRows?: readonly string[];
   historicalRows?: "all" | readonly string[];
@@ -211,11 +214,11 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
     : cohorts;
   return <Tooltip.Provider delayDuration={150}><div className="space-y-3">
     <div className="min-w-0 overflow-x-auto rounded-xl border border-foreground/[0.06] scrollbar-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={rowHeading === "First version" ? "Conversions by first-seen version" : `Conversions by ${rowHeading.toLowerCase()}`} tabIndex={0}>
-      <table className="w-full text-left text-xs" style={{ minWidth: 136 + audiences.length * ((216 + fields.length * 112) + (showAppuComparison ? showArpuGraph ? 540 : 176 : 0) + (showRefundRate ? 112 : 0)) }}>
+      <table className="w-full text-left text-xs" style={{ minWidth: 136 + audiences.length * ((216 + fields.length * 112) + (showAppuComparison ? showArpuGraph ? 540 : 176 : 0) + (showRefundRate ? 112 : 0) + (showDay8 ? 128 : 0)) }}>
         <thead className="bg-analytics-subtle">
           {!allUsersOnly ? <tr className="border-b border-foreground/[0.06]">
             <th scope="col" rowSpan={2} className="sticky left-0 z-10 min-w-32 bg-analytics-subtle px-4 py-3 font-medium">{rowHeading}</th>
-            {audiences.map(({ key, label }) => <th key={key} title={key === "asa" ? "Apple Search Ads" : key === "nonAds" ? "No recorded ad attribution" : undefined} scope="colgroup" colSpan={(2 + fields.length) + (showAppuComparison ? 2 : 0) + (showRefundRate ? 1 : 0)} className="border-l border-foreground/[0.06] px-3 py-3 font-medium">
+            {audiences.map(({ key, label }) => <th key={key} title={key === "asa" ? "Apple Search Ads" : key === "nonAds" ? "No recorded ad attribution" : undefined} scope="colgroup" colSpan={(2 + fields.length) + (showAppuComparison ? 2 : 0) + (showRefundRate ? 1 : 0) + (showDay8 ? 1 : 0)} className="border-l border-foreground/[0.06] px-3 py-3 font-medium">
               {label}{key === "nonAds" ? <span className="ml-2 font-normal text-muted-foreground">No recorded ad attribution</span> : null}
             </th>)}
           </tr> : null}
@@ -224,10 +227,12 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
             {audiences.map(({ key: audience }) => <Fragment key={audience}>
               <th scope="col" className="min-w-24 border-l border-foreground/[0.06] px-3 py-3 text-right font-medium">Installs</th>
               {showAppuComparison ? <>
-                <th scope="col" className={cn("whitespace-nowrap px-3 py-3 text-right font-medium", showArpuGraph ? "min-w-[460px]" : "min-w-24")} title={`Observed APPU lift and approximate ${Math.round(APPU_CONFIDENCE_LEVEL * 100)}% interval versus the baseline row. Hover for details.`}>APPU lift</th>
-                <th scope="col" className="min-w-20 whitespace-nowrap px-3 py-3 text-right font-medium" title="Estimated chance of highest APPU among populated rows in this audience">Win %</th>
+                <th scope="col" className={cn("whitespace-nowrap px-3 py-3 text-right font-medium", showArpuGraph ? "min-w-[460px]" : "min-w-24")} title={`Observed APPU lift and approximate ${Math.round(APPU_CONFIDENCE_LEVEL * 100)}% interval versus the baseline row. Hover for details.`}>{showDay8 ? "Booked APPU lift" : "APPU lift"}</th>
+                <th scope="col" className="min-w-20 whitespace-nowrap px-3 py-3 text-right font-medium" title="Estimated chance of highest booked APPU among populated rows in this audience">Win %</th>
               </> : null}
-              <th scope="col" className="min-w-28 px-3 py-3 text-right font-medium" title="Average proceeds per user: net proceeds in USD / all installs in this cohort, including non-payers">APPU</th>
+              <th scope="col" className="min-w-28 whitespace-nowrap px-3 py-3 text-right font-medium" title="Net proceeds to date in USD divided by all installs in the cohort, including non-payers">{showDay8 ? "Booked APPU" : "APPU"}</th>
+              {showDay8 && <th scope="col" className="min-w-32 whitespace-nowrap px-3 py-3 text-right font-medium"
+                title="Net proceeds in the first eight days divided by users with eight full days of follow-up.">D8 APPU</th>}
               {showTrialConversions ? <>
                 <th scope="col" className="min-w-28 whitespace-nowrap px-3 py-3 text-right font-medium">Trial start</th>
                 <th scope="col" className="min-w-28 whitespace-nowrap px-3 py-3 text-right font-medium" title="Paid users / trials whose recorded end has passed">Trial → paid</th>
@@ -269,6 +274,7 @@ export function JourneyVersionComparison({ cohorts, showOfferBreakdown = true, a
                   <RealizedAppu metric={metric?.realizedAppu} />
                   {showOfferBreakdown && <VersyOfferBreakdown breakdown={metric?.offerBreakdown} realizedAppu={metric?.realizedAppu} users={metric?.installs ?? 0} proceeds={metric?.proceeds ?? 0} available={!!metric && !metric.missingProceeds} />}
                 </td>
+                {showDay8 && <td className="whitespace-nowrap px-3 py-4 text-right font-semibold tabular-nums"><Day8Appu metric={metric?.day8} /></td>}
                 {fields.map((field) => {
                   const denominator = metric ? (field === "paid" ? metric.finishedTrials : metric.installs) : 0;
                   const available = metric && denominator > 0 && !(field === "paid" && metric.missingMoney) && !(field === "installPaid" && metric.missingInstallMoney);

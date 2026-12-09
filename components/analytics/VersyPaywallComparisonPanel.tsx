@@ -32,6 +32,12 @@ export default function VersyPaywallComparisonPanel({ report, runSource, cohortL
           allUsersOnly showInstallPaid showRefundRate showRunDuration runRows={runSource?.rows} />
       </>}
   </DashboardCard>
+    {platform === "ios" && report?.onboardingExperiments?.map((experiment) =>
+      <DashboardCard key={experiment.id} title={`Onboarding A/B test · ${experiment.title}`} contentClassName="pt-0">
+        <JourneyVersionComparison cohorts={experiment.rows} rowLabels={experiment.labels} rowHeading="Assigned flow"
+          allUsersOnly showDay8 showInstallPaid showRefundRate showRunDuration
+          runRows={runSource?.onboardingExperiments?.find(({ id }) => id === experiment.id)?.rows} />
+      </DashboardCard>)}
     {report?.noteExperiment && <VersyPaywallNotePanel report={report.noteExperiment} runSource={runSource?.noteExperiment} country={country} platform={platform} />}
   </>;
 }

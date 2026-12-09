@@ -1,7 +1,7 @@
 import { experimentInstallCohort, EXPERIMENT_MINIMUM_INSTALL_VERSION } from "./app-experiment-cohort";
-import { emptyVersionConversions, versionCohortConversions } from "./version-cohort-conversions";
+import { emptyVersionConversions, versionCohortConversions, versionCohortConversionsWithDay8 } from "./version-cohort-conversions";
 import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons";
-import { isVersyFixedYearlyPriceAssignment, VERSY_FIXED_YEARLY_PRICE } from "./versy-paywall-policy";
+import { isVersyFixedYearlyPriceAssignment, VERSY_FIXED_YEARLY_PRICE, VERSY_PRICE_TEST_START, VERSY_REUSED_YEARLY_PRODUCT } from "./versy-paywall-policy";
 import { androidPriceAssignment, VERSY_ANDROID_RECOVERY_PRICES, VERSY_ANDROID_YEARLY_PRICES } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import { observedExperimentRun } from "./experiment-run";
@@ -12,16 +12,13 @@ export type VersyYearlyPriceComparison = PaywallCohortComparison & {
   rollout: PaywallCohortComparison;
 };
 
-// Start a fresh reporting cohort once the corrected localized prices took effect.
-// Earlier assignments and installs may have been exposed to the old prices.
-export const VERSY_PRICE_TEST_START_ISO = "2026-11-20T00:00:00Z";
-export const VERSY_PRICE_TEST_START = Date.parse(VERSY_PRICE_TEST_START_ISO);
+export { VERSY_PRICE_TEST_START, VERSY_PRICE_TEST_START_ISO } from "./versy-paywall-policy";
 
 export const VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT = "versy_yearly_price_3999_4499_4999_v1";
 export const VERSY_CURRENT_YEARLY_PRICES = [
   { key: "eur_39_99", label: "€39.99/year (7d)", productID: "com.arthurbuildsstuff.bible.Yearly" },
   // Historical SKU name; this experiment uses the new price and seven-day offer.
-  { key: "eur_44_99", label: "€44.99/year (7d)", productID: "com.arthurbuildsstuff.bible.yearly_3999_80.trial3" },
+  { key: "eur_44_99", label: "€44.99/year (7d)", productID: VERSY_REUSED_YEARLY_PRODUCT },
   { key: "eur_49_99", label: "€49.99/year (7d)", productID: "com.arthurbuildsstuff.bible.yearly_4999" },
 ] as const;
 export const VERSY_RECOVERY_PRICE_EXPERIMENT = "versy_recovery_price_1999_2499_v1";
@@ -116,7 +113,8 @@ function priceComparison(
   });
   const rows = prices.map((price) => {
     const members = enrolled.filter((row) => row.productID === price.productID);
-    const conversions = versionCohortConversions(members.map(({ install }) => ({ ...install, appVersion: "0" })),
+    const calculate = cohortStart === VERSY_PRICE_TEST_START ? versionCohortConversionsWithDay8 : versionCohortConversions;
+    const conversions = calculate(members.map(({ install }) => ({ ...install, appVersion: "0" })),
       events, attributes, 0, asOf + 1, asOf, new Map(members.map(({ install, assignedAt }) => [install.appUserId, assignedAt]))).get("0")
       ?? emptyVersionConversions();
     return { version: price.key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
