@@ -454,7 +454,7 @@ async function getSuperwallAppAnalytics(
   const cacheKey = `${app.id}:${period}:${includeCountries ? "detail" : "list"}${sessions ? "" : ":nosessions"}${includeReports ? "" : ":data"}:install-v${experimentMinimumInstallVersion(app.id) ?? "all"}${app.id === "poky" ? ":offer-merged-flows-us-hp-20261025" : app.id === "versy" ? ":yearly-recovery-prices-20261118:trial-maturity-v2:yearly-price-retirement-v1" : ":yearly-trial3-20261023"}:${app.id === "poky" ? "keyword-cohorts-v2" : "keyword-cohorts-v3-matched-roas"}${versyDetail ? ":note-languages-v2:meta-onboarding" : ""}${includeCountries ? ":monthly-country-picker-v1" : ""}`;
   const iosLearnDetail = versyDetail && app.platform === "ios";
   const previousIosDetailRevision = ":spain-brazil-country-picker-v1:widget-learn-v2";
-  const detailRevision = iosLearnDetail ? `${previousIosDetailRevision}:experiments-d8-v2`
+  const detailRevision = iosLearnDetail ? `${previousIosDetailRevision}:experiments-d8-v2:spain-recovery-v1`
     : versyDetail ? ":spain-brazil-country-picker-v1:experiments-d8-v2"
     : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1"
     : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";

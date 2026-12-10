@@ -226,3 +226,13 @@ The Data report retains the original €49.99 cohort as a hatched row and exclud
 it from winner estimates and readiness. For migrated users, the row retains chains
 that started before reassignment, including later renewals and refunds. Users from
 that cohort do not also enter the active rows. The app release controls the split.
+
+## iOS Spain recovery pricing (December 10, 2026)
+
+Onboarding recovery and Daily Gift use the €19.99 yearly product for the Spanish
+App Store. Other storefronts use the standard recovery product with its local
+price. The fixed-offers report reads `recovery_price_rollout_*` and validates the
+rollout ID and product pair. Results start at the stored assignment time and
+include subsequent trial-free and main-offer purchase outcomes. The country
+filter uses install geography. Offer assignment uses the Apple storefront.
+The earlier randomized 50/50 recovery test keeps its own rows and timestamps.

@@ -9,6 +9,7 @@ import { observedExperimentRun } from "./experiment-run";
 export type VersyYearlyPriceComparison = PaywallCohortComparison & {
   current: PaywallCohortComparison;
   recovery: PaywallCohortComparison;
+  recoveryRollout: PaywallCohortComparison | null;
   rollout: PaywallCohortComparison;
 };
 
@@ -29,6 +30,10 @@ export const VERSY_RECOVERY_PRICES = [
   { key: "eur_19_99", label: "€19.99/year", productID: "com.arthurbuildsstuff.bible.YearlyDiscount" },
   { key: "eur_24_99", label: "€24.99/year", productID: "com.arthurbuildsstuff.bible.yearly_2999" },
 ] as const;
+const recoveryRollouts = {
+  versy_recovery_price_spain_1999_v3: VERSY_RECOVERY_PRICES[0].productID,
+  versy_recovery_price_fixed_2499_v2: VERSY_RECOVERY_PRICES[1].productID,
+} as const;
 
 function currentYearlyPriceAssignment(values: PriceAttributes): PriceAssignment | null {
   if (values?.versy_tracking_environment !== "production") return null;
@@ -52,6 +57,13 @@ export function isVersyRecoveryPriceAssignment(values: Record<string, string> | 
     && VERSY_RECOVERY_PRICES.some((price) => price.productID === values.recovery_price_product_id);
 }
 
+function recoveryRolloutAssignment(values: PriceAttributes): PriceAssignment | null {
+  if (values?.versy_tracking_environment !== "production") return null;
+  const { recovery_price_rollout_id: rollout, recovery_price_rollout_product_id: productID } = values;
+  if (!Object.hasOwn(recoveryRollouts, rollout) || recoveryRollouts[rollout as keyof typeof recoveryRollouts] !== productID) return null;
+  return { productID, assignedAt: Number(values.recovery_price_rollout_assigned_at) };
+}
+
 export const VERSY_YEARLY_PRICE_EXPERIMENT = "versy_yearly_price_v3";
 export const VERSY_RETIRED_YEARLY_PRICE_EXPERIMENT = "versy_yearly_price_v4";
 export const VERSY_YEARLY_PRICES = [
@@ -73,6 +85,7 @@ export const VERSY_YEARLY_PRICE_ATTRIBUTE_KEYS = [
 ] as const;
 export const VERSY_RECOVERY_PRICE_ATTRIBUTE_KEYS = [
   "recovery_price_experiment_id", "recovery_price_product_id", "recovery_price_allocation", "recovery_price_assigned_at",
+  "recovery_price_rollout_id", "recovery_price_rollout_product_id", "recovery_price_rollout_assigned_at",
 ] as const;
 
 /** Saved fresh price assignments, never the purchased product, determine cohort membership. */
@@ -85,7 +98,7 @@ export function buildVersyYearlyPriceComparison(
 ): VersyYearlyPriceComparison {
   if (platform === "android") {
     const empty = { status: "empty" as const, rows: [], labels: {}, warnings: [] };
-    return { ...empty, rollout: empty,
+    return { ...empty, rollout: empty, recoveryRollout: null,
       current: priceComparison(installs, events, attributes, asOf, undefined, VERSY_ANDROID_YEARLY_PRICES, "yearly_price", VERSY_PRICE_TEST_START, platform),
       recovery: priceComparison(installs, events, attributes, asOf, undefined, VERSY_ANDROID_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START, platform),
     };
@@ -93,6 +106,7 @@ export function buildVersyYearlyPriceComparison(
   return {
     current: priceComparison(installs, events, attributes, asOf, currentYearlyPriceAssignment, VERSY_CURRENT_YEARLY_PRICES, "yearly_price", VERSY_PRICE_TEST_START),
     recovery: priceComparison(installs, events, attributes, asOf, scalarPriceAssignment(isVersyRecoveryPriceAssignment, "recovery_price"), VERSY_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START),
+    recoveryRollout: priceComparison(installs, events, attributes, asOf, recoveryRolloutAssignment, VERSY_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START),
     ...priceComparison(installs, events, attributes, asOf, scalarPriceAssignment(isVersyYearlyPriceAssignment), VERSY_YEARLY_PRICES),
     rollout: priceComparison(installs, events, attributes, asOf, scalarPriceAssignment(isVersyFixedYearlyPriceAssignment), [VERSY_FIXED_YEARLY_PRICE]),
   };

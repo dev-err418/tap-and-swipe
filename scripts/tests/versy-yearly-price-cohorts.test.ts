@@ -54,7 +54,7 @@ test("yearly and recovery D8 APPU use their independent assignment clocks", () =
   assert.match(renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report })), /D8 APPU/);
 });
 
-test("the iOS recovery card hatches only the retired price and preserves the A/B results", () => {
+test("iOS recovery shows the current storefront offers separately from the historical A/B results", () => {
   const rollout = {
     versy_tracking_environment: "production",
     recovery_price_rollout_id: "versy_recovery_price_fixed_2499_v2",
@@ -65,23 +65,34 @@ test("the iOS recovery card hatches only the retired price and preserves the A/B
     ["fixed", rollout],
     ["upgraded", { ...currentAssignment(0, 0), ...rollout }],
     ["original-24", currentAssignment(0, 1)],
+    ["spain", { ...currentAssignment(1, 0), ...rollout,
+      recovery_price_rollout_id: "versy_recovery_price_spain_1999_v3",
+      recovery_price_rollout_product_id: VERSY_RECOVERY_PRICES[0].productID,
+      recovery_price_rollout_assigned_at: String(start + day) }],
+    ["mismatched", { ...rollout, recovery_price_rollout_id: "versy_recovery_price_spain_1999_v3" }],
   ]);
   const installs = [...attributes.keys()].map((id) => install(id, "1.3.8"));
-  const events = [event("fixed"), event("upgraded", { isRefund: true, netProceeds: -5 })];
+  const events = [event("fixed"), event("upgraded", { isRefund: true, netProceeds: -5 }),
+    event("spain", { eventTs: start + day / 2, transactionId: "before-switch", originalTransactionId: "before-switch" }),
+    event("spain", { eventTs: start + 2 * day, netProceeds: 16 })];
   const report = buildVersyYearlyPriceComparison(installs, events, attributes, asOf);
-  assert.deepEqual(report.recovery.rows.map((row) => row.installs), [1, 1]);
+  assert.deepEqual(report.recovery.rows.map((row) => row.installs), [2, 1]);
   assert.equal(report.recovery.rows[0].conversions?.global.refunds, 1);
+  assert.deepEqual(report.recoveryRollout?.rows.map((row) => row.installs), [1, 2]);
+  assert.equal(report.recoveryRollout?.rows[0].conversions?.global.proceeds, 16);
   const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
-  assert.equal(html.match(/Recovery prices · A\/B test/g)?.length, 1);
-  assert.doesNotMatch(html, /Recovery price · €24\.99\/year/);
+  assert.match(html, /€19\.99\/year on the Spanish App Store/);
+  assert.equal(html.match(/Recovery prices · historical A\/B test/g)?.length, 1);
   const rows = [...html.matchAll(/<tr class="([^"]*)"><th scope="row"[^>]*>(€(?:19|24)\.99\/year)<span[^>]*title="([^"]+)"/g)];
   assert.deepEqual(rows.map(([, classes, price]) => [price, classes.includes("analytics-hatched-row")]), [
+    ["€19.99/year", false],
     ["€24.99/year", false],
     ["€19.99/year", true],
+    ["€24.99/year", true],
   ]);
   assert.ok(rows.every(([, , , tooltip]) => tooltip.startsWith("First recorded production entry")));
   const android = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report, platform: "android" }));
-  assert.doesNotMatch(android, /€24\.99 current|analytics-hatched-row/);
+  assert.doesNotMatch(android, /Spanish App Store|historical A\/B test|analytics-hatched-row/);
 });
 
 test("three main arms cross independently with both recovery arms without mixing historical assignments", () => {
@@ -111,7 +122,7 @@ test("three main arms cross independently with both recovery arms without mixing
   assert.equal(report.rollout.rows[0].installs, 1);
   assert.deepEqual(Object.values(report.current.labels), ["€39.99/year (7d)", "€44.99/year (7d)", "€49.99/year (7d)"]);
   const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
-  const mainIndex = html.indexOf("Yearly prices · A/B test"), recoveryIndex = html.indexOf("Recovery prices · A/B test");
+  const mainIndex = html.indexOf("Yearly prices · A/B test"), recoveryIndex = html.indexOf("Recovery prices · fixed offers");
   assert.ok(mainIndex >= 0 && recoveryIndex > mainIndex);
   assert.doesNotMatch(html, /Yearly price · historical fixed|Yearly prices · historical test/);
   for (const label of ["€44.99/year", "€19.99/year", "€24.99/year", "50/50 for new assignments"]) assert.ok(html.includes(label), label);
@@ -306,10 +317,10 @@ test("recovery cohorts keep overall outcomes without presenting main-offer trial
   assert.equal(metric.installPaid, 1); // The recovery purchase is immediately paid.
   assert.equal(metric.proceeds, 12);
   const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
-  const recovery = html.slice(html.indexOf("Recovery prices · A/B test"));
-  const main = html.slice(html.indexOf("Yearly prices · A/B test"), html.indexOf("Recovery prices · A/B test"));
+  const recovery = html.slice(html.indexOf("Recovery prices · historical A/B test"));
+  const main = html.slice(html.indexOf("Yearly prices · A/B test"), html.indexOf("Recovery prices · fixed offers"));
   assert.doesNotMatch(recovery, /Trial start|Trial → paid/);
-  assert.doesNotMatch(recovery, /historical 50\/50|no trial · all offers|Installed on v1\.2\.6\+|Since 20 Nov 2026/);
+  assert.match(recovery, /Historical 50\/50 · no trial · all offers/);
   assert.match(recovery, /Install → paid/);
   assert.match(recovery, /33\.3%/);
   assert.match(recovery, /\$4\.00/);
@@ -362,7 +373,7 @@ test("only the current price tests reset at the rollout boundary, including coun
     countries: [{ country: "FR", proceeds: 12 }] });
   assert.deepEqual(countries.slices.FR.yearlyPriceComparison, report);
   const html = renderToStaticMarkup(createElement(VersyYearlyPriceTable, { report }));
-  assert.equal((html.match(/dateTime="2026-11-20T00:00:00Z"/g) ?? []).length, 1);
-  assert.equal((html.match(/Since 20 Nov 2026, 00:00 UTC/g) ?? []).length, 1);
+  assert.equal((html.match(/dateTime="2026-11-20T00:00:00Z"/g) ?? []).length, 3);
+  assert.equal((html.match(/Since 20 Nov 2026, 00:00 UTC/g) ?? []).length, 3);
   assert.doesNotMatch(html, /Yearly price · historical fixed|Yearly prices · historical test/);
 });
