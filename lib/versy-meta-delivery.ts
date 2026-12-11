@@ -2,10 +2,12 @@ import "server-only";
 import { analyticsSnapshot } from "./analytics-snapshot";
 import { blendedCohortQuery } from "./versy-blended-cohorts";
 import { multiple, type TrendPoint } from "./versy-acquisition-report";
+import { VERSY_META_TRACKED_AD_SETS } from "./versy-meta-roas";
 
 export type Delivery = { day: string; cid: string; campaign: string; targetMarket: string; platform: string; spend: number; market?: string };
 export type Cohort = { day: string; country: string; installs: number; missing_money: number; booked: number };
 export type MetaDelivery = { totals: Delivery[]; markets: Delivery[]; metaThrough: string; verifiedAt: number };
+export type AdSetDelivery = { rows: { id: string; day: string; spend: number }[]; metaThrough: string; stale?: boolean };
 export const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
 
 export async function fetchDelivery(since: string, today: string) {
@@ -46,6 +48,33 @@ export async function fetchDelivery(since: string, today: string) {
   return analyticsSnapshot("versy-eur-meta-delivery-v1", async () => {
     const [totals, markets] = await Promise.all([load(false), load(true)]);
     return { totals, markets, metaThrough: today, verifiedAt: Date.now() };
+  }, { maxAgeMs: 300000 });
+}
+
+export async function fetchTrackedAdSetDelivery(since: string, today: string) {
+  const token = process.env.META_ACCESS_TOKEN?.trim();
+  return analyticsSnapshot("versy-meta-tracked-ad-set-spend-v1", async (): Promise<AdSetDelivery & { verifiedAt: number }> => {
+    if (!token) throw new Error("AppSprint Meta token unavailable");
+    const results = await Promise.all(VERSY_META_TRACKED_AD_SETS.map(async set => {
+      const url = new URL(`https://graph.facebook.com/v25.0/${set.id}/insights`);
+      url.search = new URLSearchParams({ fields: "date_start,campaign_id,adset_id,account_currency,spend", level: "adset",
+        time_increment: "1", limit: "100", time_range: JSON.stringify({ since, until: today }) }).toString();
+      const result = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(25000) });
+      if (!result.ok) throw new Error(`Meta ad set spend unavailable (HTTP ${result.status})`);
+      const page = await result.json() as { data?: { adset_id: string; campaign_id: string; account_currency: string; date_start: string; spend: string }[]; paging?: { next?: string } };
+      if (!Array.isArray(page.data) || page.paging?.next) throw new Error("Incomplete Meta ad set delivery");
+      const dates = new Set<string>();
+      return page.data.map(row => {
+        const day = row.date_start;
+        const spend = Number(row.spend);
+        if (row.adset_id !== set.id || row.campaign_id !== set.parentId || row.account_currency !== "EUR" ||
+            typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < since || day > today || dates.has(day) ||
+            row.spend == null || row.spend === "" || !Number.isFinite(spend) || spend < 0) throw new Error("Invalid Meta ad set spend");
+        dates.add(day);
+        return { id: set.id, day, spend };
+      });
+    }));
+    return { rows: results.flat(), metaThrough: today, verifiedAt: Date.now() };
   }, { maxAgeMs: 300000 });
 }
 

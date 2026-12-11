@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import plan from "@/content/versy/analytics-checks.json";
+import { getVersyAnalyticsChecks } from "@/lib/versy-analytics-checks";
 import { getMobileAppById, querySuperwall } from "@/lib/mobile-app-analytics";
 import { getVersyMetaRoas } from "@/lib/versy-meta-roas-server";
 import { getVersyProductReport } from "@/lib/versy-product-queries";
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return response({ error: "Invalid request" }, 400);
   try {
     switch (input.kind) {
-      case "plan": return response(plan);
+      case "plan": return response(getVersyAnalyticsChecks(Date.now()));
       case "report": return await analytics(input);
       case "note": {
         const sql = buildVersyNoteQuery(input.from, input.to);

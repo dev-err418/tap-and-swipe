@@ -5,7 +5,7 @@
       "id": "france-roas-2026-12-11",
       "checkAt": "2026-12-11T12:00:00Z",
       "title": "French acquisition ROAS",
-      "action": "Review the eight-day results for Nov 26–Dec 2. Compare the Widget and original ad sets alongside blended French ROAS before changing spend."
+      "action": "Review the Nov 26–Dec 2 French cohorts using fixed eight-day amounts from weeklyD8.rows.daily where available. Keep the separately reported blended booked ROAS labeled booked. Compare the Widget and original ad sets only when the report supports those exact IDs."
     },
     {
       "id": "france-note-first-d8-2026-12-11",
@@ -19,5 +19,11 @@
       "title": "Note vs No Note by country",
       "action": "Compare eight-day net proceeds per enrolled user, paid conversion, and paywall reach for Dec 3–6 cohorts by route in Spain, France, and other markets. Record the arm sizes and set the next review date if either arm is still too small."
     }
-  ]
+  ],
+  "dailyMetaRoas": {
+    "startsOn": "2026-12-12",
+    "time": "09:00",
+    "title": "Weekly Meta ROAS review",
+    "action": "Use read_versy_analytics_report with report roas, platform ios, period month. Use weeklyD8.weeks and weeklyD8.rows.weeks for complete Monday–Sunday Paris install cohorts. The annual trial is seven days. Weekly ROAS uses Meta spend in EUR and attributable Superwall net proceeds in the first eight days from install, with in-window refunds. Sum money before dividing. Compare the two mature weeks when attribution coverage is comparable. Watch the new FR iOS Initial Conv campaign and its FR v2 ad set, plus the ES v2 ad set under the existing ES campaign. Use exact IDs from the report. Flag dates still maturing or missing attribution without treating them as zero. Send Arthur one private update when a new week matures, the comparison changes materially, or data is unavailable. Skip duplicate status updates and leave spend unchanged."
+  }
 }

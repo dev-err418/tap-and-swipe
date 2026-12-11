@@ -13,6 +13,7 @@ import { marketCountryLabel } from "@/lib/analytics-markets";
 const euros = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const metaTime = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const reviewTime = new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
 const label = (day: string) => date.format(Date.parse(day));
 const cell = "whitespace-nowrap border-l border-t border-foreground/[0.06] px-3 py-2 text-right tabular-nums";
 const sticky = "sticky left-0 z-10 w-[clamp(9rem,32vw,17rem)] min-w-[clamp(9rem,32vw,17rem)] max-w-[clamp(9rem,32vw,17rem)] border-t border-foreground/[0.06] bg-card px-3 py-2 text-left";
@@ -105,12 +106,53 @@ function Matrix({ report, country, weekly }: { report: Report; country: string; 
   </DashboardCard>;
 }
 
+function MatureWeeklyRoas({ data, country }: { data: NonNullable<Report["weeklyD8"]>; country: string }) {
+  const rows = data.rows.filter(row => country === "all" || row.country === country);
+  const campaigns = rows.filter(row => row.type === "campaign");
+  const ordered = campaigns.flatMap(campaign => [campaign, ...rows.filter(row => row.parentId === campaign.id)]);
+  const title = "Mature weekly Meta ROAS";
+  return <DashboardCard title={title} contentClassName="pt-0">
+    <p className="mb-3 text-xs text-muted-foreground">
+      Monday–Sunday install cohorts in Paris. Each install has eight days of follow-up for seven-day trials to bill. ROAS uses attributable net proceeds and Meta spend.
+    </p>
+    {!ordered.length || !data.weeks.length ? <p role="status" className="py-2 text-sm text-muted-foreground">No mature campaign data for this market.</p> :
+      <div className="overflow-x-auto rounded-xl border border-foreground/[0.06]" role="region" aria-label={title} tabIndex={0}>
+        <table className="w-full border-separate border-spacing-0 text-xs">
+          <thead><tr className="bg-analytics-subtle">
+            <th scope="col" className="min-w-52 px-3 py-3 text-left font-medium">Campaign / ad set</th>
+            {data.weeks.map(week => <th scope="col" key={week.from} className={cn(cell, "min-w-32 border-t-0 font-medium text-muted-foreground")}>
+              {label(week.from)} – {label(week.through)}
+              {week.attributionGap && <span className="block text-[10px]">Attribution gap</span>}
+            </th>)}
+          </tr></thead>
+          <tbody>{ordered.map(row => {
+            const maturity = row.firstFullWeekMaturesAt;
+            const pending = maturity && maturity > data.asOf;
+            return <tr key={row.id}>
+              <th scope="row" title={row.id} className={cn("border-t border-foreground/[0.06] px-3 py-2 text-left font-medium", row.type === "ad_set" && "pl-6 font-normal")}>
+                {row.label}
+                {pending && <time className="block text-[10px] text-muted-foreground" dateTime={maturity}>First week matures {reviewTime.format(Date.parse(maturity))} Lisbon</time>}
+              </th>
+              {row.weeks.map((value, i) => <td key={data.weeks[i].from} className={cell}>
+                {value.roas == null ? "—" : value.roas.toFixed(2) + "×"}
+                {value.spendEur != null && value.spendEur > 0 && <span className="block text-[10px] text-muted-foreground">{
+                  value.proceedsEur == null ? "Proceeds unavailable" : euros.format(value.proceedsEur) + " proceeds"
+                } / {euros.format(value.spendEur)} spend</span>}
+              </td>)}
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>}
+  </DashboardCard>;
+}
+
 export function VersyMetaRoasTables({ report, country = "all" }: { report: Report; country?: string }) {
   return <div className="min-w-0 space-y-4">
     {report.metaUpdatedAt && <p className="text-right text-xs text-muted-foreground">
       {report.metaStale ? "Meta spend refresh delayed. Last verified " : "Meta spend updated "}
       <time dateTime={report.metaUpdatedAt}>{metaTime.format(new Date(report.metaUpdatedAt))} Paris</time>
     </p>}
+    {report.weeklyD8 && <MatureWeeklyRoas data={report.weeklyD8} country={country} />}
     <VersyBlendedRoasChart trend={report.trend[country] ?? []} />
     <Matrix report={report} country={country} weekly={false} /><Matrix report={report} country={country} weekly />
   </div>;

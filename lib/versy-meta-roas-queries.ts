@@ -7,12 +7,11 @@ export type CampaignTransaction = {
   campaignId: string; installDay: string; periodType: string | null; isRefund: number;
   proceeds: number | string | null; eventTs: number | string;
   attributionTs: number | string; insertedAt: number | string;
+  adSetId?: string; installTs?: number | string | null; occurredAt?: number | string | null;
 };
 
 /** A charge and its refund are separate money movements; repeated notifications are not. */
-export function campaignTransactionProceeds(rows: CampaignTransaction[], days: RoasDay[], asOf: number, markets: readonly RoasMarket[] = VERSY_META_MARKETS) {
-  const selectedDays = new Set(days.map((day) => day.date));
-  const selectedCampaigns = new Set(markets.flatMap((market) => market.campaigns.map((campaign) => campaign.id)));
+export function latestCampaignTransactions(rows: CampaignTransaction[], asOf: number) {
   const latest = new Map<string, CampaignTransaction>();
   for (const row of rows) {
     if (!row.id || !Number.isFinite(Number(row.eventTs)) || !Number.isFinite(Number(row.attributionTs))
@@ -24,8 +23,14 @@ export function campaignTransactionProceeds(rows: CampaignTransaction[], days: R
     if (!previous || Number(row.attributionTs) > Number(previous.attributionTs)
       || (Number(row.attributionTs) === Number(previous.attributionTs) && Number(row.insertedAt) > Number(previous.insertedAt))) latest.set(key, row);
   }
+  return latest.values();
+}
+
+export function campaignTransactionProceeds(rows: CampaignTransaction[], days: RoasDay[], asOf: number, markets: readonly RoasMarket[] = VERSY_META_MARKETS) {
+  const selectedDays = new Set(days.map((day) => day.date));
+  const selectedCampaigns = new Set(markets.flatMap((market) => market.campaigns.map((campaign) => campaign.id)));
   const data = new Map<string, Record<string, { y: number }>>();
-  for (const row of latest.values()) {
+  for (const row of latestCampaignTransactions(rows, asOf)) {
     if (!selectedDays.has(row.installDay) || !selectedCampaigns.has(row.campaignId)) continue;
     const refund = Boolean(Number(row.isRefund));
     const missingMoney = row.proceeds == null || row.proceeds === "";
@@ -42,6 +47,12 @@ export function campaignTransactionProceeds(rows: CampaignTransaction[], days: R
 
 export async function fetchVersyCampaignProceeds(apiKey: string, days: RoasDay[], to: string, request: typeof fetch = fetch,
   applicationId: 51393 | 58115 = 51393, markets: readonly RoasMarket[] = VERSY_META_MARKETS) {
+  const rows = await fetchVersyCampaignLedger(apiKey, days, to, request, applicationId);
+  return campaignTransactionProceeds(rows, days, Date.parse(to), markets);
+}
+
+export async function fetchVersyCampaignLedger(apiKey: string, days: RoasDay[], to: string, request: typeof fetch = fetch,
+  applicationId: 51393 | 58115 = 51393) {
   const startMs = parisDatetimeToDate(`${days[0].date}T00:00`).getTime(), asOf = Date.parse(to);
   if (!Number.isFinite(startMs) || !Number.isFinite(asOf) || asOf <= startMs) throw new Error("Invalid acquisition reporting window");
   const response = await request("https://api.superwall.com/v2/organizations/25476/query", {
@@ -49,7 +60,10 @@ export async function fetchVersyCampaignProceeds(apiKey: string, days: RoasDay[]
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: `SELECT id, name, originalTransactionId, transactionId,
         JSONExtractString(ifNull(userAttributes, ''), 'acquisition_campaign_id') AS campaignId,
+        JSONExtractString(ifNull(userAttributes, ''), 'acquisition_ad_set_id') AS adSetId,
         toString(toDate(installDate, 'Europe/Paris')) AS installDay, periodType, isRefund, proceeds,
+        toUnixTimestamp64Milli(installDate) AS installTs,
+        toUnixTimestamp64Milli(if(isRefund = 1, ts, purchasedAt)) AS occurredAt,
         toUnixTimestamp64Milli(ts) AS eventTs, toUnixTimestamp64Milli(attributionTs) AS attributionTs,
         toUnixTimestamp64Milli(insertedAt) AS insertedAt
         FROM open_revenue.attributed_events_by_ts_rep FINAL
@@ -63,5 +77,5 @@ export async function fetchVersyCampaignProceeds(apiKey: string, days: RoasDay[]
   const result = await response.json() as { data?: CampaignTransaction[]; rows?: number; exception?: string };
   if (result.exception || !Array.isArray(result.data) || result.rows !== result.data.length
     || result.data.length >= TRANSACTION_LIMIT) throw new Error("Incomplete acquisition transaction query");
-  return campaignTransactionProceeds(result.data, days, asOf, markets);
+  return result.data;
 }

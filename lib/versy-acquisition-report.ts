@@ -1,4 +1,5 @@
 import type { OrganicMetric, RoasDay } from "./versy-meta-roas";
+import type { VersyWeeklyMetaRoas } from "./versy-weekly-meta-roas";
 
 export type Campaign = { id: string; label: string; country: string; platform: string };
 export type Amounts = { spend: number | null; proceeds: number | null; organic?: number | null; spendIncomplete?: boolean };
@@ -12,6 +13,7 @@ export type Report = {
   metaStale?: boolean;
   trend: Record<string, TrendPoint[]>;
   tablesAvailable: boolean;
+  weeklyD8?: VersyWeeklyMetaRoas;
 };
 export const DAYS = 21;
 export const sumKnown = (values: (number | null | undefined)[]) =>
