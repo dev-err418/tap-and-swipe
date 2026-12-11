@@ -1,4 +1,5 @@
 import { VersyWidgetGuideExperimentCard } from "@/components/analytics/VersyWidgetGuideExperimentCard";
+import { VersyAnalyticsChecks } from "@/components/analytics/VersyAnalyticsChecks";
 import { getVersyWidgetGuideReport } from "@/lib/versy-widget-guide-experiment-queries";
 import VersyReleaseExperimentsPanel from "@/components/analytics/VersyReleaseExperimentsPanel";
 import { versyExperimentHistory } from "@/lib/versy-experiment-history";
@@ -150,6 +151,7 @@ export default async function AnalyticsPage({
   return (
     <main className="min-h-screen px-4 py-6 text-foreground sm:px-6 sm:py-8">
       <div className="mx-auto w-full min-w-0 max-w-6xl">
+        {detailApp === "versy" && platform !== "android" && <VersyAnalyticsChecks asOf={new Date().getTime()} />}
         {platform === "both" ? (
           <VersyBothAnalytics key={period} period={period} />
         ) : (

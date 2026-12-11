@@ -1,0 +1,23 @@
+{
+  "currentDecision": "Keep the iOS team-note split at 50/50 in Spain and other markets, and two-thirds Note in France. Spain’s older Widget cohorts earned more with the note. Newer cohorts had lower paywall reach and similar subscription starts. France’s historical results favor No Note, and other markets have no clear winner.",
+  "checks": [
+    {
+      "id": "france-roas-2026-12-11",
+      "checkAt": "2026-12-11T12:00:00Z",
+      "title": "French acquisition ROAS",
+      "action": "Review the eight-day results for Nov 26–Dec 2. Compare the Widget and original ad sets alongside blended French ROAS before changing spend."
+    },
+    {
+      "id": "france-note-first-d8-2026-12-11",
+      "checkAt": "2026-12-11T18:49:00Z",
+      "title": "First mature users in France’s note test",
+      "action": "Count users in each arm of the French restart who have eight full days of follow-up. Keep the split while the cohort fills in."
+    },
+    {
+      "id": "note-by-country-2026-12-15",
+      "checkAt": "2026-12-15T10:00:00Z",
+      "title": "Note vs No Note by country",
+      "action": "Compare eight-day net proceeds per enrolled user, paid conversion, and paywall reach for Dec 3–6 cohorts by route in Spain, France, and other markets. Record the arm sizes and set the next review date if either arm is still too small."
+    }
+  ]
+}
