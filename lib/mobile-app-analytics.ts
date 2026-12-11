@@ -1976,7 +1976,8 @@ export async function querySuperwall<T>(sql: string, organizationId: number, api
             : `Superwall query returned ${response.status}`,
         );
       }
-      const parsed = JSON.parse(body) as { data?: T[] };
+      const parsed = JSON.parse(body) as { data?: T[]; exception?: string };
+      if (parsed.exception) throw new Error(`Superwall query failed: ${parsed.exception.slice(0, 240)}`);
       return parsed.data ?? [];
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));

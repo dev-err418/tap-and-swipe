@@ -3,9 +3,14 @@
   "name": "tap-and-swipe-analytics-refresh",
   "main": "worker.ts",
   "compatibility_date": "2026-10-11",
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": false,
   "preview_urls": false,
+  "routes": [{ "pattern": "versy-analytics-dot.glowdaily.app", "custom_domain": true }],
   "vars": { "ANALYTICS_ORIGIN": "https://tap-and-swipe.com" },
-  "triggers": { "crons": ["0,30 * * * *", "10,40 * * * *", "20,50 * * * *"] },
+  "triggers": { "crons": ["0,30 * * * *", "10,40 * * * *", "20,50 * * * *", "*/5 * * * *"] },
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "103699980e1444dcb40e49f490dfaa66" }],
+  "durable_objects": { "bindings": [{ "name": "VERSY_DOT_STATE", "class_name": "VersyDotReviews" }] },
+  "migrations": [{ "tag": "v1-versy-dot-reviews", "new_sqlite_classes": ["VersyDotReviews"] }],
   "observability": { "enabled": true }
 }

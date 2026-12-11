@@ -164,3 +164,31 @@ report output and does not block caching. Actual missing/failed/truncated source
 reports still fail refresh. Glow's trial comparison retains explicit query caps
 (5,000 starts and 100,000 activity rows), with an extra row to detect truncation;
 its original 300-start cap was below the production monthly cohort size.
+
+## Versy reviews in Dot
+
+The private Versy page and the scheduler use `content/versy/analytics-checks.json`.
+Use an ISO timestamp with an offset for each check and a stable ID. A changed
+deadline creates a new due event. Remove checks when they are completed. The
+Worker checks every five minutes and catches up on pending checks up to seven
+days late. It retries unsuccessful deliveries with the same event ID.
+
+Add **Versy Analytics** as a private ChatGPT MCP plugin at
+`https://versy-analytics-dot.glowdaily.app/mcp`. Choose OAuth and enable
+Client ID Metadata Documents. The connection code is stored in macOS Keychain
+under service `versy-analytics-dot`, account `codex`. Enter it on the Versy
+Analytics consent page. The Worker stores only its hash as
+`VERSY_DOT_CONNECT_SHA256`. Rotating the hash invalidates the consent grant and
+the event subscription.
+
+After connecting, tell Dot to subscribe to `versy.analytics.review.due`. Each
+event provides a `check_id`. Dot reads that check with
+`read_versy_review_plan`, uses the relevant report or Superwall query, and
+returns the result privately. Keep experiment, spend and price changes subject
+to the operator’s approval.
+
+The read-only tools use the server's Versy dashboard data and Superwall
+credentials. Ad hoc requests can select the iOS or Android app, dataset, date
+range, country and grouping. The server composes ClickHouse SQL for supported
+aggregate views. Note-test cohorts use a separate query based on the saved
+randomized assignments and install country.

@@ -1,6 +1,8 @@
 import { analyticsRefreshJobs, type AnalyticsApp } from "../../lib/analytics-refresh-jobs";
+import { type BridgeEnvironment, configuredOwner, reviewState } from "./versy-dot-events";
 
-type Environment = { ANALYTICS_ORIGIN: string; CRON_SECRET: string };
+export { VersyDotReviews } from "./versy-dot-events";
+const reviewSchedule = "*/5 * * * *";
 const schedules: Record<string, AnalyticsApp> = {
   "0,30 * * * *": "glow",
   "10,40 * * * *": "poky",
@@ -8,7 +10,20 @@ const schedules: Record<string, AnalyticsApp> = {
 };
 
 const worker = {
-  async scheduled(event: { cron: string }, env: Environment) {
+  async fetch(...args: Parameters<typeof import("./versy-dot").serveVersyDot>) {
+    const { serveVersyDot } = await import("./versy-dot");
+    return serveVersyDot(...args);
+  },
+  async scheduled(event: { cron: string }, env: BridgeEnvironment) {
+    if (event.cron === reviewSchedule) {
+      if (!configuredOwner(env)) return;
+      const state = reviewState(env);
+      if (!state) throw new Error("Versy review scheduler is not configured");
+      const response = await state.fetch("https://versy-dot.internal/due", { method: "POST" });
+      await response.arrayBuffer();
+      if (!response.ok) throw new Error("Versy review delivery will retry");
+      return;
+    }
     const appId = schedules[event.cron];
     if (!appId || !env.CRON_SECRET) throw new Error("Analytics scheduler is not configured");
     const origin = new URL(env.ANALYTICS_ORIGIN);

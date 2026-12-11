@@ -17,6 +17,7 @@
     "@aws-sdk/client-s3": "^3.1043.0",
     "@aws-sdk/lib-storage": "^3.1043.0",
     "@calcom/embed-react": "^1.5.3",
+    "@cloudflare/workers-oauth-provider": "^1.4.2",
     "@google-analytics/data": "^5.2.1",
     "@googleapis/docs": "^9.2.1",
     "@googleapis/drive": "^20.1.0",
@@ -57,6 +58,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
     "@tailwindcss/postcss": "^4",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^20",
