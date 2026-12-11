@@ -36,7 +36,8 @@ test("glow and versy journeys follow each onboarding variant", () => {
   assert.deepEqual(versy.variants.map((variant) => variant.key), ["bible_widget", "verso", "bible_widget_shorter", "bible_widget_learn", "scroll_the_bible", "scroll_the_bible_animations", "scroll_the_bible_videos"]);
   const [widget, verso, shorter, learn] = versy.variants;
   assert.equal(verso.steps[0].attribute, "versy_journey_verso_welcome_screen_seen");
-  assert.equal(verso.steps.filter((step) => !step.branch).length, 29);
+  assert.equal(verso.steps.filter((step) => !step.branch).length, 28);
+  assert.equal(verso.steps.find((step) => step.attribute.endsWith("verso_plan_screen_seen"))?.branch, true);
   assert.equal(verso.steps.find((step) => step.paywall)?.attribute, "versy_journey_verso_paywall_screen_seen");
   assert.equal(verso.steps.find((step) => step.attribute.endsWith("verso_teamNote_screen_seen"))?.branch, true);
   assert.deepEqual(verso.steps.slice(-6).map((step) => step.label), [

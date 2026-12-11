@@ -18,6 +18,8 @@ const experiments = {
   versy_bottom_tabs_v1: "control",
   versy_paywall_access_140_v1: "hard",
   versy_paywall_weekly_monthly_v1: "weekly",
+  versy_paywall_presentation_v1: "timeline",
+  versy_paywall_reminder_v1: "fixed_timing",
 };
 
 type Experiment = VersyReleaseReport["experiments"][number];
@@ -96,7 +98,7 @@ function ReleaseExperimentCard({ experiment, status }: { experiment: Experiment;
             <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-card px-4 py-4 font-medium">
               {row.label}<ExperimentRunBadge run={row.run} />
             </th>
-            <Value className="border-l border-foreground/[0.06]">{row.allocation}%</Value>
+            <Value className="border-l border-foreground/[0.06]">{row.allocation === 100 / 3 ? "33⅓%" : `${row.allocation}%`}</Value>
             <Value>{format(row.users)}</Value>
             <ArpuComparisonCells result={comparisons.find((result) => result.key === row.id)!} metric={metrics[index].metric}
               label={row.label} baselineLabel={baselineLabel} extent={extent} population="users" showGraph />

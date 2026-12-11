@@ -3,6 +3,8 @@ import { parsePaywallAttributes, type PaywallAttribute } from "./native-paywall-
 import { observedExperimentRun, type ExperimentRun } from "./experiment-run";
 
 export const VERSY_PAYWALL_ACCESS_EXPERIMENT = "versy_paywall_access_140_v1";
+export const VERSY_PAYWALL_PRESENTATION_EXPERIMENT = "versy_paywall_presentation_v1";
+export const VERSY_PAYWALL_REMINDER_EXPERIMENT = "versy_paywall_reminder_v1";
 export const VERSY_RELEASE_EXPERIMENTS = [
   {
     id: "versy_bottom_tabs_v1",
@@ -26,6 +28,24 @@ export const VERSY_RELEASE_EXPERIMENTS = [
     variants: [
       { id: "weekly", label: "Weekly · no trial", allocation: 50 },
       { id: "monthly", label: "Monthly · no trial", allocation: 50 },
+    ],
+  },
+  {
+    id: VERSY_PAYWALL_PRESENTATION_EXPERIMENT,
+    title: "Onboarding paywall flows",
+    variants: [
+      { id: "timeline", label: "Timeline", allocation: 25 },
+      { id: "centered_offer", label: "Centered offer", allocation: 25 },
+      { id: "subscriber_headline", label: "87% subscriber headline", allocation: 25 },
+      { id: "animated_scroll", label: "Animated Bible Scroll", allocation: 25 },
+    ],
+  },
+  {
+    id: VERSY_PAYWALL_REMINDER_EXPERIMENT,
+    title: "Trial reminder timing",
+    variants: [
+      { id: "fixed_timing", label: "Fixed reminder", allocation: 50 },
+      { id: "choose_timing", label: "Choose when to be reminded", allocation: 50 },
     ],
   },
 ] as const;

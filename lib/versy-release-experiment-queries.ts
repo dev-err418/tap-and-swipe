@@ -55,7 +55,7 @@ export async function getVersyReleaseReport(): Promise<VersyReleaseReport> {
     const asOf = Date.now();
     return { ...buildVersyReleaseReport([], null, asOf), status: "setup_required" };
   }
-  return analyticsSnapshot("versy-release-experiments:superwall:d8-v2", async () => {
+  return analyticsSnapshot("versy-release-experiments:superwall:d8-v4", async () => {
     const asOf = Date.now();
     try {
       const exposures = await loadExposures(asOf, superwall);

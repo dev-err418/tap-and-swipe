@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildVersyReleaseReport, RELEASE_EXPERIMENT_DAY as DAY, type ReleaseExposure, type ReleaseTransaction } from "../../lib/versy-release-experiments";
+import { buildVersyReleaseReport, RELEASE_EXPERIMENT_DAY as DAY, VERSY_PAYWALL_PRESENTATION_EXPERIMENT, type ReleaseExposure, type ReleaseTransaction } from "../../lib/versy-release-experiments";
+import { parseVersyReleaseAssignment, versyReleaseAttribute } from "../../lib/versy-release-assignment";
 
 const start = Date.UTC(2026, 11, 6);
 const layout = "versy_bottom_tabs_v1";
@@ -72,8 +73,39 @@ test("missing ledger preserves engagement and no exposure gives empty configured
   assert.equal(result.experiments[1].rows[1].sessionsPerUserDay, 2);
   const empty = buildVersyReleaseReport([], [], start);
   assert.equal(empty.status, "empty");
-  assert.deepEqual(empty.experiments.map(({ rows }) => rows.map(({ allocation }) => allocation)), [[70, 30], [50, 50], [50, 50]]);
+  assert.deepEqual(empty.experiments.map(({ rows }) => rows.map(({ allocation }) => allocation)),
+    [[70, 30], [50, 50], [50, 50], [25, 25, 25, 25], [50, 50]]);
   assert.ok(empty.experiments.every(({ rows }) => rows.every((row) => row.run === undefined)));
+});
+
+test("onboarding paywall presentation reads its own Superwall exposure and groups revenue separately", () => {
+  const experiment = VERSY_PAYWALL_PRESENTATION_EXPERIMENT;
+  const variants = ["timeline", "centered_offer", "subscriber_headline", "animated_scroll"];
+  const assignments = variants.map((variant, index) => {
+    const user = `reader-${index}`;
+    const record = {
+      schema: 1, environment: "production", experiment,
+      assignment: { variant, enrolledAt: start, firstSessionAt: start, sessions: 1 },
+    };
+    const parse = (environment: string) => parseVersyReleaseAssignment({
+      appUserId: user,
+      key: versyReleaseAttribute(experiment),
+      value: JSON.stringify({ ...record, environment }),
+    }, experiment, variants, start - DAY, start + 9 * DAY);
+    assert.equal(parse("development"), null);
+    assert.equal(parse("production")?.variant, variant);
+    return exposure(user, experiment, variant);
+  });
+  const report = buildVersyReleaseReport([
+    ...assignments, exposure("reader-1", paywall, "hard"),
+  ], [
+    tx("reader-0", "pre-exposure", start - 1, 50),
+    tx("reader-1", "annual", start + 7 * DAY, 25),
+  ], start + 9 * DAY);
+  const presentation = report.experiments.find(({ id }) => id === experiment);
+  assert.deepEqual(presentation?.rows.map(({ id, users, arpuD8 }) => [id, users, arpuD8]), [
+    ["timeline", 1, 0], ["centered_offer", 1, 25], ["subscriber_headline", 1, 0], ["animated_scroll", 1, 0],
+  ]);
 });
 
 test("pre-migration days do not count as inactive days in the Superwall session rate", () => {

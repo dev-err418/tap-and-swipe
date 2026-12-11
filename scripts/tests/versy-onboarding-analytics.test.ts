@@ -64,7 +64,7 @@ test("the iOS user journey shows Verso and keeps Full Learn unhatched", () => {
   }));
   const ios = render("ios");
   assert.match(ios, /id="versy-user-journey"/);
-  assert.match(ios, /New iOS installs · 50% Full · 35% Verso · 15% Shorter · Full Learn is retired/);
+  assert.match(ios, /New iOS installs · 33⅓% Full · 33⅓% Verso · 33⅓% Shorter · Full Learn is retired/);
   const funnelRows = [...ios.matchAll(/<tr class="([^"]*)"[^>]*><th scope="row"[^>]*><button[^>]*aria-label="View screens for ([^"]+)/g)];
   assert.deepEqual(funnelRows.map(([, classes, label]) => [label, classes.includes("analytics-hatched-row")]), [
     ["Bible Widget · Full", false],

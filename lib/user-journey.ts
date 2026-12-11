@@ -250,12 +250,12 @@ const VERSY_VERSO_STEPS = [
   ["faithHabit", "Faith practice"], ["challenge", "Spiritual challenge"], ["screenTime", "Screen time"],
   ["screenTimeSummary", "Screen-time summary"], ["bibleFrequency", "Bible reading frequency"], ["topics", "Topics"],
   ["encouragement", "Encouragement"], ["widget", "Widget preview"], ["profile", "Spiritual profile"],
-  ["readingTime", "Daily reading goal"], ["journey", "Journey introduction"], ["plan", "Starter plan"],
+  ["readingTime", "Daily reading goal"], ["journey", "Journey introduction"], ["plan", "Starter plan (historical)"],
   ["commitment", "Commitment (historical)"], ["dayOne", "Day one"], ["reviews", "Reviews"],
   ["teamNote", "Team note (optional)"], ["offer", "Premium introduction"], ["trialReminder", "Trial reminder"],
   ["paywall", "Paywall"], ["recovery", "Recovery offer"],
 ].map(([key, label]) => ({ attribute: `verso_${key}_screen_seen`, label,
-  ...(key === "paywall" ? { paywall: true } : {}), ...(["commitment", "teamNote", "recovery"].includes(key) ? { branch: true } : {}),
+  ...(key === "paywall" ? { paywall: true } : {}), ...(["plan", "commitment", "teamNote", "recovery"].includes(key) ? { branch: true } : {}),
 }));
 
 /** Poky's activeSequence; the animated intro is inserted just before the plan. */

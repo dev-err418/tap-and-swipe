@@ -17,12 +17,12 @@ export const VERSY_WIDGET_LEARN_ALLOCATION = VERSY_WIDGET_LEARN_ROUTES
 export const VERSY_VERSO_EXPERIMENT = "versy_onboarding_verso_v1";
 export const VERSY_VERSO_VARIANT = "verso";
 export const VERSY_VERSO_ROUTES = [
-  VERSY_WIDGET_LEARN_ROUTES[0],
-  { key: VERSY_VERSO_VARIANT, label: "Verso", shortLabel: "Verso", percent: 35 },
-  VERSY_WIDGET_LEARN_ROUTES[2],
+  { ...VERSY_WIDGET_LEARN_ROUTES[0], percent: 100 / 3 },
+  { key: VERSY_VERSO_VARIANT, label: "Verso", shortLabel: "Verso", percent: 100 / 3 },
+  { ...VERSY_WIDGET_LEARN_ROUTES[2], percent: 100 / 3 },
 ] as const;
 export const VERSY_VERSO_ALLOCATION = VERSY_VERSO_ROUTES
-  .map(({ shortLabel, percent }) => `${percent}% ${shortLabel}`).join(" · ");
+  .map(({ shortLabel }) => `33⅓% ${shortLabel}`).join(" · ");
 export const VERSY_WIDGET_ROUTES = [
   { key: "bible_widget", label: "Bible Widget · Full" },
   { key: "bible_widget_shorter", label: "Bible Widget · Shorter" },
