@@ -632,6 +632,8 @@ dashboard no longer queries the separate team note assignment attribute.
 
 ### Versy team note (`versy_paywall_note_v1`)
 
+Verso now participates in the existing French 2:1 and other-market 50/50 allocations. After Reviews, its note arm shows the shared team note. Both arms then show the shared trial introduction and reminder before the native Hard vs Soft paywall. Verso keeps its own placement and recovery reporting, and the dashboard includes it in both note-allocation tables.
+
 iOS 1.3.8 paused enrollment in France. The next iOS build restores the test on Full Widget, Full Widget Learn and Shorter Widget, with two-thirds assigned to note and one-third to control. Other markets keep the 50/50 test. Both French arms are active in Tap & Swipe. The retired iOS Scroll rows stay hatched with and without the note.
 
 The iOS User journey table hatches all three historical Scroll rows in every market view. Their results and screen previews remain available. New installs use `versy_onboarding_widget_learn_v2`, split 50% Full, 35% Full Learn and 15% Shorter. Incomplete Scroll onboarding resumes in Shorter Widget with its original assignment saved for reporting.

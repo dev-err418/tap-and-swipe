@@ -38,6 +38,10 @@ test("glow and versy journeys follow each onboarding variant", () => {
   assert.equal(verso.steps[0].attribute, "versy_journey_verso_welcome_screen_seen");
   assert.equal(verso.steps.filter((step) => !step.branch).length, 29);
   assert.equal(verso.steps.find((step) => step.paywall)?.attribute, "versy_journey_verso_paywall_screen_seen");
+  assert.equal(verso.steps.find((step) => step.attribute.endsWith("verso_teamNote_screen_seen"))?.branch, true);
+  assert.deepEqual(verso.steps.slice(-6).map((step) => step.label), [
+    "Reviews", "Team note (optional)", "Premium introduction", "Trial reminder", "Paywall", "Recovery offer",
+  ]);
   assert.deepEqual(learn.steps.slice(1, 5).map((step) => step.label), [
     "Bible reading experience", "Bible reading obstacle", "First topic", "Preferred study format",
   ]);

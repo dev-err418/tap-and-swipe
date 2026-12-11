@@ -123,7 +123,7 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
       ],
       notes: [
         `New iOS installs in every country use this split: ${VERSY_VERSO_ALLOCATION}. Incomplete Full Learn onboarding starts Verso, and the original assignment remains historical.`,
-        "On Full and Shorter in France, two-thirds see the team note after reviews and one-third skip it. The split is 50/50 outside France.",
+        "On Verso, Full, and Shorter in France, two-thirds see the team note after reviews and one-third skip it. The split is 50/50 outside France.",
       ],
     };
   }

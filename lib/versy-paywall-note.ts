@@ -4,7 +4,7 @@ import type { PaywallCohortComparison } from "./glow-paywall-cohort-comparisons"
 import type { MobileAppExperiment, MobileAppExperimentSlice, MobileAppExperimentVariant } from "./mobile-app-analytics";
 import { parseScalarAssignment, VERSY_ANDROID_NOTE_ATTRIBUTE, VERSY_ANDROID_NOTE_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
-import { VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
+import { VERSY_VERSO_VARIANT, VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
 import { observedExperimentRun } from "./experiment-run";
 
 export const VERSY_NOTE_EXPERIMENT = "versy_paywall_note_v1";
@@ -15,10 +15,14 @@ export const VERSY_NOTE_FLOWS = [
   { key: "bible_widget", label: "Bible Widget" },
   { key: "bible_widget_shorter", label: "Bible Short" },
   { key: VERSY_WIDGET_LEARN_VARIANT, label: "Full Learn" },
+  { key: VERSY_VERSO_VARIANT, label: "Verso" },
   { key: "scroll_the_bible", label: "Bible Scroll · Current" },
   { key: "scroll_the_bible_animations", label: "Bible Scroll · Animations" },
   { key: "scroll_the_bible_videos", label: "Bible Scroll · Videos" },
 ] as const;
+const VERSY_FRANCE_NOTE_FLOWS = VERSY_NOTE_FLOWS.filter(({ key }) =>
+  key === VERSY_VERSO_VARIANT || VERSY_WIDGET_LEARN_ROUTES.some((route) => route.key === key),
+);
 export type VersyNoteAssignment = {
   schema: 1; experiment: typeof VERSY_NOTE_EXPERIMENT | typeof VERSY_ANDROID_NOTE_EXPERIMENT; allocation: "20_80" | "50_50" | typeof FRANCE_NOTE_ALLOCATION;
   variant: "control" | "note"; flow: typeof VERSY_NOTE_FLOWS[number]["key"];
@@ -45,7 +49,7 @@ export function parseVersyNoteAssignment(values: Record<string, string> | undefi
       || !VERSY_NOTE_LANGUAGES.some((language) => language === r.language) || r.environment !== "production" || r.randomized !== true
       || !["hard", "dismissible"].includes(String(r.access)) || (platform === "ios" && (typeof r.yearlyProduct !== "string" || !r.yearlyProduct))
       || typeof r.assignedAt !== "number" || !Number.isFinite(r.assignedAt) || r.assignedAt <= 0 || r.assignedAt > asOf) return null;
-    if (r.allocation === FRANCE_NOTE_ALLOCATION && !VERSY_WIDGET_LEARN_ROUTES.some((route) => route.key === r.flow)) return null;
+    if (r.allocation === FRANCE_NOTE_ALLOCATION && !VERSY_FRANCE_NOTE_FLOWS.some(({ key }) => key === r.flow)) return null;
     for (const key of ["viewedAt", "continuedAt", "paywallViewedAt"]) {
       const t = r[key];
       if (t !== undefined && (typeof t !== "number" || !Number.isFinite(t) || t < r.assignedAt || t > asOf)) return null;
@@ -112,7 +116,7 @@ function buildNoteDay8(members: NoteMember[], events: Events, attributes: Map<st
     return [...rows, ...totals];
   };
   return { fiftyFifty: flowRows("50_50", VERSY_NOTE_FLOWS),
-    france: flowRows(FRANCE_NOTE_ALLOCATION, VERSY_NOTE_FLOWS.filter(({ key }) => VERSY_WIDGET_LEARN_ROUTES.some((route) => route.key === key))) };
+    france: flowRows(FRANCE_NOTE_ALLOCATION, VERSY_FRANCE_NOTE_FLOWS) };
 }
 
 /** Before/after image comparison among actual note viewers; never relabel on app upgrade. */
@@ -175,7 +179,7 @@ export function buildVersyNoteReport(installs: Install[], events: Events, attrib
       warnings: invalid ? [`${invalid} invalid team-note assignments were excluded.`] : [] };
   };
   const flowDefinitions = includeFlows && platform === "android"
-    ? VERSY_NOTE_FLOWS.filter(({ key }) => key !== VERSY_WIDGET_LEARN_VARIANT).slice(0, 3) : [];
+    ? VERSY_NOTE_FLOWS.filter(({ key }) => key !== VERSY_WIDGET_LEARN_VARIANT && key !== VERSY_VERSO_VARIANT).slice(0, 3) : [];
   return {
     imageVersions: buildVersyNoteImageComparison(installs, events, attributes, startMs, endMs, asOf, platform),
     overall: compare({ control: "Reviews → paywall · 50%", note: "Reviews → note → paywall · 50%" }, (r) => r.variant, "50_50"),
@@ -223,7 +227,7 @@ export function versyNoteExperiment(facts: Facts, asOf = Date.now(), platform: V
     subtitle: platform === "android" ? "50% with note · 50% without · reviews in both variants"
       : "France 2/3 with note · 1/3 without · 50/50 elsewhere",
     planningNote: platform === "android" ? "Includes Android users assigned at the reviews or trial introduction, including exits before the paywall."
-      : "France uses the 2:1 test on all three Widget routes. The overall 50/50 comparison includes earlier French assignments. Both comparisons include non-payers and dropouts. This card shows booked proceeds to date. Open Team note A/B test in Data for fixed day-eight results by flow.",
+      : "France uses the 2:1 test on Verso and the Widget routes. The overall 50/50 comparison includes earlier French assignments. Both comparisons include non-payers and dropouts. This card shows booked proceeds to date. Open Team note A/B test in Data for fixed day-eight results by flow.",
     variants: incomplete ? [] : variants(), languageVariants: incomplete ? {} : languageVariants, randomized: true, scoreMetrics: ["appu", "download_paid"],
     showDay8: platform === "android",
     showUsers: true, showInstalls: false, showTrials: true, showCompletion: true, completionLabel: "Reached paywall",

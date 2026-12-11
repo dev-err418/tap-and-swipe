@@ -251,10 +251,11 @@ const VERSY_VERSO_STEPS = [
   ["screenTimeSummary", "Screen-time summary"], ["bibleFrequency", "Bible reading frequency"], ["topics", "Topics"],
   ["encouragement", "Encouragement"], ["widget", "Widget preview"], ["profile", "Spiritual profile"],
   ["readingTime", "Daily reading goal"], ["journey", "Journey introduction"], ["plan", "Starter plan"],
-  ["commitment", "Commitment"], ["dayOne", "Day one"], ["reviews", "Reviews"],
-  ["offer", "Premium introduction"], ["paywall", "Paywall"], ["recovery", "Recovery offer"],
+  ["commitment", "Commitment (historical)"], ["dayOne", "Day one"], ["reviews", "Reviews"],
+  ["teamNote", "Team note (optional)"], ["offer", "Premium introduction"], ["trialReminder", "Trial reminder"],
+  ["paywall", "Paywall"], ["recovery", "Recovery offer"],
 ].map(([key, label]) => ({ attribute: `verso_${key}_screen_seen`, label,
-  ...(key === "paywall" ? { paywall: true } : {}), ...(key === "recovery" ? { branch: true } : {}),
+  ...(key === "paywall" ? { paywall: true } : {}), ...(["commitment", "teamNote", "recovery"].includes(key) ? { branch: true } : {}),
 }));
 
 /** Poky's activeSequence; the animated intro is inserted just before the plan. */
@@ -327,7 +328,7 @@ export function userJourneyDefinition(appId: "glow" | "poky" | "versy"): UserJou
       variantAttribute: "versy_onboarding_journey_variant",
       showEmptyVariants: true,
       cohortAttributes: { versy_onboarding_journey_schema: "2", versy_tracking_environment: "production" },
-      note: `New iOS installs use this split in every country: ${VERSY_VERSO_ALLOCATION}. The team-note experiment continues on Full and Shorter. Historical Full Learn and Scroll paths remain available.`,
+      note: `New iOS installs use this split in every country: ${VERSY_VERSO_ALLOCATION}. The team-note experiment runs on Verso, Full, and Shorter. Historical Full Learn and Scroll paths remain available.`,
       variants: [
         { key: "bible_widget", label: "Full", family: "Bible Widget", steps: VERSY_WIDGET_STEPS },
         { key: VERSY_VERSO_VARIANT, label: "Verso", steps: VERSY_VERSO_STEPS },
