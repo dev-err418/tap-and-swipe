@@ -170,7 +170,8 @@ const provider = new OAuthProvider<VersyDotEnvironment>({
         const handle = consent.handle.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
         consent.headers.set("content-type", "text/html; charset=utf-8");
         consent.headers.set("cache-control", "no-store");
-        consent.headers.set("content-security-policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'");
+        // Chromium also checks the destination of the 303 after the consent POST.
+        consent.headers.set("content-security-policy", `default-src 'none'; form-action 'self' ${redirectUri}; frame-ancestors 'none'`);
         consent.headers.set("referrer-policy", "same-origin");
         return asWorker(new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect Versy Analytics</title><main>
           <h1>Connect Versy Analytics to ChatGPT</h1>
