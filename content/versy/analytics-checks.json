@@ -20,10 +20,16 @@
       "action": "Compare eight-day net proceeds per enrolled user, paid conversion, and paywall reach for Dec 3–6 cohorts by route in Spain, France, and other markets. Record the arm sizes and set the next review date if either arm is still too small."
     },
     {
+      "id": "spain-ios-api-refunds-2026-12-27",
+      "checkAt": "2026-12-27T10:00:00Z",
+      "title": "Spain · Did iOS refunds fall after the API fix?",
+      "action": "Some Spanish networks blocked API requests or timed out. On Dec 12 we rerouted traffic for all app versions. API checks passed on 10 of 10 Spanish probes, up from 4. Compare Superwall refunds per paid transaction in Spain on iOS for Dec 13–26 vs Nov 28–Dec 11 UTC. Report counts, rates and the percentage-point change. Check for overlap with the 1.4.3 rollout and flag delayed refunds or incomplete data."
+    },
+    {
       "id": "spain-ios-143-refunds-2026-12-29",
       "checkAt": "2026-12-29T10:00:00Z",
       "title": "Spain · Do refunds fall after the Spanish update?",
-      "action": "Versy iOS 1.4.3 adds Spanish for Spain (es-ES). Does the refund rate in Spain fall when readers get local Spanish instead of Latin American Spanish? Compare Superwall refunds per paid transaction for the first 14 full UTC days after rollout with Nov 28–Dec 11. Report counts and the change in percentage points. Flag incomplete periods and allow for delayed refunds."
+      "action": "Versy iOS 1.4.3 adds Spanish for Spain (es-ES) in place of Latin American Spanish. Confirm rollout, then compare Spain’s Superwall refunds per paid transaction for the first 14 full UTC days after rollout with Nov 28–Dec 11. Report counts, rates and the change in percentage points. Flag incomplete periods and delayed refunds. The Dec 12 API fix also affected older versions, so we cannot attribute a change to the translation alone."
     }
   ],
   "dailyMetaRoas": {
