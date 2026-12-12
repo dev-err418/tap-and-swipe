@@ -1,5 +1,7 @@
 import { analyticsSnapshot } from "./analytics-snapshot";
 import "server-only";
+import { fetchActivationChart, type Activation } from "./versy-activation";
+import { activityWindow, loadVersyActivity, type VersyActivity } from "./versy-product-events";
 import { createHash } from "node:crypto";
 import { appAnalyticsPeriodRange } from "./app-analytics-time";
 import { versyClientEvents, versyStoreEvents, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
@@ -140,6 +142,38 @@ export async function fetchVersyAndroidJourneyScreens(start: Date, end: Date): P
 }
 
 export async function getVersyProductReport(period: VersyProductPeriod, platform: VersyAnalyticsPlatform = "ios"): Promise<VersyProductReport> {
+  if (platform !== "ios") return getLegacyProductReport(period, platform);
+  const key = process.env.SUPERWALL_VERSY_API_KEY?.trim();
+  const chart = (name: "funnels" | "retention") => analyticsSnapshot(
+    `versy-activation:ios:v1:${name}`, async () => {
+      if (!key) throw new Error("Missing Superwall credentials");
+      return fetchActivationChart(name, key);
+    }, { maxAgeMs: 600_000 });
+  const [history, activity, funnel, retention] = await Promise.allSettled([
+    getLegacyProductReport(period, platform),
+    analyticsSnapshot(`versy-activity:ios:v1:${period}`, async () => {
+      if (!key) throw new Error("Missing Superwall credentials");
+      const { querySuperwall } = await import("./mobile-app-analytics");
+      return loadVersyActivity(period, (sql) => querySuperwall(sql, 25476, key));
+    }, { maxAgeMs: 90_000 }),
+    chart("funnels"), chart("retention"),
+  ]);
+  if (history.status === "rejected" && activity.status === "rejected"
+    && funnel.status === "rejected" && retention.status === "rejected") throw history.reason;
+  const { since, before } = appAnalyticsPeriodRange(period);
+  const legacy = history.status === "fulfilled" ? history.value :
+    emptyVersyProductReport("unavailable", since, before, "Historical PostHog data is unavailable.");
+  const superwall: VersyActivity = activity.status === "fulfilled" ? activity.value :
+    { status: "unavailable", ...activityWindow(period), days: [], placements: [] };
+  const activation: Activation = {
+    status: funnel.status === "fulfilled" || retention.status === "fulfilled" ? "ready" : "unavailable",
+    funnel: funnel.status === "fulfilled" ? funnel.value.funnel : undefined,
+    retention: retention.status === "fulfilled" ? retention.value.retention : undefined,
+  };
+  return { ...legacy, superwall, activation };
+}
+
+async function getLegacyProductReport(period: VersyProductPeriod, platform: VersyAnalyticsPlatform): Promise<VersyProductReport> {
   const window = appAnalyticsPeriodRange(period);
   const start = new Date(Math.max(window.since.getTime(), FIRST_INSTRUMENTED_DAY.getTime()));
   const end = window.before;

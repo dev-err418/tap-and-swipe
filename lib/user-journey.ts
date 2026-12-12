@@ -219,6 +219,7 @@ const VERSY_WIDGET_STEPS: UserJourneyStep[] = [
   ["reviews", "Reviews"],
   ["teamNote", "Team note (optional)", true],
   ["premiumIntro", "Premium"],
+  ["animatedBenefits", "Animated benefits", true],
   ["trialReminder", "Trial reminder"],
   ["paywall", "Paywall"],
   ["recovery", "Recovery offer", true],
@@ -238,7 +239,7 @@ const VERSY_WIDGET_LEARN_STEPS = [
     ["bibleStudyFormat", "Preferred study format"],
     ["learnPlan", "Bible learning introduction"],
   ].map(([name, label]) => ({ attribute: `bible_widget_${name}_screen_seen`, label })),
-  ...["widget", "notifications", "notificationsDenied", "reviews", "teamNote", "premiumIntro", "trialReminder", "paywall", "recovery"]
+  ...["widget", "notifications", "notificationsDenied", "reviews", "teamNote", "premiumIntro", "animatedBenefits", "trialReminder", "paywall", "recovery"]
     .map((name) => VERSY_WIDGET_STEPS.find(({ attribute }) => attribute === `bible_widget_${name}_screen_seen`)!),
 ];
 
@@ -252,10 +253,10 @@ const VERSY_VERSO_STEPS = [
   ["encouragement", "Encouragement"], ["widget", "Widget preview"], ["profile", "Spiritual profile"],
   ["readingTime", "Daily reading goal"], ["journey", "Journey introduction"], ["plan", "Starter plan (historical)"],
   ["commitment", "Commitment (historical)"], ["dayOne", "Day one"], ["reviews", "Reviews"],
-  ["teamNote", "Team note (optional)"], ["offer", "Premium introduction"], ["trialReminder", "Trial reminder"],
+  ["teamNote", "Team note (optional)"], ["offer", "Premium introduction"], ["animatedBenefits", "Animated benefits"], ["trialReminder", "Trial reminder"],
   ["paywall", "Paywall"], ["recovery", "Recovery offer"],
 ].map(([key, label]) => ({ attribute: `verso_${key}_screen_seen`, label,
-  ...(key === "paywall" ? { paywall: true } : {}), ...(["plan", "commitment", "teamNote", "recovery"].includes(key) ? { branch: true } : {}),
+  ...(key === "paywall" ? { paywall: true } : {}), ...(["plan", "commitment", "teamNote", "animatedBenefits", "recovery"].includes(key) ? { branch: true } : {}),
 }));
 
 /** Poky's activeSequence; the animated intro is inserted just before the plan. */

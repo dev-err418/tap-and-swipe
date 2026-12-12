@@ -1,5 +1,28 @@
 # Versy product analytics in Tap & Swipe
 
+## iOS Product Analytics rollout · Dec 12, 2026
+
+At `/analytics?app=versy&platform=ios`, use the existing journey for screens by route and the new **Daily use & paywall upgrades** section for actions across all countries. Android keeps its existing reporting.
+
+### How counts survive the transition
+
+- iOS continues publishing schema-2 journey attributes and the native purchase ledger. It also registers schema-1 Product Analytics events through [Superwall's iOS SDK](https://superwall.com/docs/ios/quickstart/tracking-events). Keep the analytics placements out of paywall campaigns.
+- The journey keeps the original production enrollment and first-install filters. A fresh `versy_onboarding_started` can supply a missing enrollment. The saved assignment wins conflicts. Each `versy_onboarding_step_viewed` maps to the matching route and screen. Grouping by user before counting handles revisits, retries and dual writes. If the combined query fails, the dashboard retries the attribute query. Durable attributes retain earlier journeys beyond the recent event window. Keep these writes enabled.
+- Activity covers the selected period up to seven recent Paris dates, including partial days. Active counts the union of automatic sessions and home activity per user and day. Home and reading signals fire once per local device day. Reading means 30 consecutive seconds with the verse screen visible or completing a plan day. It is an engagement proxy. Saves, completed plan days, widget and notification opens and finishing onboarding require updated builds.
+- Paywall users are distinct per placement and action in this window. Combine first native views with new impressions and verified native purchases with upgrade events. A sealed gift is a reach. Revealing it counts as a view. A pending purchase keeps its original placement. Trials are included in upgrades. The known trial count covers explicit free trials on updated builds. The existing Apple transaction reports remain authoritative for paid conversions, refunds and proceeds.
+- The protected GET route at `/api/analytics/versy-product?platform=ios&period=week` adds `superwall` and `activation`. Each has its own status. Existing top-level fields, status, snapshot keys and per-user POST still describe PostHog. Legacy action aggregates have different definitions and no IDs for deduplication. Keep the dated history separate. Reports use independent caches. The server's Versy Superwall key needs warehouse query access and `charts:read`.
+
+### What to look at first
+
+1. Compare **Full**, **Shorter** and **Verso**. Check the first step where reach diverges, then inspect optional branches. A paywall impression and finishing onboarding are different events.
+2. The [Superwall funnel](https://superwall.com/docs/dashboard/product-analytics) follows start → finish → reading in order within seven days, over a rolling 30-day UTC window. Recent starters have less follow-up. The retention table counts reading on the exact first and seventh UTC days after completion. It pools eligible people across cohorts and excludes incomplete days.
+3. Compare the placement with the most verified upgrades to the one with the most checkout starts. Investigate `versy_checkout_result` by placement and result for pending, cancelled and failed attempts. A user's upgrade can occur after an earlier window's view.
+4. In Product Analytics, break down `versy_onboarding_step_viewed` by `step` within one `route`. Filter `first_visit = false` for repeat visits. Compare reading retention by onboarding route, home layout or access state. Check widget opens, verse swipes, saves, explanations and plan completions separately. Treat these comparisons as observational.
+
+### Rollout checks
+
+Deploy the dashboard and release the app independently. Verify Sandbox and production separately. Compare the same install cohorts before and after the change, then reconcile an approved test purchase by placement with the native record. Production activity can be present before the new event columns populate. A missing measurement is shown as a dash.
+
 ## iOS 1.4.0 experiments
 
 The Versy iOS analytics page and the authenticated mobile-app route report three independent experiments under the release comparisons. Home assigns 70% to Bottom tabs and 30% to Control at first Home exposure. The first onboarding paywall assigns 50% to Soft and 50% to Hard. Upgraders can enter the Home experiment. A user who already finished onboarding does not enter the onboarding paywall experiment. The splash is shared. The Soft arm can dismiss onboarding's primary paywall and recovery. Feature upgrade paywalls can be dismissed in either arm, and the feature stays locked until Premium is active.

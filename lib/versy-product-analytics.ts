@@ -141,6 +141,9 @@ export function trialComparison(starts: VersyTrialStart[], events: VersyTrialEve
 }
 
 export type VersyProductReport = {
+  /** Independent of the historical PostHog report and its status. */
+  superwall?: import("./versy-product-events").VersyActivity;
+  activation?: import("./versy-activation").Activation;
   snapshotUpdatedAt?: string;
   status: "ready" | "empty" | "unavailable" | "setup_required";
   asOf: string;

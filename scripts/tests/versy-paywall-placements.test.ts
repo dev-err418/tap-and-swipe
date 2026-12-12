@@ -14,7 +14,8 @@ test("lists configured placements and counts distinct viewers with a later purch
   });
   assert.equal(report.rows.find((row) => row.placement === "onboarding_bible_widget_shorter")?.viewed, 0);
   assert.equal(report.rows.find((row) => row.placement === "settings_upgrade")?.viewed, 1);
-  assert.equal(report.onboarding.length, 5);
+  assert.equal(report.onboarding.length, 6);
+  assert.equal(report.onboarding.find((row) => row.placement === "Verso onboarding")?.viewed, 0);
 });
 
 test("splits the two onboarding paywalls using saved assignment, including embedded views without a reach event", () => {

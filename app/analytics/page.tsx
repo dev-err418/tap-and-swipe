@@ -28,6 +28,7 @@ import {
   getSousouAnalytics,
   type MobileAppAnalytics,
 } from "@/lib/mobile-app-analytics";
+import VersyProductPanel from "@/components/analytics/VersyProductPanel";
 import AppOverviewPanel from "@/components/analytics/AppOverviewPanel";
 import type { CountryBreakdownData } from "@/components/analytics/DeferredCountryBreakdown";
 import AnalyticsPeriodSelect from "@/components/analytics/AnalyticsPeriodSelect";
@@ -696,6 +697,7 @@ async function AppDetail({
       <AppOverviewPanel
         releaseExperiments={appId === "versy" && platform === "ios" ? (
           <>
+            <VersyProductPanel key={period} period={period} />
             <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading Versy release experiments…</p>}>
               <VersyReleaseExperiments />
             </Suspense>

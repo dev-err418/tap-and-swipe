@@ -47,6 +47,7 @@ export function userJourneySql(
   end: string,
   byVersion = false,
   byCountry = false,
+  includeEvents = true,
 ) {
   const variantAttribute = definition.variantAttribute;
   const variantValues = definition.variants.map((variant) => variant.key);
@@ -78,9 +79,44 @@ export function userJourneySql(
       : "",
     ...valueRules.map((rule) => `(key = ${quote(rule.key!)} AND value IN (${rule.values!.map(quote).join(", ")}))`),
   ].filter(Boolean);
+  const merge = includeEvents && applicationId === 51393 && variantAttribute === "versy_onboarding_journey_variant";
+  const legacy = `SELECT appUserId, any(value) AS variant
+      FROM sw.user_attributes_rep FINAL
+      WHERE applicationId = ${applicationId}
+        AND isSandbox = 0
+        AND isDeleted = 0
+        AND ts < now()
+        AND key = ${quote(variantAttribute)}
+        AND value IN (${variants})
+      GROUP BY appUserId`;
+  // Keep the durable journey assignment when a user has data from both clients.
+  // Only a fresh entry event can enroll someone without a schema-2 assignment.
+  const eventScope = `FROM sw.events_rep
+      WHERE applicationId = 51393 AND isSandbox = 0 AND isDeleted = 0
+        AND ts > toStartOfHour(now() - INTERVAL 167 HOUR) AND ts < now()
+        AND JSONExtractInt(props, 'schema') = 1
+        AND JSONExtractString(props, 'onboarding_experiment') != 'versy_onboarding_widget_migrated_scroll_v1'
+        AND JSONExtractString(props, 'route') IN (${variants})`;
+  const enrollment = !merge ? legacy : `SELECT appUserId, argMin(route, priority) AS variant
+      FROM (
+        SELECT assigned.appUserId AS appUserId, assigned.variant AS route, 0 AS priority
+        FROM (${legacy}) AS assigned${trackingCohortJoin}
+        UNION ALL
+        SELECT appUserId, argMin(JSONExtractString(props, 'route'), ts) AS route, 1 AS priority
+        ${eventScope} AND name = 'versy_onboarding_started'
+        GROUP BY appUserId
+      )
+      GROUP BY appUserId`;
+  const eventSteps = !merge ? "" : `
+    UNION ALL
+    SELECT appUserId, concat('versy_journey_', multiIf(
+        eventRoute = 'verso', 'verso_', startsWith(eventRoute, 'scroll_the_bible'), 'scroll_bible_', 'bible_widget_'),
+        JSONExtractString(props, 'step'), '_screen_seen') AS key,
+      'true' AS value, JSONExtractString(props, 'route') AS eventRoute
+    ${eventScope} AND name = 'versy_onboarding_step_viewed'`;
   const stepFlags = [
     `'${ASSIGNED_KEY}'`,
-    ...screens.map((attribute) => `if(countIf(seen.key = ${quote(attribute)}) > 0, ${quote(attribute)}, '')`),
+    ...screens.map((attribute) => `if(countIf(seen.key = ${quote(attribute)}${merge ? " AND (seen.eventRoute = '' OR seen.eventRoute = cohort.variant)" : ""}) > 0, ${quote(attribute)}, '')`),
     ...suffixRules.map((rule) =>
       `if(cohort.variant = ${quote(rule.variant)} AND countIf(startsWith(seen.key, 'gp1_p_') AND endsWith(seen.key, ${quote(rule.suffix!)})) > 0, ${quote(rule.attribute)}, '')`),
     ...valueRules.map((rule) =>
@@ -96,7 +132,7 @@ export function userJourneySql(
     ? `HAVING ${installVersionPredicateSql("version", definition.minimumInstallVersion!)}`
     : "";
   return `
-SELECT variant, ${byVersion ? "version, " : ""}${byCountry ? "country, " : ""}step AS key, uniq(appUserId) AS users
+SELECT variant, ${byVersion ? "version, " : ""}${byCountry ? "country, " : ""}step AS key, ${merge ? "uniqExact" : "uniq"}(appUserId) AS users
 FROM (
   SELECT
     cohort.appUserId AS appUserId,
@@ -107,15 +143,7 @@ FROM (
   FROM (
     SELECT assigned.appUserId AS appUserId, assigned.variant AS variant${byVersion ? ", installs.version AS version" : ""}${byCountry ? ", installs.country AS country" : ""}
     FROM (
-      SELECT appUserId, any(value) AS variant
-      FROM sw.user_attributes_rep FINAL
-      WHERE applicationId = ${applicationId}
-        AND isSandbox = 0
-        AND isDeleted = 0
-        AND ts < now()
-        AND key = ${quote(variantAttribute)}
-        AND value IN (${variants})
-      GROUP BY appUserId
+      ${enrollment}
     ) AS assigned
     INNER JOIN (
       SELECT appUserId,
@@ -131,16 +159,16 @@ FROM (
       HAVING firstInstallDate >= toDateTime64('${start}', 6, 'UTC')
         AND firstInstallDate < toDateTime64('${end}', 6, 'UTC')
         ${installVersionFilter ? `AND ${installVersionFilter.replace(/^HAVING /, "")}` : ""}
-    ) AS installs ON installs.appUserId = assigned.appUserId${trackingCohortJoin}
+    ) AS installs ON installs.appUserId = assigned.appUserId${merge ? "" : trackingCohortJoin}
   ) AS cohort
   LEFT JOIN (
-    SELECT appUserId, key, value
+    SELECT appUserId, key, value${merge ? ", '' AS eventRoute" : ""}
     FROM sw.user_attributes_rep FINAL
     WHERE applicationId = ${applicationId}
       AND isSandbox = 0
       AND isDeleted = 0
       AND ts < now()
-      AND (${seenFilters.join(" OR ") || "0"})
+      AND (${seenFilters.join(" OR ") || "0"})${eventSteps}
   ) AS seen ON seen.appUserId = cohort.appUserId
   GROUP BY cohort.appUserId, cohort.variant${byVersion ? ", cohort.version" : ""}${byCountry ? ", cohort.country" : ""}
 )
@@ -163,9 +191,16 @@ export async function loadUserJourney(
   const definition = minimumInstallVersion ? { ...original, minimumInstallVersion: original.minimumInstallVersion
     && installVersionAtLeast(original.minimumInstallVersion, minimumInstallVersion) ? original.minimumInstallVersion : minimumInstallVersion } : original;
   try {
-    const rows = await query<{ variant: string; version?: string; country?: string; key: string; users: string | number }>(
-      userJourneySql(applicationId, definition, start, end, true, includeCountries),
+    const fetchRows = (includeEvents: boolean) => query<{ variant: string; version?: string; country?: string; key: string; users: string | number }>(
+      userJourneySql(applicationId, definition, start, end, true, includeCountries, includeEvents),
     );
+    let legacyOnly = false;
+    const rows = await fetchRows(true).catch((error) => {
+      if (appId !== "versy" || applicationId !== 51393) throw error;
+      legacyOnly = true;
+      return fetchRows(false);
+    });
+    if (legacyOnly) definition.note = "Product events unavailable. Showing saved screen history only. " + (definition.note ?? "");
     // Version groups are disjoint: sum counts to preserve the existing all-version view.
     const totals = new Map<string, { variant: string; key: string; users: number }>();
     const groups = new Map<string, { variant: string; key: string; users: number }[]>();

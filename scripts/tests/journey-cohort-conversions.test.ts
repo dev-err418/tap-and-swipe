@@ -4,13 +4,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import UserJourneyFunnel from "../../components/analytics/UserJourneyFunnel";
 import { journeyCohortAttributeKeys, withJourneyConversions } from "../../lib/journey-cohort-conversions";
-import { buildUserJourney, userJourneyDefinition } from "../../lib/user-journey";
+import { buildUserJourney, GLOW_NO_NOTE_ONBOARDING_INSTALL_VERSION, userJourneyDefinition } from "../../lib/user-journey";
 
 const day = 86_400_000;
 const start = Date.parse("2026-10-01T00:00:00Z");
 const end = start + 7 * day;
 const asOf = start + 20 * day;
-const install = (appUserId: string, installedAt = start) => ({ appUserId, installedAt, appVersion: "1.0" });
+const install = (appUserId: string, installedAt = start) => ({ appUserId, installedAt, appVersion: GLOW_NO_NOTE_ONBOARDING_INSTALL_VERSION });
 type Event = Parameters<typeof withJourneyConversions>[3][number];
 const event = (appUserId: string, overrides: Partial<Event> = {}): Event => ({
   appUserId, originalTransactionId: appUserId, transactionId: appUserId, name: "initial_purchase", periodType: "normal",
