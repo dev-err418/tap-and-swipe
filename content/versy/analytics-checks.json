@@ -18,6 +18,12 @@
       "checkAt": "2026-12-15T10:00:00Z",
       "title": "Note vs No Note by country",
       "action": "Compare eight-day net proceeds per enrolled user, paid conversion, and paywall reach for Dec 3–6 cohorts by route in Spain, France, and other markets. Record the arm sizes and set the next review date if either arm is still too small."
+    },
+    {
+      "id": "spain-ios-143-refunds-2026-12-29",
+      "checkAt": "2026-12-29T10:00:00Z",
+      "title": "Spain · Do refunds fall after the Spanish update?",
+      "action": "Versy iOS 1.4.3 adds Spanish for Spain (es-ES). Does the refund rate in Spain fall when readers get local Spanish instead of Latin American Spanish? Compare Superwall refunds per paid transaction for the first 14 full UTC days after rollout with Nov 28–Dec 11. Report counts and the change in percentage points. Flag incomplete periods and allow for delayed refunds."
     }
   ],
   "dailyMetaRoas": {
