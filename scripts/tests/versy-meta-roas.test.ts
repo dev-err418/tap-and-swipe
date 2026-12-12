@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { organicDays, roasDays, VERSY_META_BRAZIL_CAMPAIGN, VERSY_META_SPAIN_CAMPAIGN } from "../../lib/versy-meta-roas";
 import { buildMatrix, multiple, type Report } from "../../lib/versy-acquisition-report";
+import { buildVersyWeeklyMetaRoas } from "../../lib/versy-weekly-meta-roas";
 import { VersyMetaRoasTables } from "../../components/analytics/VersyMetaRoasTables";
 const now = new Date("2026-11-16T12:00:00Z"), days = roasDays(now), day = 86_400_000;
 
@@ -76,11 +77,13 @@ test("21-day tables group spend by country and calculate weekly returns from sum
     { id: "1", label: "FR - Android - Initial", country: "FR", platform: "android", values },
     { id: "2", label: "US - Retired", country: "US", platform: "ios", values: empty },
   ] };
+  report.weeklyD8 = buildVersyWeeklyMetaRoas({ asOf: now.getTime(), days, campaigns: report.campaigns, rates: {} });
   const weekly = buildMatrix(report, "all", true);
   assert.deepEqual(weekly.columns.map(c => c.pending), [false, false, true]);
   assert.deepEqual(weekly.groups.map(g => g.code), ["FR"]);
   assert.equal(multiple(weekly.total[0]), 175 / 110);
   const html = renderToStaticMarkup(createElement(VersyMetaRoasTables, { report }));
+  assert.doesNotMatch(html, /Mature weekly Meta ROAS/);
   assert.equal((html.match(/<table /g) ?? []).length, 2);
   assert.equal((html.match(/title="Highest campaign ROAS for this week"/g) ?? []).length, 2);
   for (const name of ["Blended ROAS", "Daily Meta ROAS", "Weekly Meta ROAS", "Total blended ROAS", "🇫🇷", "Android", "Unfinished", "analytics-hatched"]) assert.ok(html.includes(name), name);
