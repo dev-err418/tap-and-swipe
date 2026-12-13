@@ -1,4 +1,5 @@
 import { VERSY_VERSO_ALLOCATION, VERSY_VERSO_EXPERIMENT, VERSY_VERSO_ROUTES } from "./versy-onboarding-routes";
+import { JOURNAL_PRACTICE_ID } from "./journal-practice-analytics";
 import { GLOW_ONBOARDING_ID } from "./glow-onboarding-experience";
 import { GLOW_FRANCE_YEARLY_PRICES, GLOW_YEARLY_PRICE_EXPERIMENT } from "./native-paywall-allocation";
 import { POKY_OFFER_VARIANTS } from "./poky-onboarding-offer";
@@ -40,6 +41,13 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
           branches: GLOW_FRANCE_YEARLY_PRICES.map(({ id, price }) => ({
             id, label: price, percent: 100 / GLOW_FRANCE_YEARLY_PRICES.length,
           })),
+        },
+        {
+          id: JOURNAL_PRACTICE_ID, label: "Journal VS Practice", scope: "Affirmations and Daily", tone: "blue",
+          branches: [
+            { id: "journal", label: "Journal", percent: 30 },
+            { id: "practice", label: "Practice", percent: 70 },
+          ],
         },
       ],
       notes: [

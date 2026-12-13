@@ -1,6 +1,7 @@
 import type { ExperimentFlowNode } from "./app-experiment-flow";
 import type { MobileAppExperiment } from "./mobile-app-analytics";
 import type { NativePaywallReport } from "./native-paywall-analytics";
+import { JOURNAL_PRACTICE_ID } from "./journal-practice-analytics";
 import { GLOW_ONBOARDING_ID, GLOW_PAYWALL_FLOW_ID } from "./glow-onboarding-experience";
 
 const RECOVERY_ROLLOUT_ID = "poky-native-recovery";
@@ -26,6 +27,7 @@ export function experimentMapDetailTarget(node: ExperimentFlowNode, language?: s
   }
   const experimentId = node.cohortMetric?.experiment ?? node.experimentId ?? node.statsTarget?.experimentId;
   if (!experimentId) return null;
+  if (experimentId === JOURNAL_PRACTICE_ID) return { kind: "journal" as const, experimentId, language: "all" };
   return { kind: "experiment" as const,
     experimentId, language: [GLOW_ONBOARDING_ID, GLOW_PAYWALL_FLOW_ID].includes(experimentId) ? "all" : language ?? "all" };
 }

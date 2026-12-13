@@ -25,6 +25,8 @@ import type {
 import TrialCancelChart from "@/components/analytics/TrialCancelChart";
 import AppExperimentChecklist from "./AppExperimentChecklist";
 import AppNotesChart from "@/components/analytics/AppNotesChart";
+import JournalPracticePanel from "./JournalPracticePanel";
+import type { JournalPracticeReport } from "@/lib/journal-practice-analytics";
 import GlowPaywallCohortTables from "./GlowPaywallCohortTables";
 import VersyPaywallComparisonPanel from "./VersyPaywallComparisonPanel";
 import type { VersyPaywallComparison } from "@/lib/versy-paywall-comparison";
@@ -56,6 +58,7 @@ export default function AppOverviewPanel({
   trialCancelTiming = null,
   userJourney = null,
   paywallCohortComparisons = null,
+  journalPractice = null,
   yearlyPriceComparison = null,
   versyPaywallComparison = null,
   paywallFlowComparison = null,
@@ -83,6 +86,7 @@ export default function AppOverviewPanel({
   trialCancelTiming?: TrialCancelTiming | null;
   userJourney?: UserJourneyReport | null;
   paywallCohortComparisons?: GlowPaywallCohortComparisons | null;
+  journalPractice?: JournalPracticeReport | null;
   yearlyPriceComparison?: VersyYearlyPriceComparison | null;
   versyPaywallComparison?: VersyPaywallComparison | null;
   paywallFlowComparison?: PaywallCohortComparison | null;
@@ -187,6 +191,7 @@ export default function AppOverviewPanel({
         </DashboardCard> : null}
         <UserJourneyFunnel key={`${appId}:${country}`} appId={appId} platform={platform} report={selectedJourney} runSource={userJourney} windowLabel={windowLabel} funnelOnly />
         {releaseExperiments}
+        {appId === "glow" && platform === "ios" && country === "all" ? <JournalPracticePanel report={journalPractice} /> : null}
         {appId === "glow" && (country === "all" || country === "FR") ? <GlowPaywallCohortTables report={selectedGlowPaywalls} /> : null}
         {appId === "versy" ? <VersyYearlyPriceTable key={country} report={selectedYearlyPrices} runSource={yearlyPriceComparison} cohortLabel={comparisonLabel} platform={platform} /> : null}
         {appId === "versy" ? <VersyPaywallComparisonPanel key={`paywalls:${country}`} report={selectedVersyPaywalls} runSource={versyPaywallComparison} cohortLabel={comparisonLabel} platform={platform} country={country} /> : null}

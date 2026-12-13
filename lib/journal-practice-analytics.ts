@@ -1,5 +1,5 @@
-export const JOURNAL_PRACTICE_ID = "journal_vs_practice_v1";
-export const JOURNAL_PRACTICE_KEY = "gjp1_journal_vs_practice_v1";
+export const JOURNAL_PRACTICE_ID = "journal_vs_practice_v2";
+export const JOURNAL_PRACTICE_KEY = "gjp1_journal_vs_practice_v2";
 export const DAY_MS = 86_400_000;
 
 export type JournalPracticeAttribute = { appUserId: string; key: string; value: string };

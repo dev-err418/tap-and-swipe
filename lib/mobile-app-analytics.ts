@@ -15,6 +15,8 @@ import { analyticsSnapshot, type SnapshotMetadata } from "./analytics-snapshot";
 import { installCohortTrialSurvival } from "./install-cohort-trial-survival";
 import { onboardingSessionActivity } from "./onboarding-session-activity";
 import { versyOnboardingAudience, versyOnboardingPaywallReached } from "./versy-onboarding-analytics";
+import { loadJournalPractice } from "./journal-practice-queries";
+import type { JournalPracticeReport } from "./journal-practice-analytics";
 import { loadGlowOnboardingExperience } from "./glow-onboarding-experience-queries";
 import { GLOW_ONBOARDING_KEY, GLOW_ONBOARDING_COPY_KEY, GLOW_ONBOARDING_LEGACY_KEY, type GlowOnboardingReport } from "./glow-onboarding-experience";
 import "server-only";
@@ -199,6 +201,7 @@ export type MobileAppAnalytics = SnapshotMetadata & WithOfferBreakdown & {
   experiments: MobileAppExperiment[];
   trialCancelTiming?: TrialCancelTiming | null;
   nativePaywalls?: NativePaywallReport | null;
+  journalPractice?: JournalPracticeReport | null;
   onboardingExperience?: GlowOnboardingReport | null;
   userJourney?: UserJourneyReport | null;
   paywallCohortComparisons?: GlowPaywallCohortComparisons | null;
@@ -456,7 +459,7 @@ async function getSuperwallAppAnalytics(
   const previousIosDetailRevision = ":spain-brazil-country-picker-v1:widget-learn-v2";
   const detailRevision = iosLearnDetail ? `${previousIosDetailRevision}:experiments-d8-v2:spain-recovery-v1`
     : versyDetail ? ":spain-brazil-country-picker-v1:experiments-d8-v2"
-    : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1"
+    : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1:journal-practice-v2"
     : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";
   const snapshotKey = `mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`;
   return analyticsSnapshot(versyDetail ? `${snapshotKey}:variant-runs` : snapshotKey, () =>
@@ -534,7 +537,7 @@ async function loadSuperwallAppAnalytics(
     FROM (${revenueFactsQuery}) GROUP BY product FORMAT JSON`;
 
 
-  const [downloadResult, revenueResult, factsResult, paywallResult, journeyResult, onboardingExperienceResult, offerResult, keywordFactsResult] = await Promise.allSettled([
+  const [downloadResult, revenueResult, factsResult, paywallResult, journeyResult, onboardingExperienceResult, offerResult, keywordFactsResult, journalPracticeResult] = await Promise.allSettled([
     querySuperwall<{ bucket: string; downloads: string | number }>(
       downloadsQuery,
       app.organizationId,
@@ -577,6 +580,11 @@ async function loadSuperwallAppAnalytics(
     ) : Promise.resolve(null),
     includeCountries && app.id !== "poky" && !android ? loadAppFacts(app, clickhouseDate(new Date(keywordStartMs)),
       clickhouseDate(new Date(keywordEndMs)), keywordStartMs, keywordEndMs, false, false) : Promise.resolve(null),
+    // Activity uses assignment dates, including upgrades, independently of install cohorts.
+    includeCountries && app.id === "glow" && !android
+      ? loadJournalPractice(<T,>(sql: string) => querySuperwall<T>(sql, app.organizationId, app.apiKey),
+          app.applicationId, startMs, endMs)
+      : Promise.resolve(null),
   ]);
 
   if (downloadResult.status === "rejected") throw downloadResult.reason;
@@ -710,6 +718,7 @@ async function loadSuperwallAppAnalytics(
     retention,
     experiments: orderAppExperiments(app.id, experiments),
     trialCancelTiming,
+    journalPractice: journalPracticeResult.status === "fulfilled" ? journalPracticeResult.value : null,
     onboardingExperience: onboardingExperienceResult.status === "fulfilled" ? onboardingExperienceResult.value : {
       status: "unavailable", asOf: Date.now(), rows: [], warnings: ["Onboarding reporting is temporarily unavailable."],
     },

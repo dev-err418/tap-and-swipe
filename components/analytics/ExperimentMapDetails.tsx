@@ -1,4 +1,6 @@
 import { GLOW_ONBOARDING_ID, GLOW_PAYWALL_FLOW_ID, type GlowOnboardingReport } from "@/lib/glow-onboarding-experience";
+import JournalPracticePanel from "./JournalPracticePanel";
+import type { JournalPracticeReport } from "@/lib/journal-practice-analytics";
 import GlowPaywallFlowPanel from "./GlowPaywallFlowPanel";
 import GlowOnboardingExperiencePanel from "./GlowOnboardingExperiencePanel";
 import type { ExperimentFlowNode } from "@/lib/app-experiment-flow";
@@ -8,11 +10,13 @@ import { experimentMapDetailTarget, experimentMapPaywallGroup } from "@/lib/expe
 import AppExperimentCard from "./AppExperimentCard";
 import { NativePaywallResultsTable } from "./NativePaywallsPanel";
 
-export default function ExperimentMapDetails({ node, language, experiments, nativePaywalls, onboardingExperience = null }: {
+export default function ExperimentMapDetails({ node, language, experiments, nativePaywalls, journalPractice = null, onboardingExperience = null }: {
   node: ExperimentFlowNode; language?: string; experiments: MobileAppExperiment[];
+  journalPractice?: JournalPracticeReport | null;
   nativePaywalls: NativePaywallReport | null; onboardingExperience?: GlowOnboardingReport | null;
 }) {
   const target = experimentMapDetailTarget(node, language, nativePaywalls);
+  if (target?.kind === "journal") return <JournalPracticePanel report={journalPractice} />;
   if (target?.experimentId === GLOW_PAYWALL_FLOW_ID) return <GlowPaywallFlowPanel report={onboardingExperience?.paywallFlow ?? null} />;
   if (target?.experimentId === GLOW_ONBOARDING_ID) return <GlowOnboardingExperiencePanel report={onboardingExperience} />;
   if (target?.kind === "paywalls") {

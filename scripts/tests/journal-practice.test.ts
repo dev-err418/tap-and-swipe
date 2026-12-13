@@ -17,6 +17,13 @@ function attribute(id: string, overrides: Record<string, unknown> = {}): Journal
   }) };
 }
 
+test("the tabbed cohort excludes retired records even inside the selected dates", () => {
+  const old = { ...attribute("old", { experiment: "journal_vs_practice_v1" }), key: "gjp1_journal_vs_practice_v1" };
+  const report = buildJournalPracticeReport([old, attribute("new")], start, start + 1, start + DAY_MS);
+  assert.equal(report.rows[0].users, 1);
+  assert.deepEqual(report.warnings, []);
+});
+
 test("return retention includes non-returners and waits for the complete day window", () => {
   const data = [attribute("returns", { updatedAt: start + 7 * DAY_MS,
     days: { "0": { sessions: 1, opens: 0, active: true }, "7": { sessions: 1, opens: 0, active: true } } }), attribute("does-not-return")];
@@ -109,6 +116,7 @@ test("query filters sandbox and deletion and surfaces failures, never partial ze
   assert.equal(report.status, "empty");
   assert.match(sql, /applicationId = 54736 AND isSandbox = 0 AND isDeleted = 0/);
   assert.match(sql, /user_attributes_rep FINAL/);
+  assert.match(sql, /key = 'gjp1_journal_vs_practice_v2'/);
   const failed = await loadJournalPractice(async () => { throw new Error("offline"); }, 54736, start, start + 1);
   assert.equal(failed.status, "unavailable");
   assert.deepEqual(failed.rows, []);
@@ -133,7 +141,7 @@ test("activity tests share the regular A/B comparison charts and table without i
   const regular = renderToStaticMarkup(createElement(AppExperimentCard, {
     experiment: { id: "reference", title: "Reference", subtitle: "50/50", variants: [], scoreMetrics: [] },
   }));
-  for (const className of ["h-[46px]", "text-xs font-semibold text-black", "w-max min-w-full text-sm", "border-b border-black/10 text-left text-xs text-black/50"]) {
+  for (const className of ["w-max min-w-full text-sm", "border-b border-foreground/10 text-left text-xs text-muted-foreground"]) {
     assert.ok(html.includes(className));
     assert.ok(regular.includes(className));
   }

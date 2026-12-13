@@ -1,6 +1,6 @@
 # Native paywall analytics (Glow and Poky)
 
-Glow's separate [Journal VS Practice](journal-practice-experiment.md) activity experiment uses `gjp1_journal_vs_practice_v1`. It does not alter the paywall ledger or purchase attribution described here.
+Glow's separate [Journal VS Practice](journal-practice-experiment.md) activity experiment uses `gjp1_journal_vs_practice_v2`. It does not alter the paywall ledger or purchase attribution described here.
 
 ## Architecture and constraints
 

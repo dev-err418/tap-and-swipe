@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
       ...(widgetGuideExperiment ? { widgetGuideExperiment } : {}),
       countries: app.countries,
       nativePaywalls: app.nativePaywalls ?? null,
+      journalPractice: app.journalPractice ?? null,
       onboardingExperience: app.onboardingExperience ?? null,
       yearlyPriceComparison: app.yearlyPriceComparison ?? null,
       versyPaywallComparison: app.versyPaywallComparison ?? null,

@@ -11,13 +11,13 @@ import { NATIVE_PAYWALL_DEMO_REPORT, YEARLY_PRICE_DEMO_REPORT } from "../../lib/
 import type { MobileAppExperiment, MobileAppExperimentVariant } from "../../lib/mobile-app-analytics";
 import { buildGlowOnboardingReport, GLOW_ONBOARDING_ID } from "../../lib/glow-onboarding-experience";
 
-test("test cards open comparisons while the fixed Practice destination is non-interactive", () => {
+test("test cards open comparisons", () => {
   for (const app of ["glow", "poky"]) {
     for (const language of ["en", "es", "de", "fr"]) {
       const flow = appExperimentFlow(app, language)!;
       for (const node of flow.nodes) {
         const target = experimentMapDetailTarget(node, language);
-        if (node.kind === "start" || (app === "glow" && node.id === "home")) assert.equal(target, null);
+        if (node.kind === "start") assert.equal(target, null);
         else assert.ok(target, `${app}/${node.id}`);
       }
     }
@@ -60,16 +60,19 @@ test("branch summaries agree with weighted map APPU and reject incomplete cohort
   assert.doesNotMatch(html, /APPU D7/);
 });
 
-test("Glow map ends at Practice with no retired Journal comparison or detail dialog", () => {
+test("Glow activity branches open the same all-language v2 comparison", () => {
   const flow = appExperimentFlow("glow")!;
-  const node = flow.nodes.find((node) => node.id === "home")!;
-  assert.equal(node.label, "Practice");
-  assert.equal(node.detail, "Everyone");
-  assert.equal(experimentMapDetailTarget(node, "es"), null);
-  assert.ok(!flow.nodes.some((node) => node.id === "home-journal" || node.id === "home-practice"));
-  const html = renderToStaticMarkup(createElement(AppExperimentMap, { appId: "glow" }));
-  assert.match(html, /Practice/);
-  assert.doesNotMatch(html, /Journal VS Practice|Home button|home-journal|home-practice/);
+  for (const id of ["home", "home-journal", "home-practice"]) {
+    const node = flow.nodes.find((node) => node.id === id)!;
+    assert.deepEqual(experimentMapDetailTarget(node, "es"), {
+      kind: "journal", experimentId: "journal_vs_practice_v2", language: "all",
+    });
+    const html = renderToStaticMarkup(createElement(ExperimentMapDetails, {
+      node, language: "es", experiments: [], nativePaywalls: null, journalPractice: null,
+    }));
+    assert.match(html, /Journal VS Practice/);
+    assert.match(html, /Activity reporting is unavailable/);
+  }
 });
 
 test("missing paywall and experiment results show an empty state instead of another audience", () => {

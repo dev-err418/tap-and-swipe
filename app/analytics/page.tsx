@@ -738,6 +738,7 @@ async function AppDetail({
         trialCancelTiming={app.trialCancelTiming}
         userJourney={userJourney}
         paywallCohortComparisons={app.paywallCohortComparisons}
+        journalPractice={app.journalPractice}
         yearlyPriceComparison={app.yearlyPriceComparison}
         versyPaywallComparison={app.versyPaywallComparison}
         paywallFlowComparison={app.paywallFlowComparison}

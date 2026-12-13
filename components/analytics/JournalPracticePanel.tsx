@@ -9,8 +9,10 @@ function ReturnRate({ metric }: { metric: ReturnMetric }) {
 }
 
 export default function JournalPracticePanel({ report }: { report: JournalPracticeReport | null }) {
-  return <AppExperimentLayout title="Journal VS Practice" label="Journal VS Practice"
-    subtitle="30% Journal · 70% Practice">
+  return <AppExperimentLayout title="Journal VS Practice" label="Journal VS Practice">
+    <p className="px-4 pb-3 text-xs text-muted-foreground">30% Journal · 70% Practice · All languages · Assigned during the selected period</p>
+    {report?.status !== "unavailable" && report?.warnings.map((warning) =>
+      <p key={warning} role="status" className="px-4 pb-3 text-sm">{warning}</p>)}
     {!report || report.status === "unavailable"
       ? <p role="status" className="px-4 py-4 text-sm text-muted-foreground">Activity reporting is unavailable. Refresh to retry.</p>
       : <>

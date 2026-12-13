@@ -63,11 +63,11 @@ function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
 }
 
 function glowFlow(map: AppExperimentMapDefinition): ExperimentFlow {
-  const [onboarding, prices] = map.tests;
+  const [onboarding, prices, activity] = map.tests;
   const nodes: ExperimentFlowNode[] = [
     { id: "start", x: 36, y: 168, width: 0, label: "Onboarding", kind: "start", tone: "blue" },
     { id: "standard", x: 414, y: 168, width: 208, label: "Trial introduction → reminder", tone: "neutral" },
-    { id: "home", x: 1010, y: 168, width: 140, label: "Practice", detail: "Everyone", tone: "neutral" },
+    { id: "home", x: 1010, y: 168, width: 140, label: "Main feature", detail: "After onboarding", tone: "neutral", statsTarget: { experimentId: activity.id } },
   ];
   const edges: ExperimentFlowEdge[] = [];
   onboarding.branches.forEach((branch, index) => {
@@ -81,8 +81,14 @@ function glowFlow(map: AppExperimentMapDefinition): ExperimentFlow {
     edges.push({ from: "standard", to: branch.id, label: formatPaywallAllocation(branch.percent) });
     edges.push({ from: branch.id, to: "home" });
   });
-  return { width: 1186, height: Math.max(...nodes.map((node) => node.y)) + 64, nodes, edges,
-    stages: [{ x: 140, label: "Onboarding" }, { x: 414, label: "Trial setup" }, { x: 730, label: "Yearly price · France" }, { x: 1010, label: "Practice" }],
+  activity.branches.forEach((branch, index) => {
+    const id = `home-${branch.id}`;
+    nodes.push({ id, x: 1260, y: 112 + index * 112, width: 168,
+      label: branch.label, tone: activity.tone, experimentId: activity.id, variantId: branch.id });
+    edges.push({ from: "home", to: id, label: formatPaywallAllocation(branch.percent) });
+  });
+  return { width: 1464, height: Math.max(...nodes.map((node) => node.y)) + 64, nodes, edges,
+    stages: [{ x: 140, label: "Onboarding" }, { x: 414, label: "Trial setup" }, { x: 730, label: "Yearly price · France" }, { x: 1260, label: activity.label }],
     notes: map.notes };
 }
 

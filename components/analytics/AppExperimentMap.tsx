@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import ExperimentMapDetails from "./ExperimentMapDetails";
 import { experimentMapDetailTarget, experimentMapPaywallGroup } from "@/lib/experiment-map-details";
+import { JOURNAL_PRACTICE_ID, type JournalPracticeReport } from "@/lib/journal-practice-analytics";
 import { GLOW_ONBOARDING_ID, GLOW_PAYWALL_FLOW_ID, type GlowOnboardingReport } from "@/lib/glow-onboarding-experience";
 import { DashboardCard } from "@/components/analytics/DashboardCard";
 import { appExperimentFlow, type ExperimentFlowEdge, type ExperimentFlowNode } from "@/lib/app-experiment-flow";
@@ -42,11 +43,13 @@ export default function AppExperimentMap({
   appId,
   experiments = [],
   nativePaywalls = null,
+  journalPractice = null,
   onboardingExperience = null,
 }: {
   appId: string;
   experiments?: MobileAppExperiment[];
   nativePaywalls?: NativePaywallReport | null;
+  journalPractice?: JournalPracticeReport | null;
   onboardingExperience?: GlowOnboardingReport | null;
 }) {
   const defaultLanguage = appId === "poky" ? "es" : "en";
@@ -186,13 +189,18 @@ export default function AppExperimentMap({
               : null;
             const cohortComplete = cohortSource && !cohortSource.paidUsersOnly
               && node.cohortMetric?.variants.every((key) => cohortSource.variants.some((variant) => variant.key === key));
-            const users = isOnboardingExperience ? onboardingMetric?.users
+            const isActivity = node.experimentId === JOURNAL_PRACTICE_ID;
+            const activity = isActivity && journalPractice?.status === "ready"
+              ? journalPractice.rows.find((row) => row.variant === node.variantId) : undefined;
+            const users = isActivity ? activity?.users : isOnboardingExperience ? onboardingMetric?.users
               : cohortComplete ? cohortMetric?.users
               : showsPaywallMetrics ? paywallMetric?.users
                 : experimentMetricKey ? experimentUsers.get(experimentMetricKey) : undefined;
             const label = users == null ? node.label : `${node.label} (${users.toLocaleString("en-US")})`;
             const isBest = isExperimentBest || (bestPathNodeIds.has(node.id) && (paywallMetric?.isBest === true || cohortMetric?.isBest === true));
-            let cardDetail = isOnboardingExperience
+            let cardDetail = isActivity
+                ? activity?.d7.rate == null ? undefined : `D7 return ${(activity.d7.rate * 100).toFixed(1)}%`
+                : isOnboardingExperience
                 ? flowReport?.status === "ready" ? `APPU ${formatAppu(onboardingMetric?.arpu)}`
                   : flowReport?.status === "unavailable" ? "Stats unavailable" : node.detail
                 : node.cohortMetric
@@ -284,7 +292,7 @@ export default function AppExperimentMap({
         <DialogDescription className="sr-only">{activeTarget?.language === "all" ? "All languages" : LANGUAGE_LABELS[activeTarget?.language ?? ""] ?? activeTarget?.language}</DialogDescription>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 pt-10 scrollbar-none [&_.overflow-x-auto]:scrollbar-none">
           {activeNode && <ExperimentMapDetails key={`${activeNode.id}-${selectedLanguage}`} node={activeNode} language={selectedLanguage}
-            experiments={visibleExperiments} nativePaywalls={nativePaywalls} onboardingExperience={onboardingExperience} />}
+            experiments={visibleExperiments} nativePaywalls={nativePaywalls} journalPractice={journalPractice} onboardingExperience={onboardingExperience} />}
         </div>
       </DialogContent>
     </Dialog>

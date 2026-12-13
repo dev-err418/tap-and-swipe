@@ -40,11 +40,11 @@ test("every configured audience has a complete, valid allocation", () => {
   }
 });
 
-test("Glow configures one onboarding path and a three-way French price test", () => {
+test("Glow configures IAM, French pricing and the main feature split", () => {
   const map = appExperimentMap("glow")!;
   assert.deepEqual(map.tests[0].branches, [{ id: "iam", label: "IAM", percent: 100 }]);
-  assert.deepEqual(map.tests.map((experiment) => experiment.id), [GLOW_ONBOARDING_ID, "native_yearly_prices_v4"]);
-  assert.equal(appExperimentFlow("glow")?.nodes.find((node) => node.id === "home")?.label, "Practice");
+  assert.deepEqual(map.tests.map((experiment) => experiment.id), [GLOW_ONBOARDING_ID, "native_yearly_prices_v4", "journal_vs_practice_v2"]);
+  assert.equal(appExperimentFlow("glow")?.nodes.find((node) => node.id === "home")?.label, "Main feature");
   assert.deepEqual(map.tests[1].branches.map((branch) => branch.label), ["€34.99/year", "€39.99/year", "€44.99/year"]);
   assert.deepEqual(map.tests[1].branches.map((branch) => branch.percent), Array(3).fill(100 / 3));
   for (const branch of map.tests[1].branches) {
@@ -103,7 +103,7 @@ test("unsupported apps do not show invented experiments", () => {
 });
 
 test("active A/B counts exclude the fixed Poky plan design", () => {
-  assert.equal(activeABTestCount("glow"), 1);
+  assert.equal(activeABTestCount("glow"), 2);
   assert.equal(activeABTestCount("poky"), 3);
   assert.equal(activeABTestCount("versy"), 2);
 });
@@ -385,7 +385,8 @@ test("Glow uses IAM only and keeps historical onboarding results accessible", ()
   assert.deepEqual(flow.edges.filter((edge) => edge.from === "standard").map((edge) => edge.label), Array(3).fill("33.33%"));
   assert.ok(flow.nodes.every(({ id }) => !/note|versy_reminder/.test(id)));
   assert.ok(flow.nodes.every((node) => node.y + 40 < flow.height));
-  assert.deepEqual(flow.edges.filter((edge) => edge.from === "home"), []);
+  assert.deepEqual(flow.edges.filter((edge) => edge.from === "home").map(({ to, label }) => [to, label]),
+    [["home-journal", "30%"], ["home-practice", "70%"]]);
   assert.equal(flow.edges.filter((edge) => edge.to === "home").length, 3);
   assert.ok(flow.nodes.every((node) => node.x + node.width < flow.width));
   assert.ok(flow.nodes.every((node) => node.experimentId !== "journal_vs_practice_v1"));
