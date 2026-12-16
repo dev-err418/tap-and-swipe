@@ -8,6 +8,7 @@ import { observedExperimentRun } from "./experiment-run";
 
 export type VersyYearlyPriceComparison = PaywallCohortComparison & {
   current: PaywallCohortComparison;
+  annualByExperiment?: Record<string, PaywallCohortComparison>;
   recovery: PaywallCohortComparison;
   recoveryRollout: PaywallCohortComparison | null;
   rollout: PaywallCohortComparison;
@@ -95,6 +96,7 @@ export function buildVersyYearlyPriceComparison(
   attributes: Map<string, Record<string, string>>,
   asOf = Date.now(),
   platform: VersyAnalyticsPlatform = "ios",
+  splitAnnual = false,
 ): VersyYearlyPriceComparison {
   if (platform === "android") {
     const empty = { status: "empty" as const, rows: [], labels: {}, warnings: [] };
@@ -103,7 +105,21 @@ export function buildVersyYearlyPriceComparison(
       recovery: priceComparison(installs, events, attributes, asOf, undefined, VERSY_ANDROID_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START, platform),
     };
   }
+  // The combined report keeps the continuous price series. Lab runs need independent samples.
+  const annualByExperiment = splitAnnual ? Object.fromEntries(
+    [VERSY_THREE_ARM_YEARLY_PRICE_EXPERIMENT, VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT].map(id => {
+      const match = (values: PriceAttributes) => {
+        const assignment = currentYearlyPriceAssignment(values);
+        if (!assignment || !values) return null;
+        const original = assignment.retiredAt != null ? VERSY_THREE_ARM_YEARLY_PRICE_EXPERIMENT : values.yearly_price_experiment_id;
+        return original === id ? assignment : null;
+      };
+      const prices = id === VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT ? VERSY_CURRENT_YEARLY_PRICES.slice(0, 2) : VERSY_CURRENT_YEARLY_PRICES;
+      return [id, priceComparison(installs, events, attributes, asOf, match, prices, "yearly_price", VERSY_PRICE_TEST_START)];
+    })
+  ) : undefined;
   return {
+    annualByExperiment,
     current: priceComparison(installs, events, attributes, asOf, currentYearlyPriceAssignment, VERSY_CURRENT_YEARLY_PRICES, "yearly_price", VERSY_PRICE_TEST_START),
     recovery: priceComparison(installs, events, attributes, asOf, scalarPriceAssignment(isVersyRecoveryPriceAssignment, "recovery_price"), VERSY_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START),
     recoveryRollout: priceComparison(installs, events, attributes, asOf, recoveryRolloutAssignment, VERSY_RECOVERY_PRICES, "recovery_price", VERSY_PRICE_TEST_START),

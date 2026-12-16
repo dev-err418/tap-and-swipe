@@ -65,7 +65,8 @@ test("sealed reach, revealed views and gift money stay separate from onboarding 
 
 test("gift configuration remains a rollout and keeps the historical placement", () => {
   assert.equal(nativePaywallAllocation(experiment, "daily_gift|daily_gift", "daily_gift", "pt"), 100);
-  assert.equal(activeABTestCount("versy"), 1);
+  assert.equal(activeABTestCount("versy"), 2);
+  assert.deepEqual(appExperimentMap("versy")?.tests.map(t => t.id), ["versy_onboarding_verso_v1", "versy_paywall_note_v1"]);
   assert.ok(appExperimentMap("versy")?.notes.some((note) => note.includes(placement)));
   const report = summarizeVersyPlacements([], "2026-10-10", "2026-10-11");
   assert.ok(report.rows.some((row) => row.placement === placement));
@@ -78,6 +79,6 @@ test("the configured gift is visible before production records arrive without in
   const markup = renderToStaticMarkup(createElement(NativePaywallsPanel, { appId: "versy", report }));
   assert.match(markup, /Configured daily gift paywall/);
   assert.match(markup, /Brazilian Portuguese/);
-  assert.match(markup, /after the updated iOS app is released/);
+  assert.match(markup, /100% rollout/);
   assert.doesNotMatch(markup, /\$0\.00/);
 });

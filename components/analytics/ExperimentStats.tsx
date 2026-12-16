@@ -68,16 +68,22 @@ export default function ExperimentStats({
   );
 }
 
-export function ReadinessIndicator({ readiness }: { readiness: ExperimentReadiness }) {
+export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWeek = false }: {
+  readiness: ExperimentReadiness;
+  sampleOnly?: boolean;
+  waitingForWeek?: boolean;
+}) {
   const [tooltip, setTooltip] = useState<{ x: number; y: number } | null>(null);
-  const label = readiness.status === "decisive" ? "Decisive"
+  const label = waitingForWeek ? "Waiting for seven full days after first exposure"
+    : sampleOnly && readiness.required != null ? (readiness.remaining ? "Collecting eligible samples" : "Sample target reached")
+    : readiness.status === "decisive" ? "Decisive"
     : readiness.status === "inconclusive" ? "Inconclusive"
       : readiness.status === "collecting" ? "Collecting data"
         : "Planning pending";
   const statusColor = readiness.status === "decisive" ? WIN_COLOR
     : readiness.status === "inconclusive" ? LOSE_COLOR
       : "var(--muted-foreground)";
-  const ringColor = readiness.status === "decisive" ? WIN_COLOR : LOSE_COLOR;
+  const ringColor = (sampleOnly ? readiness.remaining === 0 : readiness.status === "decisive") ? WIN_COLOR : LOSE_COLOR;
   const completion = readiness.estimatedCompletionAt
     ? `around ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "Europe/Paris" }).format(new Date(readiness.estimatedCompletionAt))}`
     : readiness.estimatedDaysRemaining != null && readiness.estimatedDaysRemaining > 0
@@ -85,12 +91,13 @@ export function ReadinessIndicator({ readiness }: { readiness: ExperimentReadine
       : readiness.estimatedDaysRemaining === 0 ? "target reached" : null;
 
   const reportedProgress = readiness.progress == null ? 0 : Math.max(0, readiness.progress);
-  const ringProgress = Math.min(1, reportedProgress);
+  const ringProgress = Math.min(sampleOnly && readiness.remaining ? .99 : 1, reportedProgress);
+  const shownPercent = Math.round((sampleOnly ? ringProgress : reportedProgress) * 100);
   const radius = 8;
   const circumference = 2 * Math.PI * radius;
   const ariaLabel = readiness.required == null
     ? `${label}. ${readiness.reason ?? "Sample target unavailable."}`
-    : `${label}. ${Math.round(reportedProgress * 100)}% of the total participant target: ${formatCount(readiness.observed)} of ${formatCount(readiness.required)} participants.${readiness.remaining ? ` ${formatCount(readiness.remaining)} more needed in underfilled variants.` : ""}`;
+    : `${label}. ${shownPercent}% of the total participant target: ${formatCount(readiness.observed)} of ${formatCount(readiness.required)} participants.${readiness.remaining ? ` ${formatCount(readiness.remaining)} more needed in underfilled variants.` : ""}`;
   const showFromFocus = (element: HTMLElement) => {
     const rect = element.getBoundingClientRect();
     setTooltip({ x: rect.left + rect.width / 2, y: rect.bottom });
@@ -107,8 +114,8 @@ export function ReadinessIndicator({ readiness }: { readiness: ExperimentReadine
       onFocus={(event) => showFromFocus(event.currentTarget)}
       onBlur={() => setTooltip(null)}
     >
-      <svg viewBox="0 0 22 22" className="size-[22px] -rotate-90" aria-hidden="true">
-        <circle cx="11" cy="11" r={radius} fill="none" stroke={ringColor} strokeOpacity="0.14" strokeWidth="3" />
+      <svg viewBox="0 0 22 22" className="size-[22px]" aria-hidden="true">
+        <circle cx="11" cy="11" r={radius} fill="none" stroke={ringColor} strokeOpacity={waitingForWeek ? .4 : .14} strokeWidth="3" />
         <circle
           cx="11"
           cy="11"
@@ -117,20 +124,24 @@ export function ReadinessIndicator({ readiness }: { readiness: ExperimentReadine
           stroke={ringColor}
           strokeWidth="3"
           strokeLinecap="round"
+          transform="rotate(-90 11 11)"
           strokeDasharray={circumference}
           strokeDashoffset={circumference * (1 - ringProgress)}
         />
+        {waitingForWeek && <path d="M11 7v4l3 2" fill="none" stroke="currentColor"
+          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
       </svg>
     </button>
     {tooltip && globalThis.document ? createPortal(
-      <ReadinessTooltip readiness={readiness} label={label} statusColor={statusColor} completion={completion} x={tooltip.x} y={tooltip.y} />,
+      <ReadinessTooltip readiness={readiness} percent={shownPercent} label={label} statusColor={statusColor} completion={completion} x={tooltip.x} y={tooltip.y} />,
       globalThis.document.body,
     ) : null}
   </>;
 }
 
-function ReadinessTooltip({ readiness, label, statusColor, completion, x, y }: {
+function ReadinessTooltip({ readiness, percent, label, statusColor, completion, x, y }: {
   readiness: ExperimentReadiness;
+  percent: number;
   label: string;
   statusColor: string;
   completion: string | null;
@@ -150,7 +161,7 @@ function ReadinessTooltip({ readiness, label, statusColor, completion, x, y }: {
   >
     <div className="font-semibold" style={{ color: statusColor }}>{label}</div>
     {readiness.required == null ? <p className="mt-1.5">{readiness.reason}</p> : <>
-      <p className="mt-1.5"><span className="font-medium tabular-nums text-foreground">{formatCount(readiness.observed)} / {formatCount(readiness.required)}</span> participants · {Math.round((readiness.progress ?? 0) * 100)}% of total target</p>
+      <p className="mt-1.5"><span className="font-medium tabular-nums text-foreground">{formatCount(readiness.observed)} / {formatCount(readiness.required)}</span> participants · {percent}% of total target</p>
       <p className="mt-1">{readiness.remaining != null && readiness.remaining > 0 ? `${formatCount(readiness.remaining)} more needed in underfilled variants · ` : ""}detects a {formatPercent(readiness.minimumDetectableEffect)} relative change at {formatPercent(readiness.confidenceLevel)} confidence / {formatPercent(readiness.power)} power</p>
       {completion ? <p className="mt-1 font-medium text-foreground">Projected: {completion}</p> : null}
     </>}

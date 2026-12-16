@@ -1,0 +1,216 @@
+[
+  {
+    "id": "versy_bottom_tabs_v1",
+    "title": "Bottom tabs vs Control",
+    "hypothesis": "Bottom tabs help readers return to more features.",
+    "exposure": "First Home appearance",
+    "field": "home_layout",
+    "variants": {
+      "bottom_tabs": 70,
+      "control": 30
+    },
+    "ios": {
+      "name": "homeLayout",
+      "ready": "2026-12-06",
+      "launched": "2026-12-07",
+      "plan": {
+        "control": "control",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.264775,
+        "source": "Bottom tabs control · 112 of 423 returned on D1"
+      }
+    },
+    "goal": "Retention"
+  },
+  {
+    "id": "versy_paywall_access_140_v1",
+    "title": "Soft vs Hard paywall",
+    "hypothesis": "Allowing dismissal changes subscription starts.",
+    "exposure": "First onboarding paywall",
+    "field": "paywall_access",
+    "variants": {
+      "soft": 50,
+      "hard": 50
+    },
+    "ios": {
+      "name": "paywallAccess",
+      "fallback": "hard",
+      "ready": "2026-12-06",
+      "launched": "2026-12-07",
+      "plan": {
+        "control": "soft",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.965012,
+        "variance": 25.13369,
+        "source": "Pooled annual price D8 proxy · 12584 mature ios users"
+      }
+    },
+    "android": {
+      "name": "Access",
+      "ready": "2026-12-12",
+      "launched": "2026-12-12",
+      "plan": {
+        "control": "soft",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.508045,
+        "variance": 16.060829,
+        "source": "Pooled annual price D8 proxy · 220 mature android users"
+      }
+    },
+    "goal": "APPU"
+  },
+  {
+    "id": "versy_paywall_weekly_monthly_v1",
+    "title": "Weekly vs Monthly",
+    "hypothesis": "Offering a monthly alternative changes plan uptake.",
+    "exposure": "Plan selector shown with both short-term products available",
+    "field": "billing_arm",
+    "variants": {
+      "weekly": 50,
+      "monthly": 50
+    },
+    "ios": {
+      "name": "paywallBillingPeriod",
+      "ready": "2026-12-06",
+      "launched": "2026-12-08",
+      "plan": {
+        "control": "weekly",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.965012,
+        "variance": 25.13369,
+        "source": "Pooled annual price D8 proxy · 12584 mature ios users"
+      }
+    },
+    "android": {
+      "name": "Billing",
+      "ready": "2026-12-12",
+      "launched": "2026-12-12",
+      "plan": {
+        "control": "weekly",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.508045,
+        "variance": 16.060829,
+        "source": "Pooled annual price D8 proxy · 220 mature android users"
+      }
+    },
+    "goal": "APPU"
+  },
+  {
+    "id": "versy_paywall_presentation_v1",
+    "title": "Onboarding paywall flows",
+    "hypothesis": "How the offer is presented affects subscription starts.",
+    "exposure": "First visible difference in the onboarding offer",
+    "field": "paywall_presentation",
+    "variants": {
+      "timeline": 25,
+      "centered_offer": 25,
+      "subscriber_headline": 25,
+      "animated_scroll": 25
+    },
+    "ios": {
+      "name": "paywallPresentation",
+      "ready": "2026-12-11",
+      "launched": "2026-12-12",
+      "plan": {
+        "control": "timeline",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.965012,
+        "variance": 25.13369,
+        "source": "Pooled annual price D8 proxy · 12584 mature ios users"
+      }
+    },
+    "android": {
+      "name": "Presentation",
+      "ready": "2026-12-12",
+      "launched": "2026-12-12",
+      "plan": {
+        "control": "timeline",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.508045,
+        "variance": 16.060829,
+        "source": "Pooled annual price D8 proxy · 220 mature android users"
+      }
+    },
+    "goal": "APPU"
+  },
+  {
+    "id": "versy_paywall_reminder_v1",
+    "title": "Trial reminder timing",
+    "hypothesis": "Choosing a reminder time increases trial uptake.",
+    "exposure": "Eligible trial reminder screen",
+    "field": "paywall_reminder",
+    "variants": {
+      "fixed_timing": 50,
+      "choose_timing": 50
+    },
+    "ios": {
+      "name": "paywallReminder",
+      "ready": "2026-12-11",
+      "launched": "2026-12-12",
+      "plan": {
+        "control": "fixed_timing",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.965012,
+        "variance": 25.13369,
+        "source": "Pooled annual price D8 proxy · 12584 mature ios users"
+      }
+    },
+    "android": {
+      "name": "Reminder",
+      "ready": "2026-12-12",
+      "launched": "2026-12-12",
+      "plan": {
+        "control": "fixed_timing",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.508045,
+        "variance": 16.060829,
+        "source": "Pooled annual price D8 proxy · 220 mature android users"
+      }
+    },
+    "goal": "APPU"
+  },
+  {
+    "id": "versy_widget_guide_v1",
+    "title": "Add Widget walkthrough",
+    "hypothesis": "A continuous walkthrough increases widget installations.",
+    "exposure": "First guide view after WidgetKit confirms no widget",
+    "field": "widget_guide",
+    "variants": {
+      "legacy_half_phone": 50,
+      "continuous_lock_screen": 50
+    },
+    "ios": {
+      "name": "widgetGuide",
+      "fallback": "continuous_lock_screen",
+      "ready": "2026-12-07",
+      "launched": "2026-12-08",
+      "plan": {
+        "control": "legacy_half_phone",
+        "relativeMde": 0.1,
+        "plannedOn": "2026-12-16",
+        "retrospective": true,
+        "baseline": 0.275862,
+        "source": "Widget guide control · 8 of 29 installed by D7"
+      }
+    },
+    "goal": "Widget opt-in"
+  }
+]

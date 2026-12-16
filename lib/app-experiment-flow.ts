@@ -58,7 +58,7 @@ function versyFlow(map: AppExperimentMapDefinition): ExperimentFlow {
   });
   return { width: 1160, height: 425, nodes, edges,
     stages: [{ x: 145, label: "Onboarding flow" }, { x: 430, label: "Testimonials" },
-      { x: 650, label: "Note test · France" }, { x: 920, label: "Paywall" }],
+      { x: 650, label: "Note test · France shown · 50% outside France" }, { x: 920, label: "Paywall" }],
     notes: map.notes };
 }
 

@@ -9,7 +9,7 @@ export const DAY_8_MS = 8 * 86_400_000;
 
 export type AcquisitionGroup = "metaAds" | "asa" | "nonAds";
 export type Day8Proceeds = { users: number; proceeds: number | null };
-export type VersionConversionMetric = WithOfferBreakdown & WithRealizedAppu & { day8?: Day8Proceeds; installs: number; trials: number; finishedTrials: number; paid: number; installPaid: number; purchases: number; refunds: number; proceeds: number; proceedsVariance: number | null; missingProceeds: boolean; missingInstallMoney: boolean; missingMoney: boolean };
+export type VersionConversionMetric = WithOfferBreakdown & WithRealizedAppu & { day8?: Day8Proceeds; day8Variance?: number | null; day8Paid?: number; installs: number; trials: number; finishedTrials: number; paid: number; installPaid: number; purchases: number; refunds: number; proceeds: number; proceedsVariance: number | null; missingProceeds: boolean; missingInstallMoney: boolean; missingMoney: boolean };
 export type VersionConversions = Record<"global" | "ads" | AcquisitionGroup, VersionConversionMetric>;
 type Outcome = Parameters<typeof buildAppOverviewCohorts>[0]["events"][number] & { purchasedAt?: number };
 type Install = { appUserId: string; appVersion: string; installedAt: number };
@@ -35,6 +35,8 @@ export function versionCohortConversionsWithDay8(installs: Install[], events: Ou
   for (const [version, metrics] of booked) {
     for (const audience of ["global", "ads", "metaAds", "asa", "nonAds"] as const) {
       const metric = mature.get(version)?.[audience];
+      metrics[audience].day8Variance = metric?.proceedsVariance ?? null;
+      metrics[audience].day8Paid = metric?.installPaid ?? 0;
       metrics[audience].day8 = { users: metric?.installs ?? 0, proceeds: metric?.missingProceeds ? null : metric?.proceeds ?? 0 };
     }
   }
@@ -105,6 +107,8 @@ export function versionCohortConversions(installs: Install[], events: Outcome[],
       const previous = trials.get(user);
       if (!previous || event.eventTs < previous.eventTs || (event.eventTs === previous.eventTs && event.attributionTs > previous.attributionTs)) trials.set(user, event);
     }
+    // A trial start can carry a catalog amount. Only the subsequent charge counts in D8.
+    if (outcomeWindowMs === DAY_8_MS && event.name === "initial_purchase" && event.periodType === "trial" && !event.isRefund) continue;
     if (!isMobileMoneyEvent(event) && !event.isRefund) continue;
     const key = `${event.originalTransactionId || user}|${event.transactionId || event.eventTs}|${event.isRefund ? "refund" : "charge"}`;
     const previous = money.get(key);

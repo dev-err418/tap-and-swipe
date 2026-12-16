@@ -377,3 +377,18 @@ test("only the current price tests reset at the rollout boundary, including coun
   assert.equal((html.match(/Since 20 Nov 2026, 00:00 UTC/g) ?? []).length, 3);
   assert.doesNotMatch(html, /Yearly price · historical fixed|Yearly prices · historical test/);
 });
+
+test("Product pulse counts original three-arm users once and separates new two-arm assignments", () => {
+  const twoArm = {
+    yearly_price_experiment_id: VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT,
+    yearly_price_allocation: "50_50", yearly_price_assigned_at: String(start + day),
+  };
+  const attributes = new Map([
+    ["original", currentAssignment(0, 1)],
+    ["new", currentAssignment(1, 0, twoArm)],
+    ["migrated", currentAssignment(0, 0, { ...twoArm, yearly_price_retired_4999_assigned_at: String(start) })],
+  ]);
+  const report = buildVersyYearlyPriceComparison([...attributes.keys()].map(id => install(id)), [], attributes, asOf, "ios", true);
+  assert.deepEqual(report.annualByExperiment![VERSY_CURRENT_YEARLY_PRICE_EXPERIMENT].rows.map(r => r.installs), [0, 1]);
+  assert.deepEqual(report.annualByExperiment![VERSY_THREE_ARM_YEARLY_PRICE_EXPERIMENT].rows.map(r => r.installs), [1, 0, 1]);
+});

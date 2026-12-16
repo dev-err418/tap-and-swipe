@@ -462,10 +462,12 @@ async function getSuperwallAppAnalytics(
     : includeCountries && app.id === "glow" ? ":france-prices-no-note-v1:journal-practice-v2"
     : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";
   const snapshotKey = `mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`;
-  return analyticsSnapshot(versyDetail ? `${snapshotKey}:variant-runs` : snapshotKey, () =>
+  const labCohorts = versyDetail && period === "month" && !includeReports;
+  const revision = labCohorts ? ":annual-by-experiment:d8-variance-v2" : "";
+  return analyticsSnapshot(versyDetail ? `${snapshotKey}:variant-runs${revision}` : snapshotKey, () =>
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
     project: includeReports ? undefined : (report) => compactAppDataView(report, iosLearnDetail),
-    maxAgeMs: app.platform === "android" ? 90_000 : undefined,
+    maxAgeMs: app.platform === "android" ? 90_000 : labCohorts ? 300_000 : undefined,
     // The projection can remove older Glow keyword estimates. Versy's old snapshots contain outdated trial maturity.
     fallbackKeys: app.id === "glow" && !includeCountries && !includeReports
         ? [`mobile:${cacheKey.replace("keyword-cohorts-v3-matched-roas", "keyword-cohorts-v2")}`] : [],
@@ -631,7 +633,8 @@ async function loadSuperwallAppAnalytics(
   const plans = includePlanCards && facts ? plansFromFacts(facts) : [];
   const retention = includePlanCards && facts ? retentionFromFacts(facts) : [];
   const yearlyPriceComparison = app.id === "versy" && comparisonFacts
-    ? buildVersyYearlyPriceComparison(comparisonFacts.installs, comparisonFacts.events, comparisonFacts.attributes, comparisonEndMs, app.platform) : null;
+    ? buildVersyYearlyPriceComparison(comparisonFacts.installs, comparisonFacts.events, comparisonFacts.attributes, comparisonEndMs, app.platform,
+        period === "month" && includeCountries && !includeReports) : null;
   const experiments = comparisonFacts && includeReports
     ? app.id === "glow"
       ? glowExperiments(comparisonFacts)

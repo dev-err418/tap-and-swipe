@@ -32,7 +32,7 @@ export default function VersyReleaseExperimentsPanel({ report, archived = false 
   return <section id={archived ? undefined : "versy-release-experiments"}
     aria-label={archived ? "Archived Versy release A/B tests" : "Versy release A/B tests"} className="min-w-0 scroll-mt-24 space-y-4">
     <Tooltip.Provider delayDuration={150}>
-      {report.experiments.map((experiment) => <div key={experiment.id} className="space-y-4">
+      {report.experiments.map((experiment) => <div key={experiment.id} id={archived ? undefined : experiment.id} className="scroll-mt-24 space-y-4">
         <ReleaseExperimentCard experiment={experiment} status={report.status} />
         {experiment.id === "versy_paywall_access_140_v1" && <SoftPaywallPlacements upgrades={report.softPaywallUpgrades} />}
       </div>)}

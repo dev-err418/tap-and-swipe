@@ -131,6 +131,7 @@ export function appExperimentMap(appId: string): AppExperimentMapDefinition | nu
       ],
       notes: [
         `New iOS installs in every country use this split: ${VERSY_VERSO_ALLOCATION}. Incomplete Full Learn onboarding starts Verso, and the original assignment remains historical.`,
+        "Daily gift (daily_gift_app_open) is a rollout for eligible returning users and is excluded from the A/B count.",
         "On Verso, Full, and Shorter in France, two-thirds see the team note after reviews and one-third skip it. The split is 50/50 outside France.",
       ],
     };

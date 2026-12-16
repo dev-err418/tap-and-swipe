@@ -89,7 +89,7 @@ test("Poky retires the engine comparison and routes every current offer to nativ
 test("Versy maps the global Full, Verso, and Shorter split", () => {
   const map = appExperimentMap("versy")!;
   assert.deepEqual(map.tests.map((row) => row.id), ["versy_onboarding_verso_v1", "versy_paywall_note_v1"]);
-  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)), [[50, 35, 15], [100 / 3, 200 / 3]]);
+  assert.deepEqual(map.tests.map((row) => row.branches.map((branch) => branch.percent)), [[100 / 3, 100 / 3, 100 / 3], [100 / 3, 200 / 3]]);
   assert.deepEqual(map.tests[0].branches.map((branch) => branch.id), ["bible_widget", "verso", "bible_widget_shorter"]);
   assert.match(map.tests[0].scope, /all countries/);
   assert.match(map.tests[1].scope, /outside France/);
@@ -151,6 +151,10 @@ test("configured maps render their percentage badges without analytics data", ()
       assert.match(markup, />100%<\/text>/);
       assert.match(markup, /Trial introduction → reminder/);
       assert.match(markup, /Yearly price · France/);
+    } else if (app === "versy") {
+      assert.match(markup, />33\.33%<\/text>/);
+      assert.match(markup, />66\.67%<\/text>/);
+      assert.match(markup, /50% outside France/);
     } else assert.match(markup, />50%<\/text>/);
     assert.match(markup, /Start/);
     assert.match(markup, /onboarding/);

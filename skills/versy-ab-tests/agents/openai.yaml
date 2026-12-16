@@ -1,0 +1,4 @@
+interface:
+  display_name: "Versy A/B Tests"
+  short_description: "Create, wire and review Versy tests across both apps"
+  default_prompt: "Use $versy-ab-tests to set up a Versy A/B test in the register, on iOS and Android, and in Superwall Product Analytics."

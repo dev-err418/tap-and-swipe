@@ -59,7 +59,8 @@ export default function NativePaywallsPanel({ appId, report }: { appId: "glow" |
     {appId === "versy" && <section aria-label="Configured daily gift paywall" className="space-y-2 pt-2">
       <h2 className="px-1 text-sm font-semibold">Daily gift</h2>
       <div className={cn(DASHBOARD_SURFACE_CLASS, "space-y-2 p-5")}>
-        <p className="text-sm font-medium">Sealed envelope → Offer reveal → Purchase</p>
+        <p className="text-sm font-medium">100% rollout · Eligible returning users</p>
+        <p className="text-xs text-muted-foreground">The sealed envelope counts as reach. Revealing the offer counts as a view. The rollout includes Brazilian Portuguese.</p>
       </div>
     </section>}
     {appId === "glow" && <section aria-label="Configured yearly price comparison" className="space-y-2 pt-2">

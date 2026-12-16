@@ -189,11 +189,14 @@ export default function AppOverviewPanel({
         </DashboardCard> : userJourney?.versions?.length ? <DashboardCard title="App versions" contentClassName="pt-0">
           <JourneyVersionComparison showOfferBreakdown={false} splitAdSources={platform === "ios" && (appId === "glow" || appId === "versy")} showInstallPaid={appId === "poky"} cohorts={userJourney.versions.filter((row) => row.version !== "unknown").slice(0, 5)} />
         </DashboardCard> : null}
+        {appId === "versy" && <div id={`versy-${platform}-journey`} className="scroll-mt-24" />}
         <UserJourneyFunnel key={`${appId}:${country}`} appId={appId} platform={platform} report={selectedJourney} runSource={userJourney} windowLabel={windowLabel} funnelOnly />
         {releaseExperiments}
         {appId === "glow" && platform === "ios" && country === "all" ? <JournalPracticePanel report={journalPractice} /> : null}
         {appId === "glow" && (country === "all" || country === "FR") ? <GlowPaywallCohortTables report={selectedGlowPaywalls} /> : null}
+        {appId === "versy" && <div id={`versy-${platform}-pricing`} className="scroll-mt-24" />}
         {appId === "versy" ? <VersyYearlyPriceTable key={country} report={selectedYearlyPrices} runSource={yearlyPriceComparison} cohortLabel={comparisonLabel} platform={platform} /> : null}
+        {appId === "versy" && <div id={`versy-${platform}-paywalls`} className="scroll-mt-24" />}
         {appId === "versy" ? <VersyPaywallComparisonPanel key={`paywalls:${country}`} report={selectedVersyPaywalls} runSource={versyPaywallComparison} cohortLabel={comparisonLabel} platform={platform} country={country} /> : null}
         {appId === "poky" ? <PokyPaywallFlowTable key={country} report={selectedPokyPaywalls} windowLabel={windowLabel} /> : null}
         {selectedTrialTiming ? <TrialCancelChart timing={selectedTrialTiming} windowLabel={comparisonLabel ?? windowLabel} /> : null}

@@ -1,0 +1,24 @@
+---
+name: versy-ab-tests
+description: Create, implement, verify, review, or retire Versy A/B experiments across the iOS app, Android app, Superwall Product Analytics, and Tap & Swipe Product pulse. Use for Versy experiment assignments, exposure tracking, dashboard registration, review dates, or rollout decisions.
+---
+
+# Versy A/B tests
+
+Find the three sibling checkouts under `~/Dev` or the current workspace. Run lab commands in `tap-and-swipe`. Read its `docs/versy-lab.md` for the working draft example, native hooks, and verification steps. Read the relevant repo instructions and `apps/versy-app/analytics-dashboard/STRATEGY.md` before changing a plan or interpreting evidence.
+
+## Plan the measurement
+
+Choose one registry `goal` per test. Use **APPU** for D8 net proceeds per assigned user, including zeroes, direct payments, paid trial conversions and refunds. Free trial starts are diagnostic. Use **Retention** for a session in hours 24–48 among users with 48 hours of follow-up. Use **Widget opt-in** for a confirmed first widget installation by day seven, with detection wired to this assignment. Keep platform populations separate.
+
+Before setting `ready`, populate each platform's `plan` with an explicit control, historical baseline, justified relative MDE, source and planning date. APPU also needs historical variance of per-user D8 net totals. Use the exact fields and examples in `docs/versy-lab.md`. Check the printed targets with `npm run lab`. Never borrow the migration's 10% assumption or set `retrospective` for a new test. Preserve the frozen plan.
+
+## Choose the task
+
+- **Design** — Check `content/versy/experiments.json` and the historical runs in `lib/versy-lab.ts` for overlap. Specify the population, first eligible exposure, control, intervention, allocation, primary metric, guardrails, stopping rule and intended review. Identify dependencies between simultaneous tests. Import a design with `npm run lab -- --add <draft.json>`. Use Paris dates and include only participating platforms. A design alone creates no enrollment.
+- **Implement** — Record `ready` when the specification is complete and `developmentStarted` when implementation begins on each platform. Only runs still waiting for implementation belong in Ready for dev. Run `npm run lab -- --write`, inspect both native diffs and run `npm run lab`. The generator updates definitions only. Wire the actual treatment, first exposure in every arm, and follow-up event field in each participating app. Exercise eligibility, persistence, release telemetry and the native tests from the workflow. Keep Glow separate. Add observation, query, denominator, tests and UI together for a new metric.
+- **Verify launch** — In the correct Superwall app, check unique users for `versy_experiment_exposed` filtered by `experiment_id` and grouped by `variant`. Confirm the saved `versy_release_<id>` record and follow-up field. Preserve historical cohort logic. Check the owner-only `/analytics` row and `/api/analytics/versy-lab?platform=ios` or Android equivalent. Verify freshness, splits and eligible counts separately per platform. Record `launched` only with production evidence. Keep analytics events out of paywall campaigns.
+- **Manage and review** — Edit the platform's milestones in the register. Set `review` for the planned checkpoint. For agent follow-up, maintain the corresponding entry in `content/versy/analytics-checks.json`. Check missing arms, uneven allocation, maturity, metric definitions, and guardrails before a decision. The clock in the ring marks the first seven full days after first exposure. APPU still requires eight full days per user. A ring measures capped sample progress only. Use one fixed analysis, 95% family confidence, 80% power per comparison, the declared split and Bonferroni-adjusted two-sided tests against control. Check adjusted p-values, effect sizes, split warnings and guardrails. Keep retrospective runs exploratory. Inspect Combinations for overlapping onboarding assignments, missing exposures and selection effects. Use a randomized factorial follow-up to verify an interaction. Record `analyzed` with `decision` and update Current plan plus dated evidence in the strategy log when the decision or evidence changes.
+- **Retire or iterate** — Ending enrollment requires an explicit app eligibility change. Keep saved assignments readable. Preserve shipped IDs, allocation order, keys and timestamps. Use a new version, field and native names for a changed intervention.
+
+Run `npm run lab` and `node --import tsx --test scripts/tests/versy-lab.test.ts scripts/tests/analytics-page.test.ts` for register changes. Report the experiment ID, platform status, checks performed and any remaining release or verification work. Distinguish local edits, deployed backend changes and verified production traffic. Stay within the requested release and external action scope.

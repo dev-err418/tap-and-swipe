@@ -164,7 +164,7 @@ export function buildVersyNoteReport(installs: Install[], events: Events, attrib
     allocation?: VersyNoteAssignment["allocation"], reachPrefix = ""): PaywallCohortComparison => {
     const rows = Object.keys(labels).map((key) => {
       const members = enrolled.filter(({ assignment }) => (!allocation || assignment.allocation === allocation) && group(assignment) === key);
-      const calculate = platform === "android" ? versionCohortConversionsWithDay8 : versionCohortConversions;
+      const calculate = platform === "android" || allocation === "50_50" ? versionCohortConversionsWithDay8 : versionCohortConversions;
       const conversions = calculate(
         members.map(({ install, cohortDate }) => ({ ...install, installedAt: cohortDate, appVersion: "0" })), events, attributes,
         startMs, endMs, asOf, new Map(members.map(({ install, assignment }) => [install.appUserId, Math.max(install.installedAt, assignment.assignedAt)])),
