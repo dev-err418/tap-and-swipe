@@ -51,34 +51,40 @@ function PlatformLabel({platform}: {platform:LabRun["platform"]}) {
   return <span className="pp-platform"><Icon size={12} aria-hidden="true"/>{platform === "ios" ? "iOS" : "Android"}</span>;
 }
 
-function Results({run, report}: { run: LabRun; report?: LabReport }) {
+export function ExperimentDetails({run, report}: { run: LabRun; report?: LabReport }) {
   const stats = report?.progress?.[run.id];
   const plan = run.plan;
-  if (!run.launched) return <p>Enrollment has not started.</p>;
-  if (!report) return <div role="status" aria-label="Loading experiment data" className="grid gap-3 motion-safe:animate-pulse">
-    {[1,2,3].map(i => <i key={i} className="pp-placeholder h-5 max-w-2xl"/>)}</div>;
-  if (!plan || !stats) return <p>Sample data unavailable.</p>;
   const money = run.goal === "APPU";
   const retention = run.goal === "Retention";
-  return <>
-    <div className="pp-evidence">
-      <b>Sample · {count(stats.credited)} / {count(stats.required!)}</b>
-      <span>{count(stats.remaining!)} still needed across variants</span>
-      {!report.stale && stats.estimatedDaysRemaining != null && stats.estimatedDaysRemaining > 0 &&
-        <span>~{count(stats.estimatedDaysRemaining)}d left · around {new Date(stats.estimatedCompletionAt!).toLocaleDateString("en-GB",
-          {day:"numeric",month:"short",year:"numeric",timeZone:"Europe/Paris"})}</span>}
-    </div>
-    <div className="pp-evidence">
-      <b>{retention ? "Active days · significance" : "Significance"}</b>
-      {report.stale || stats.hold ? <span className="pp-hold">{report.stale ? "Stale snapshot · refresh before review." : stats.hold}</span>
-        : stats.comparisons.map(c => <span key={c.variant}>
-          {plan.retrospective && "Exploratory · "}{variantName(run,c.variant)} vs {variantName(run,plan.control)} · {
-            money ? amount(c.difference) : retention ? c.difference.toFixed(2)+" days" : (100*c.difference).toFixed(2)+" pp"} · adjusted p {c.adjustedP < .001 ? "< 0.001" : "= "+c.adjustedP.toFixed(3)}
-          {c.significant ? " · significant" : " · inconclusive"}
-        </span>)}
-    </div>
-    <ExperimentTable run={run} rows={report.rows} targets={stats.targets} previews={report.stale ? {} : stats.previews ?? {}}/>
-  </>;
+  return <div className="pp-detail">
+    {!run.launched ? <p>Enrollment has not started.</p>
+      : !report ? <div role="status" aria-label="Loading experiment data" className="grid gap-3 motion-safe:animate-pulse">
+        {[1,2,3].map(i => <i key={i} className="pp-placeholder h-5 max-w-2xl"/>)}</div>
+      : !plan || !stats ? <p>Sample data unavailable.</p>
+      : <ExperimentTable run={run} rows={report.rows} targets={stats.targets} previews={report.stale ? {} : stats.previews ?? {}}/>}
+    <footer className="pp-notes">
+      <p className="pp-hypothesis">{run.hypothesis}</p>
+      {run.decision && <b>{run.decision}</b>}
+      {run.launched && report && plan && stats && <>
+        <div className="pp-evidence">
+          <b>Sample · {count(stats.credited)} / {count(stats.required!)}</b>
+          {stats.remaining != null && stats.remaining > 0 && <span>{count(stats.remaining)} still needed across variants</span>}
+          {!report.stale && stats.estimatedDaysRemaining != null && stats.estimatedDaysRemaining > 0 &&
+            <span>~{count(stats.estimatedDaysRemaining)}d left · around {new Date(stats.estimatedCompletionAt!).toLocaleDateString("en-GB",
+              {day:"numeric",month:"short",year:"numeric",timeZone:"Europe/Paris"})}</span>}
+        </div>
+        <div className="pp-evidence">
+          <b>{retention ? "Active days · significance" : "Significance"}</b>
+          {report.stale || stats.hold ? <span className="pp-hold">{report.stale ? "Stale snapshot · refresh before review." : stats.hold}</span>
+            : stats.comparisons.map(c => <span key={c.variant}>
+              {plan.retrospective && "Exploratory · "}{variantName(run,c.variant)} vs {variantName(run,plan.control)} · {
+                money ? amount(c.difference) : retention ? c.difference.toFixed(2)+" days" : (100*c.difference).toFixed(2)+" pp"} · adjusted p {c.adjustedP < .001 ? "< 0.001" : "= "+c.adjustedP.toFixed(3)}
+              {c.significant ? " · significant" : " · inconclusive"}
+            </span>)}
+        </div>
+      </>}
+    </footer>
+  </div>;
 }
 
 export function ExperimentRegister({runs, today}: {runs: LabRun[]; today: string}) {
@@ -104,11 +110,7 @@ export function ExperimentRegister({runs, today}: {runs: LabRun[]; today: string
             ? <i className="pp-placeholder ml-auto h-3 w-14 motion-safe:animate-pulse"/>
             : days == null ? "ETA pending" : days === 0 ? "Target met" : `~${count(days)}d left`)}</span>
           <span title={run.launched}>{launchAge(run.launched, today)}</span></summary>
-        <div className="pp-detail">
-          <p className="pp-hypothesis">{run.hypothesis}</p>
-          {run.decision && <b>{run.decision}</b>}
-          <Results run={run} report={report}/>
-        </div>
+        <ExperimentDetails run={run} report={report}/>
       </details>;
     })}
   </div>;

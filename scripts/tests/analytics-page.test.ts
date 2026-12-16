@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement, type ReactElement } from "react";
 import Loading from "../../app/analytics/loading";
 import { ExperimentTable } from "../../components/analytics/ExperimentTable";
-import { ExperimentRegister } from "../../components/analytics/ExperimentRegister";
+import { ExperimentDetails, ExperimentRegister } from "../../components/analytics/ExperimentRegister";
 import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
 import ProductPulse from "../../components/analytics/ProductPulse";
@@ -51,14 +51,14 @@ test("analytics renders only Product pulse, with one loading ring per active run
   assert.doesNotMatch(renderToStaticMarkup(await page({platform:"android"})), />iOS<\/span>/);
 });
 
-test("every platform run opens with one question or hypothesis and hides setup details", () => {
+test("every platform run includes one question or hypothesis and hides setup details", () => {
   const sentences = new Intl.Segmenter("en", {granularity:"sentence"});
   for (const run of labRuns) {
     assert.equal([...sentences.segment(run.hypothesis)].length, 1, run.id);
     assert.match(run.hypothesis, /[.?]$/, run.id);
     const html = renderToStaticMarkup(createElement(ExperimentRegister, {runs:[run], today:"2026-12-16"}));
     const hypothesis = renderToStaticMarkup(createElement("p", {className:"pp-hypothesis"}, run.hypothesis));
-    assert.ok(html.includes('<div class="pp-detail">' + hypothesis), run.id);
+    assert.ok(html.includes('<footer class="pp-notes">' + hypothesis), run.id);
     assert.ok(!html.includes(run.id), run.id);
     assert.doesNotMatch(html, /Exposure ·|Ready 20|Launch 20|superwall\.com|Superwall ↗/);
   }
@@ -151,4 +151,13 @@ test("the strongest observed rates are bold and refund rate ranks lower first", 
   assert.match(table,/pp-best" data-label="Paid rate">15.00%/);
   assert.match(table,/pp-primary pp-best" data-label="D8 net APPU">\$0.525/);
   assert.doesNotMatch(table,/pp-best" data-label="Exposed"/);
+});
+
+test("the data table precedes the compact notes and a completed sample has no remaining-count label", () => {
+  const run = labRuns.find(r => r.report === "paywalls")!;
+  const stats = assess(run,[],Date.now());
+  const report = {status:"ready" as const,rows:[],asOf:"",progress:{[run.id]:{...stats,remaining:0,credited:stats.required!}}};
+  const html = renderToStaticMarkup(createElement(ExperimentDetails,{run,report}));
+  assert.match(html,/<\/table>.*pp-notes.*pp-hypothesis.*Sample ·.*Significance/);
+  assert.doesNotMatch(html,/still needed|Pending|Baseline/);
 });

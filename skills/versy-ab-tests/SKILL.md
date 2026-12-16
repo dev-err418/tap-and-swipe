@@ -11,7 +11,7 @@ Find the three sibling checkouts under `~/Dev` or the current workspace. Run lab
 
 Choose one registry `goal` per test. Use **APPU** for D8 net proceeds per assigned user, including zeroes, direct payments, paid trial conversions and refunds. Free trial starts are diagnostic. Use **Retention** for average active days per exposed user in the first week. Count distinct 24-hour intervals with at least one session start during hours 0–168. Include users with zero sessions once their whole week has elapsed. Use **Widget opt-in** for a confirmed first widget installation by day seven, with detection wired to this assignment. Keep platform populations separate.
 
-Write `hypothesis` as one short sentence or question naming the change, primary outcome and time window. Product pulse shows it at the top of each expanded test. Keep exposure rules, IDs and lifecycle dates in their own fields.
+Write `hypothesis` as one short sentence or question naming the change, primary outcome and time window. Product pulse shows it under the data table of each expanded test. Keep exposure rules, IDs and lifecycle dates in their own fields.
 
 Set the top-level `decisionType` from the treatment before seeing results. Use `exploratory` at 90% confidence for reversible product changes such as onboarding length, bottom tabs and widget guidance. Use `pricing` at 95% for price points and `monetization` at 95% for paywall access, offer presentation, billing options, trial reminders and purchase prompts. A change to onboarding length can measure APPU at 90%. A paywall change inside onboarding uses 95%. If both apply, use the stricter type.
 
