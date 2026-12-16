@@ -5,7 +5,7 @@ import type { MobileAppExperiment, MobileAppExperimentSlice, MobileAppExperiment
 import { parseScalarAssignment, VERSY_ANDROID_NOTE_ATTRIBUTE, VERSY_ANDROID_NOTE_EXPERIMENT } from "./versy-android-experiments";
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import { VERSY_VERSO_VARIANT, VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_LEARN_VARIANT } from "./versy-onboarding-routes";
-import { observedExperimentRun } from "./experiment-run";
+import { observedExperimentRun, observedExperimentTraffic } from "./experiment-run";
 
 export const VERSY_NOTE_EXPERIMENT = "versy_paywall_note_v1";
 export const VERSY_NOTE_ATTRIBUTE = "vn1_versy_paywall_note_v1";
@@ -173,7 +173,7 @@ export function buildVersyNoteReport(installs: Install[], events: Events, attrib
         continued: members.filter((r) => r.assignment.continuedAt !== undefined).length,
         paywall: members.filter((r) => r.assignment.paywallViewedAt !== undefined).length };
       return { version: key, installs: conversions.global.installs, tracked: conversions.global.installs, variants: [], conversions,
-        run: observedExperimentRun(members.map(({ assignment }) => assignment.assignedAt), asOf) };
+        run: observedExperimentTraffic(members.map(({ install, assignment }) => Math.max(install.installedAt, assignment.assignedAt)), asOf) };
     });
     return { status: rows.some((r) => r.installs > 0) ? "ready" : "empty", rows, labels,
       warnings: invalid ? [`${invalid} invalid team-note assignments were excluded.`] : [] };

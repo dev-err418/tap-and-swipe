@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acquisitionGroup, versionCohortConversions } from "../../lib/version-cohort-conversions";
+import { acquisitionGroup, versionCohortConversions, versionCohortConversionsWithDay8 } from "../../lib/version-cohort-conversions";
 
 const start = Date.parse("2026-09-01T00:00:00Z");
 const day = 86_400_000;
@@ -172,4 +172,18 @@ test("APPU includes nonpayers, corrected charges, refunds and post-update renewa
   assert.equal(reports.get("3.0")!.global.missingProceeds, true);
   assert.equal(reports.get("4.0")!.global.missingProceeds, false);
   assert.equal(reports.get("4.0")!.global.proceeds, 0);
+});
+
+test("lab rates separate direct charges and trials, count each refunded payer once, and exclude immature users", () => {
+  const report = versionCohortConversionsWithDay8([install("direct"),install("trial"),install("late"),install("new","1.2.1",asOf-1)], [
+    event("direct",{eventTs:start+1}), event("direct",{eventTs:start+2,transactionId:"again"}),
+    event("direct",{isRefund:true,netProceeds:-5,eventTs:start+2*day}),
+    event("direct",{isRefund:true,netProceeds:-5,eventTs:start+4*day,transactionId:"again"}),
+    event("trial",{eventTs:start+1,periodType:"trial",netProceeds:20}),
+    event("trial",{eventTs:start+7*day,name:"renewal",transactionId:"converted"}),
+    event("late",{eventTs:start+day}),
+  ],new Map(),start,asOf+1,asOf).get("1.2.1")!.global;
+  assert.deepEqual(report.labRates,{early:{users:3,trials:1,direct:1},refunds:{paid:3,refunded:1}});
+  assert.equal(report.day8Paid,3);
+  assert.equal(report.day8?.users,3);
 });

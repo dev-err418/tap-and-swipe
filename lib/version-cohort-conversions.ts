@@ -9,7 +9,8 @@ export const DAY_8_MS = 8 * 86_400_000;
 
 export type AcquisitionGroup = "metaAds" | "asa" | "nonAds";
 export type Day8Proceeds = { users: number; proceeds: number | null };
-export type VersionConversionMetric = WithOfferBreakdown & WithRealizedAppu & { day8?: Day8Proceeds; day8Variance?: number | null; day8Paid?: number; installs: number; trials: number; finishedTrials: number; paid: number; installPaid: number; purchases: number; refunds: number; proceeds: number; proceedsVariance: number | null; missingProceeds: boolean; missingInstallMoney: boolean; missingMoney: boolean };
+export type LabRates = { early: { users: number; trials: number; direct: number }; refunds: { paid: number; refunded: number } };
+export type VersionConversionMetric = WithOfferBreakdown & WithRealizedAppu & { labRates?: LabRates; day8?: Day8Proceeds; day8Variance?: number | null; day8Paid?: number; installs: number; trials: number; finishedTrials: number; paid: number; installPaid: number; purchases: number; refunds: number; proceeds: number; proceedsVariance: number | null; missingProceeds: boolean; missingInstallMoney: boolean; missingMoney: boolean };
 export type VersionConversions = Record<"global" | "ads" | AcquisitionGroup, VersionConversionMetric>;
 type Outcome = Parameters<typeof buildAppOverviewCohorts>[0]["events"][number] & { purchasedAt?: number };
 type Install = { appUserId: string; appVersion: string; installedAt: number };
@@ -30,7 +31,7 @@ export function acquisitionGroup(attributes: Record<string, string> | undefined)
 
 export function versionCohortConversionsWithDay8(installs: Install[], events: Outcome[], attributes: Map<string, Record<string, string>>,
   startMs: number, endMs: number, asOf: number, outcomesStart?: Map<string, number>): Map<string, VersionConversions> {
-  const booked = versionCohortConversions(installs, events, attributes, startMs, endMs, asOf, outcomesStart);
+  const booked = versionCohortConversions(installs, events, attributes, startMs, endMs, asOf, outcomesStart, undefined, true);
   const mature = versionCohortConversions(installs, events, attributes, startMs, endMs, asOf, outcomesStart, DAY_8_MS);
   for (const [version, metrics] of booked) {
     for (const audience of ["global", "ads", "metaAds", "asa", "nonAds"] as const) {
@@ -45,7 +46,7 @@ export function versionCohortConversionsWithDay8(installs: Install[], events: Ou
 
 /** Trial conversion uses installs; paid conversion uses first trials whose recorded end has passed. */
 export function versionCohortConversions(installs: Install[], events: Outcome[], attributes: Map<string, Record<string, string>>,
-  startMs: number, endMs: number, asOf = Date.now(), outcomesStart?: Map<string, number>, outcomeWindowMs?: number): Map<string, VersionConversions> {
+  startMs: number, endMs: number, asOf = Date.now(), outcomesStart?: Map<string, number>, outcomeWindowMs?: number, includeLabRates = false): Map<string, VersionConversions> {
   const addOffer = createOfferAccumulator();
   const trackOffers = hasVersyProducts(events);
   const offerProduct = offerProductResolver(events);
@@ -118,6 +119,36 @@ export function versionCohortConversions(installs: Install[], events: Outcome[],
     for (const metric of targets(user)) {
       metric.trials++;
       if (Number.isFinite(trial.expiresAt) && trial.expiresAt > trial.eventTs && trial.expiresAt <= asOf) metric.finishedTrials++;
+    }
+  }
+  if (includeLabRates) {
+    // Count each participant once per metric, even after renewals or partial refunds.
+    const direct = new Set<string>(), refunded = new Set<string>(), charged = new Set<string>();
+    const withinDay = (user: string, event: Outcome) => {
+      const start = outcomeStart(selected.get(user)!);
+      const at = event.purchasedAt && event.purchasedAt > 0 ? event.purchasedAt : event.eventTs;
+      return at >= start && at < start + 86_400_000;
+    };
+    for (const { event, user } of money.values()) {
+      if (event.isRefund || (event.netProceeds ?? 0) < 0) refunded.add(user);
+      else if ((event.netProceeds ?? 0) > 0 && !(event.name === "initial_purchase" && event.periodType === "trial")) {
+        charged.add(user);
+        if (event.name !== "renewal" && withinDay(user,event)) direct.add(user);
+      }
+    }
+    for (const [user, install] of selected) {
+      const metric = reports.get(journeyVersion(install.appVersion))!.global;
+      const {early, refunds} = metric.labRates ??= {early:{users:0,trials:0,direct:0},refunds:{paid:0,refunded:0}};
+      if (outcomeStart(install) + 86_400_000 <= asOf) {
+        early.users++;
+        const trial = trials.get(user);
+        if (trial && withinDay(user,trial)) early.trials++;
+        if (direct.has(user)) early.direct++;
+      }
+      if (charged.has(user)) {
+        refunds.paid++;
+        if (refunded.has(user)) refunds.refunded++;
+      }
     }
   }
   for (const { event, user } of money.values()) {

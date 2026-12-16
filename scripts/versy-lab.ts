@@ -1,11 +1,31 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { sampleTargets } from "../lib/versy-lab-readiness";
-import { checkLaunched, labDefinitions, labRuns, platforms, validateLab } from "../lib/versy-lab";
+import { confidenceFor, sampleTargets } from "../lib/versy-lab-readiness";
+import { checkLaunched, labDefinitions, labRuns, platforms, targetLift, validateLab, type LabDefinition } from "../lib/versy-lab";
 
 const committed = spawnSync("git", ["show", "HEAD:content/versy/experiments.json"], {encoding: "utf8"});
-if (committed.status === 0) checkLaunched(validateLab(JSON.parse(committed.stdout)), labDefinitions);
+if (committed.status === 0) {
+  // Upgrade only the old Git baseline. Normal edits and new drafts use the strict schema.
+  const baseline = JSON.parse(committed.stdout) as LabDefinition[];
+  for (const test of baseline) {
+    if (test.decisionType !== undefined) continue;
+    test.decisionType = ["home_layout", "widget_guide"].includes(test.field) ? "exploratory" : "monetization";
+    for (const platform of platforms) {
+      const plan = test[platform]?.plan;
+      if (plan?.retrospective && plan.plannedOn === "2026-12-16" && plan.relativeMde === .10)
+        plan.relativeMde = targetLift[test.goal];
+      // The only legacy retention test had a D1 rate instead of a weekly mean.
+      if (test.id === "versy_bottom_tabs_v1" && platform === "ios" && plan?.retrospective &&
+          plan.baseline === .264775 && plan.variance == null) {
+        plan.baseline = 3.096154;
+        plan.variance = 4.048917;
+        plan.source = "Bottom tabs control · 322 active days across 104 users enrolled before 9 Dec 2026 21:00 UTC";
+      }
+    }
+  }
+  checkLaunched(validateLab(baseline), labDefinitions);
+}
 
 const args = process.argv.slice(2);
 if (args[0] === "--add" && args.length === 2) {
@@ -24,8 +44,9 @@ if (args[0] === "--add" && args.length === 2) {
 if (args.length && (args.length !== 1 || args[0] !== "--write")) throw Error("Expected --add <file>, --write or no arguments");
 
 if (args.length === 0) {
-  for (const run of labRuns.filter(r => !r.report && r.plan)) {
-    console.log(run.id, run.platform, run.goal, run.plan!.retrospective ? "(retrospective)" : "(planned)", sampleTargets(run));
+  for (const run of labRuns.filter(r => !r.analyzed && r.plan)) {
+    console.log(run.id, run.platform, run.goal, run.decisionType,
+      `${confidenceFor(run) * 100}% confidence · ${run.plan!.relativeMde * 100}% lift`, run.plan!.retrospective ? "(retrospective)" : "(planned)", sampleTargets(run));
   }
 }
 const camel = (s: string) => s.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());

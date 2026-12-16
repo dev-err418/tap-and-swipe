@@ -1,0 +1,46 @@
+import { NextRequest, NextResponse } from "next/server";
+import { exchangeCode, getUser } from "@/lib/discord";
+import {
+  fromPulse, pulseOrigin, pulseCallback, pulseAccess, pulseToken, readPulseToken, pulseCookie, pulseState, pulseSession,
+} from "@/lib/versy-pulse-auth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest, {params}: {params: Promise<{action:string}>}) {
+  if (!fromPulse(request.headers)) return new NextResponse(null,{status:404});
+  const { action } = await params;
+  const query = request.nextUrl.searchParams;
+  if (action === "login") {
+    const clientId = process.env.DISCORD_CLIENT_ID;
+    if (!clientId || !process.env.DISCORD_CLIENT_SECRET || !process.env.ADMIN_DISCORD_ID || !process.env.SESSION_SECRET)
+      return new NextResponse(null,{status:503});
+    const platform = ["ios","android"].find(p=>p===query.get("platform")) ?? "all";
+    const state = await pulseToken("state",platform);
+    const search = new URLSearchParams({ client_id:clientId, redirect_uri:pulseCallback,
+      response_type:"code", scope:"identify", state });
+    const res = NextResponse.redirect("https://discord.com/oauth2/authorize?"+search);
+    res.cookies.set(pulseState,state,{...pulseCookie,maxAge:300});
+    return res;
+  }
+  if (action !== "callback") return new NextResponse(null,{status:404});
+  const finish = (path: string) => {
+    const res = NextResponse.redirect(pulseOrigin + path);
+    res.cookies.set(pulseState,"",{...pulseCookie,maxAge:0});
+    return res;
+  };
+  const code = query.get("code");
+  const state = request.cookies.get(pulseState)?.value;
+  const platform = state && state === query.get("state") ? await readPulseToken("state",state) : null;
+  if (!platform || !code || query.has("error") || (query.has("iss") && query.get("iss") !== "https://discord.com"))
+    return finish("/login?error=expired");
+  try {
+    const {access_token} = await exchangeCode(code,pulseCallback);
+    const user = await getUser(access_token);
+    if (!pulseAccess(user.id)) return finish("/login?error=denied");
+    const res = finish(platform === "ios" || platform === "android" ? "/?platform="+platform : "/");
+    res.cookies.set(pulseSession,await pulseToken("session",user.id),{...pulseCookie,maxAge:604800});
+    return res;
+  } catch {
+    return finish("/login?error=discord");
+  }
+}

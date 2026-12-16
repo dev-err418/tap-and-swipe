@@ -1,19 +1,20 @@
 # Versy experiments
 
-Start at [/analytics](/analytics) as the analytics owner. A run is one experiment on one platform. Expand a row to see the hypothesis, first eligible exposure, allocation and observed outcomes. Each platform run has one current state. In progress now summarizes all unfinished runs. Ready for dev includes everyone still waiting to start development, regardless of date. Launched and Analyzed show runs currently in that state that entered it during the period. Charts group the matching entries by date within the period. Click a card to see its runs. Weeks start Monday in Paris. The default shows the current partial week and three preceding weeks.
+Start at [Versy Product pulse](https://analytics.versyapp.com/) as the analytics owner. A run is one experiment on one platform. Expand a row to see a one-sentence hypothesis, allocation and observed outcomes. Each platform run has one current state. In progress now summarizes all unfinished runs. Ready for dev includes everyone still waiting to start development, regardless of date. Launched and Analyzed show runs currently in that state that entered it during the period. Charts group the matching entries by date within the period. Click a card to see its runs. Weeks start Monday in Paris. The default shows the current partial week and three preceding weeks.
 
 ## 1. Design
 
 Agents create experiments in [the register](../content/versy/experiments.json). Product pulse is read-only. An agent can also import a design with `npm run lab -- --add path/to/draft.json` from the Tap & Swipe checkout.
 
-The example below is illustrative. Include only the platforms that will participate. Use a unique versioned ID, a short event field, stable lowercase variant codes, positive integer percentages totaling 100, a measurable hypothesis and the first visible treatment. Record primary metric, guardrails, target sample or stopping rule and intended review date in the Versy strategy log before shipping. Keep simultaneous tests independent. If one test changes eligibility for another, review by upstream arm and avoid drawing causal conclusions from a selected subset.
+The example below is illustrative. Include only the platforms that will participate. Use a unique versioned ID, a short event field, stable lowercase variant codes, positive integer percentages totaling 100, a one-sentence hypothesis and the first visible treatment. Name the change, primary outcome and time window in the hypothesis. Keep the exposure trigger in the separate `exposure` field. Record primary metric, guardrails, target sample or stopping rule and intended review date in the Versy strategy log before shipping. Keep simultaneous tests independent. If one test changes eligibility for another, review by upstream arm and avoid drawing causal conclusions from a selected subset.
 
 ```json
 {
   "id": "versy_practice_tip_v1",
   "title": "Practice tip",
-  "hypothesis": "Showing a tip at plan completion increases next-day retention.",
+  "hypothesis": "Showing a tip at plan completion increases active days in the following week.",
   "goal": "Retention",
+  "decisionType": "exploratory",
   "exposure": "First completed plan day, before the tip appears",
   "field": "practice_tip",
   "variants": { "control": 50, "tip": 50 },
@@ -26,23 +27,55 @@ Use valid non-keyword Swift and Kotlin identifiers for names. The first variant 
 
 ## 2. Freeze the plan before development
 
-Each experiment has one `goal`. Each platform has its own `plan`. Drafts may omit the plan. To mark a platform ready, add the plan to its rollout alongside `name`, `designed` and `ready`. An illustrative retention plan follows.
+Set `goal` for the outcome and `decisionType` for the intervention. Both fields apply to the entire experiment.
+
+| Decision type | Family confidence | Adjusted p | Typical changes |
+| --- | ---: | ---: | --- |
+| `exploratory` | 90% | < 0.10 | Reversible changes to onboarding length, bottom tabs or widget guidance |
+| `pricing` | 95% | < 0.05 | Price points, discounts or recovery prices |
+| `monetization` | 95% | < 0.05 | Paywall access or design, plan options, trial reminders or a purchase prompt |
+
+When a change includes a pricing or monetization decision, use 95%. The primary outcome alone cannot determine this. Full / Verso / Shorter uses D8 APPU with 90% confidence. Soft / Hard paywall uses D8 APPU with 95%.
+
+Each platform has its own `plan`. Drafts may omit the plan. To mark a platform ready, add the plan to its rollout alongside `name`, `designed` and `ready`. An illustrative retention plan follows.
 
 ```json
 {
   "control": "control",
-  "baseline": 0.22,
-  "relativeMde": 0.10,
+  "baseline": 2.4,
+  "variance": 3.2,
+  "relativeMde": 0.175,
   "plannedOn": "2026-12-16",
-  "source": "Illustrative D1 reference only. Replace with matching historical cohort and dates."
+  "source": "Illustrative first-week active days only. Replace with matching historical cohort and dates."
 }
 ```
 
 - **APPU** optimizes net store proceeds per assigned user through D8, including non-payers. Set `baseline` to the historical D8 mean in USD and `variance` to the sample variance of D8 net totals per user in USD squared. Record both from the same mature population. Count direct payments and successful trial conversions, subtract refunds and give free trial starts zero value. Every participant needs 192 hours from exposure. The first 24 hours of direct starts and trials are diagnostics. Conversions after D8 fall outside this endpoint.
-- **Retention** optimizes the fraction of all assigned users starting a session between 24 hours inclusive and 48 hours exclusive after exposure. Count only complete 48-hour windows. Confirm session telemetry for every arm.
-- **Widget opt-in** optimizes the fraction with an actual widget detected by D7 among initially widget-free users. Verify the app persists `widgetInstalledAt` on this test's assignment. Currently iOS only. For both rate goals, use a baseline fraction between zero and one and omit variance.
+- **Retention** optimizes mean active days per user in the first 168 hours from exposure. Count one day for each of the seven consecutive 24-hour intervals with a recorded `session_start`. Deduplicate identical timestamps. Exclude events before exposure and at or after hour 168. Include zero-session users. Set `baseline` to the mature historical average (0–7) and `variance` to the per-user sample variance in days squared. Confirm session telemetry for every arm.
+- **Widget opt-in** optimizes the fraction with an actual widget detected by D7 among initially widget-free users. Verify the app persists `widgetInstalledAt` on this test's assignment. Currently iOS only. Use a baseline fraction between zero and one and omit variance.
 
-Choose the smallest worthwhile **relative** lift per test. For a 20% baseline, 0.10 means detecting 22%. Cite cohort, sample size and dates in `source`. Use pre-experiment data with the same eligibility, platform and horizon. Run `npm run lab` to inspect per-arm targets before implementation. Check the target against realistic traffic and discuss infeasible designs before launch. The fixed plan uses two-sided 95% family confidence and 80% power per control comparison. The calculator uses the actual allocation, Bonferroni correction across planned comparisons, and a 50-user floor per arm. Keep control, variants, goal and plan fixed when ready. The CLI checks the committed register. A changed design needs a new version.
+Set `plan.relativeMde` to the **relative** lift for the goal. Use 0.35 for APPU, 0.175 for retention and 0.25 for widget opt-in. A baseline of 2.4 active days with a 17.5% relative lift means detecting 2.82 days. Cite cohort, sample size and dates in `source`. Use pre-experiment data with the same eligibility, platform and horizon. Run `npm run lab` to inspect per-arm targets before implementation. Check the target against realistic traffic and discuss infeasible designs before launch. Use the registered two-sided family confidence for sample planning and significance, with 80% power per control comparison. The calculator uses the actual allocation, Bonferroni correction across planned comparisons, and a 50-user floor per arm. Keep control, variants, goal, decision type and plan fixed when ready. The CLI checks the committed register. A changed design needs a new version.
+
+### Supporting retention metrics
+
+Only active days drive the retention test. Read the other measures as context. They use the same assignment and fixed cohort rules, with separate follow-up windows. Show a dash for an empty denominator.
+
+| Measure | Calculation |
+| --- | --- |
+| D1 return | Share with a session start in hours [24, 48) among users with 48 hours of follow-up |
+| D7 return | Share with a session start in hours [168, 192) among users with 192 hours of follow-up |
+| Sessions per day | Session starts during hours [0, 168) divided by seven times the number of users with a complete week |
+| Reading days | Mean number of first-week intervals with a schema-1 `versy_reading_day` event among users with a complete tracked week |
+
+The first full tracking day for reading was 13 Dec 2026 UTC. Limit reading days to exposures from that date on iOS 1.4.3+ or Android 2.0.0+. The event is a reading signal. The apps detect it differently, so compare within each platform. Retain zeroes in the supported cohort and report its size. A later D7 return or reading count cannot delay or override the primary test.
+
+### Traffic and duration
+
+Prefer two equal arms when possible. Estimate how many people actually reach the measured screen each day on that platform. Divide each arm's target by its expected daily assignments, round up and use the slowest arm. Add seven days for retention or widget opt-in and eight for APPU. For example, the iOS two-price test needs 3,459 participants per arm. At 330 per arm per day that takes about 11 days of enrollment and 8 days of follow-up.
+
+For active runs, the time left uses rolling first exposures per arm from the past seven days, or the available history after the first 24 hours. Count enrolled users toward the forecast even while their outcomes mature. Once an arm is fully enrolled, use its actual exposure ages to estimate when enough users finish follow-up. The progress ring credits only mature participants up to each arm's quota. The date is an estimate assuming recent rates continue. No fixed 28-day deadline applies. Changing traffic moves the forecast while the sample target stays fixed.
+
+Read `dailyExposures`, `trafficDays`, `estimatedDaysRemaining` and `estimatedCompletionAt` in the report's per-run progress. Time left is unavailable for stale data, insufficient history, missing variants, a severe allocation mismatch or stalled enrollment in an underfilled arm. Archived runs have no forecast. Zero indicates the sample and minimum wait are complete. Check the separate significance hold before interpreting any effect.
 
 ## 3. Generate and wire both apps
 
@@ -70,8 +103,14 @@ The owner route `GET /api/analytics/versy-lab?platform=ios` also accepts Android
 
 ## 5. Review the result
 
-- A ring counts eligible users up to each arm's own target. Excess traffic cannot fill another arm. The clock inside the ring marks the first seven full days after the first observed exposure. After it clears, wait for every arm's outcome window. Investigate unexpected splits, sparse conversions, incomplete money and stale snapshots before interpreting results.
-- For prospective release tests, the primary sample is the first planned number per arm in exposure order. Check one fixed sample. Compare rates by two-sided pooled z-test and D8 APPU by Welch's t-test. Report effect size, adjusted p-value and guardrails. A full ring alone never selects a winner. Do not retry until significant.
-- Existing runs migrated on December 16 have **retrospective** planning estimates. A 10% relative lift is a working assumption for these runs only. The D8 reference pools the earlier annual price arms on each platform. The Android reference has few payers. Treat legacy comparisons as exploratory and keep previous decisions intact.
-- Check **Combinations** separately per platform. The cohort starts at Welcome in the current Full, Verso and Shorter experiment. Count joint assignments through 24 hours, allowing annual pricing setup up to one minute before Welcome. Missing exposure never implies control. Examine route × treatment and downstream pairs. Interaction estimates compare the D8 difference between variants across the other test's arms. Each contrast needs four populated cells with at least 50 mature users and 10 payers each. Correct across the platform's pair contrasts. This is exploratory because upstream changes can select who reaches later tests. Confirm any candidate in a planned factorial test with a shared eligibility point and an interaction-specific power calculation.
+- A ring counts eligible users up to each arm's own target. Excess traffic cannot fill another arm. APPU and widget opt-in show a clock during the first seven days. Retention has no clock and credits users only after their first 168 hours. Investigate unexpected splits, sparse conversions, incomplete money and stale snapshots before interpreting results.
+- For prospective release tests, the primary sample is the first planned number per arm in exposure order. Check one fixed sample. Compare widget opt-in rates by two-sided pooled z-test. Use Welch’s t-test for active days and D8 APPU. Report retention differences in days per user. Report effect size, adjusted p-value and guardrails. A full ring alone never selects a winner. Do not retry until significant.
+- Existing runs migrated on December 16 have **retrospective** planning estimates. The open runs use the revised goal targets and confidence by intervention. The two previously archived pricing runs retain their original 10% estimate. Estimates chosen after launch cannot establish a prospective result even when a threshold is crossed. The D8 reference pools the earlier annual price arms on each platform. The Android reference has few payers. Treat legacy comparisons as exploratory and keep previous decisions intact.
+- Check **Combinations** separately per platform. The cohort starts at Welcome in the current Full, Verso and Shorter experiment. Count joint assignments through 24 hours, allowing annual pricing setup up to one minute before Welcome. Missing exposure never implies control. Examine route × treatment and downstream pairs. Interaction estimates compare the D8 difference between variants across the other test's arms. Each contrast needs four populated cells with at least 50 mature users and 10 payers each. Correct across the platform's pair contrasts. A pair uses 90% only if both tests are exploratory. Use 95% whenever either test changes pricing or monetization. This is exploratory because upstream changes can select who reaches later tests. Confirm any candidate in a planned factorial test with a shared eligibility point and an interaction-specific power calculation.
 - For scheduled reviews add the checkpoint to `content/versy/analytics-checks.json`. Update the Versy strategy log with the plan and the evidence. Deploy Tap & Swipe and release each app separately. A local change does not establish a production launch.
+
+## Private dashboard
+
+The production entry point is https://analytics.versyapp.com/. The Cloudflare Worker in `cloudflare/versy-pulse` routes only the dashboard, its Next static files, Discord sign-in and the Versy report. The shared Next.js service remains the origin. Local development uses `/analytics` on loopback. Keep the public host and the exact callback `https://analytics.versyapp.com/api/auth/discord/callback` registered in Discord. The other Discord callbacks serve separate products. The gateway holds only `PULSE_KEY`. To rotate, generate 32 random bytes as hex, update the SHA-256 digest of that text in `lib/versy-pulse-auth.ts`, and coordinate the origin deployment with `wrangler secret put PULSE_KEY --config cloudflare/versy-pulse/wrangler.jsonc`. Keep the key out of Git. Deploy gateway changes with `wrangler deploy --config cloudflare/versy-pulse/wrangler.jsonc`. Verify a signed-out request cannot load the API and only the owner receives a session. No Discord credentials or report cookies are shared with other apps.
+
+Trial start and initial conversion use distinct users starting a trial or making an upfront purchase in the first 24 hours, divided by participants with that full window. Paid rate counts D8 payers among people with eight days of follow-up. Refund rate counts payers with a refund among unique payers since assignment through the snapshot. No denominator means no rate. Rank raw outcomes within an experiment, lower for refunds and higher otherwise. Bold values and the normal curves around differences from control are descriptive only. A preview needs valid data, 20 eligible users and 10 outcomes per arm, plus 10 non-converters for widget tests. Only the planned analysis controls significance.

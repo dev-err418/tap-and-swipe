@@ -3,6 +3,8 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement, type ReactElement } from "react";
 import Loading from "../../app/analytics/loading";
+import { ExperimentTable } from "../../components/analytics/ExperimentTable";
+import { ExperimentRegister } from "../../components/analytics/ExperimentRegister";
 import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
 import ProductPulse from "../../components/analytics/ProductPulse";
@@ -13,7 +15,7 @@ type Page = { default(props: { searchParams: Promise<Record<string, string | und
 
 function pageFor(viewer: { canManage: boolean } | null) {
   const { default: page } = loadTestModule<Page>("app/analytics/page.tsx", {
-    "@/lib/analytics-session": { getAnalyticsViewer: async () => viewer },
+    "@/lib/analytics-session": { getPulseViewer: async () => viewer },
     "@/lib/versy-lab": { labRuns },
     "@/components/analytics/ProductPulse": { __esModule: true, default: ProductPulse },
     "next/navigation": {
@@ -25,7 +27,7 @@ function pageFor(viewer: { canManage: boolean } | null) {
 }
 
 test("only the owner can see the Versy register, including via old bookmarks", async () => {
-  await assert.rejects(pageFor(null)(), /redirect:\/login\?redirect=analytics/);
+  await assert.rejects(pageFor(null)(), /redirect:https:\/\/analytics\.versyapp\.com\/login/);
   for (const app of ["", "poky", "versy"]) {
     await assert.rejects(pageFor({canManage: false})({app}), /not-found/);
   }
@@ -42,10 +44,24 @@ test("analytics renders only Product pulse, with one loading ring per active run
   const rows = [...html.matchAll(/<summary>(.*?)<\/summary>/g)].map(m => m[1]);
   assert.equal(rows.length, labRuns.filter(r => !r.analyzed).length);
   assert.ok(rows.every(row => row.includes("pp-loading") && row.includes("aria-label=")));
+  assert.ok(rows.every(row => /pp-platform"><svg[^>]*aria-hidden="true"/.test(row) && row.includes("pp-eta")));
   const platforms = rows.map(row => row.includes(">iOS<") ? "ios" : "android");
   assert.ok(platforms.includes("ios") && platforms.includes("android"));
   assert.deepEqual(platforms, [...platforms].sort().reverse());
   assert.doesNotMatch(renderToStaticMarkup(await page({platform:"android"})), />iOS<\/span>/);
+});
+
+test("every platform run opens with one question or hypothesis and hides setup details", () => {
+  const sentences = new Intl.Segmenter("en", {granularity:"sentence"});
+  for (const run of labRuns) {
+    assert.equal([...sentences.segment(run.hypothesis)].length, 1, run.id);
+    assert.match(run.hypothesis, /[.?]$/, run.id);
+    const html = renderToStaticMarkup(createElement(ExperimentRegister, {runs:[run], today:"2026-12-16"}));
+    const hypothesis = renderToStaticMarkup(createElement("p", {className:"pp-hypothesis"}, run.hypothesis));
+    assert.ok(html.includes('<div class="pp-detail">' + hypothesis), run.id);
+    assert.ok(!html.includes(run.id), run.id);
+    assert.doesNotMatch(html, /Exposure ·|Ready 20|Launch 20|superwall\.com|Superwall ↗/);
+  }
 });
 
 test("loading uses the dashboard cards and the same experiment row grid", () => {
@@ -56,7 +72,7 @@ test("loading uses the dashboard cards and the same experiment row grid", () => 
 });
 
 test("the clock clears after seven days even when the sample is still short", () => {
-  const run = labRuns[0];
+  const run = labRuns.find(r=>r.goal==="Widget opt-in")!;
   const firstAt = Date.parse("2026-12-07");
   const ring = (days:number) => {
     const readiness = assess(run, [{experiment:run.id, variant:run.plan!.control, firstAt, users:8,
@@ -65,6 +81,74 @@ test("the clock clears after seven days even when the sample is still short", ()
   };
   assert.match(ring(6), /Waiting for seven full days/);
   assert.match(ring(6), /<path /);
+  assert.match(ring(6), /visibility="hidden"/);
+  assert.equal(ring(6).match(/<circle [^>]+>/)?.[0],ring(7).match(/<circle [^>]+>/)?.[0]);
   assert.doesNotMatch(ring(7), /<path /);
   assert.match(ring(7), /Collecting eligible samples/);
+});
+
+test("retention shows weekly days, supporting measures and missing coverage without a week clock", () => {
+  const run = labRuns.find(r=>r.goal==="Retention")!;
+  const firstAt = Date.parse("2026-12-07");
+  const rows = [{experiment:run.id,variant:run.plan!.control,firstAt,users:100,eligible:10,
+    successes:9,variance:2,proceeds:null,retention:{activeDays:22,sessions:35,
+      d1:{eligible:80,returned:20},d7:{eligible:5,returned:1},reading:{eligible:0,days:0}}}];
+  const readiness = assess(run,[],firstAt+86400000);
+  const ring = renderToStaticMarkup(createElement(ReadinessIndicator,{readiness,sampleOnly:true,waitingForWeek:readiness.waitingForWeek}));
+  assert.doesNotMatch(ring,/<path |Waiting for seven/);
+  const table = renderToStaticMarkup(createElement(ExperimentTable,{run,rows,targets:readiness.targets,previews:{}}));
+  assert.match(table,/Active days.*2\.20/);
+  assert.match(table,/D1 return.*25\.0%/);
+  assert.match(table,/D7 return.*20\.0%/);
+  assert.match(table,/Sessions \/ day.*0\.50/);
+  assert.match(table,/data-label="Reading days">—<\/td>/);
+  rows[0].retention.reading={eligible:4,days:5};
+  assert.match(renderToStaticMarkup(createElement(ExperimentTable,{run,rows,targets:readiness.targets,previews:{}})),/Reading days.*1\.25/);
+});
+
+test("lift curves use mature primary outcomes, shared scales and the registered control", () => {
+  const firstAt = Date.parse("2026-12-01");
+  const now = firstAt + 9 * 86400000;
+  for (const goal of ["APPU","Retention","Widget opt-in"] as const) {
+    const run = labRuns.find(r => r.goal === goal && Object.keys(r.variants).length === 2)!;
+    const rows = Object.entries(run.variants).map(([variant,weight]) => {
+      const control = variant === run.plan!.control;
+      const n = weight * 2;
+      return {variant,experiment:run.id,firstAt,users:n,eligible:n,successes:control ? 10 : 20,
+        proceeds:goal === "APPU" ? (control ? n : n*1.25) : null, variance:goal === "Widget opt-in" ? null : 4,
+        retention:goal === "Retention" ? {activeDays:(control ? 3 : 2)*n,sessions:4*n,
+          d1:{eligible:n,returned:10},d7:{eligible:n,returned:10},reading:{eligible:0,days:0}} : undefined};
+    });
+    const stats = assess(run,rows,now);
+    assert.equal(stats.comparisons.length,0);
+    const challenger = rows.find(r=>r.variant!==run.plan!.control)!;
+    const preview = stats.previews[challenger.variant];
+    assert.equal(preview.difference,goal === "APPU" ? .25 : goal === "Retention" ? -1 : .1);
+    const variance = goal === "Widget opt-in" ? .1*.9/100 + .2*.8/100 : rows.reduce((v,r)=>v+4/r.eligible,0);
+    assert.ok(Math.abs(preview.standardError - Math.sqrt(variance)) < 1e-10);
+    const table = renderToStaticMarkup(createElement(ExperimentTable,{run,rows,targets:stats.targets,previews:stats.previews}));
+    assert.match(table,/· Control.*Observed difference from control/);
+    assert.doesNotMatch(table,/Baseline|vs control|>Lower<|>Higher<|>Direct<|>24h eligible<|>Paid</);
+    assert.match(table,/Trial start<.*Initial conversion<.*Paid rate<.*Refund rate</);
+    assert.match(table,goal==="Retention" ? /pp-down/ : /pp-up/);
+    assert.doesNotMatch(table,/NaN|Infinity/);
+    assert.deepEqual(assess(run,rows,firstAt+86400000).previews,{});
+    assert.deepEqual(assess(run,rows.map(r=>({...r,successes:1})),now).previews,{});
+    assert.deepEqual(assess(run,[challenger],now).previews,{});
+  }
+});
+
+test("the strongest observed rates are bold and refund rate ranks lower first", () => {
+  const run = labRuns.find(r => r.field === "paywall_access")!;
+  const rows = Object.keys(run.variants).map((variant,i) => ({
+    variant, experiment:run.id, users:100,eligible:40,successes:5+i,proceeds:20+i,variance:2,
+    day8:{users:40,paid:5+i},early:{users:80,trials:8+i,direct:4+i},refunds:{paid:10,refunded:1-i},
+  }));
+  const table = renderToStaticMarkup(createElement(ExperimentTable,{run,rows,targets:{soft:50,hard:50},previews:{}}));
+  assert.match(table,/pp-best" data-label="Refund rate">0.00%/);
+  assert.match(table,/pp-best" data-label="Trial start">11.25%/);
+  assert.match(table,/pp-best" data-label="Initial conversion">6.25%/);
+  assert.match(table,/pp-best" data-label="Paid rate">15.00%/);
+  assert.match(table,/pp-primary pp-best" data-label="D8 net APPU">\$0.525/);
+  assert.doesNotMatch(table,/pp-best" data-label="Exposed"/);
 });

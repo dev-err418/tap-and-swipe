@@ -3,10 +3,21 @@ import { labRuns } from "./versy-lab";
 import { sampleTargets, type Progress } from "./versy-lab-readiness";
 import type { VersyAnalyticsPlatform } from "./versy-analytics-platform";
 
+export type RetentionMetrics = {
+  activeDays: number;
+  sessions: number;
+  d1: { eligible: number; returned: number };
+  d7: { eligible: number; returned: number };
+  reading: { eligible: number; days: number };
+};
+
 export type ArmResult = {
+  retention?: RetentionMetrics;
+  day8?: { users: number; paid: number };
+  refunds?: { paid: number; refunded: number };
   experiment: string; variant: string; users: number; eligible: number; successes: number;
   proceeds: number | null; variance: number | null;
-  firstAt?: number; early?: { users: number; direct: number; trials: number };
+  firstAt?: number; recent?: number[]; early?: { users: number; direct: number; trials: number };
 };
 export type LabReport = { pairs?: Overlap[]; progress?: Progress; stale?: boolean; asOf: string; rows: ArmResult[]; status: "ready" | "unavailable" | "setup_required" };
 
@@ -35,9 +46,15 @@ export function labSql(platform: VersyAnalyticsPlatform, now: number, journey = 
   const runs = labRuns.filter(run => run.platform === platform && !run.report && run.ready);
   const keys = runs.map(run => `'versy_release_${run.id}'`);
   if (!Number.isSafeInteger(now) || !keys.length) throw Error("Invalid report scope");
+  const trackWeek = !journey && !combinations && runs.some(run => run.goal === "Retention");
+  // The new reading event first appeared on both platforms on Dec 12.
+  // Restrict reading averages to full windows on instrumented builds.
+  const readingCoverage = trackWeek ? `, enrolled >= toUnixTimestamp64Milli(toDateTime64('2026-12-13 00:00:00',3,'UTC'))
+      AND arrayMap(v -> toUInt32OrZero(v), splitByChar('.',JSONExtractString(value,'appVersion')))
+        >= ${platform === "ios" ? "[1,4,3]" : "[2,0,0]"} AS readingCovered` : "";
   const release = `SELECT appUserId,
       JSONExtractString(value,'experiment') AS experiment, JSONExtractString(value,'assignment','variant') AS variant,
-      JSONExtractInt(value,'assignment','enrolledAt') AS enrolled, JSONExtractInt(value,'assignment','widgetInstalledAt') AS widget
+      JSONExtractInt(value,'assignment','enrolledAt') AS enrolled, JSONExtractInt(value,'assignment','widgetInstalledAt') AS widget${readingCoverage}
     FROM sw.user_attributes_rep FINAL
     WHERE applicationId = ${app} AND isSandbox = 0 AND isDeleted = 0 AND ts < now() AND appUserId != ''
       AND key IN (${keys.join(", ")}) AND key = concat('versy_release_', experiment)
@@ -84,26 +101,55 @@ export function labSql(platform: VersyAnalyticsPlatform, now: number, journey = 
       <= multiIf(${limits.join(", ")}, 9007199254740991) AS inSample FROM (${release})`;
   const selected = !journey && !combinations && limits.length ? "inSample" : "1";
   const path = combinations ? ", path" : "";
+  const recent = combinations ? "" : `[${Array.from({ length: 7 }, (_, i) =>
+    `countIf(enrolled > ${now - (i + 1) * 86_400_000})`).join(", ")}] AS recent,`;
+  // Session starts use the same event and timestamp deduplication as D1.
+  // Count each participant once, including zero-session users from the left join.
+  const activity = trackWeek ? `
+      groupUniqArrayIf(toUnixTimestamp64Milli(ts), name = 'session_start') AS visits,
+      groupUniqArrayIf(toUnixTimestamp64Milli(ts), name = 'versy_reading_day') AS readings`
+    : "groupUniqArray(toUnixTimestamp64Milli(ts)) AS visits";
+  const eventFilter = trackWeek ? "(name = 'session_start' OR (name = 'versy_reading_day' AND JSONExtractInt(props,'schema') = 1))"
+    : "name = 'session_start'";
+  const firstWeek = trackWeek ? `
+      inPlan AND enrolled <= ${now} - 604800000 AS weekComplete,
+      weekComplete AND readingCovered AS readingComplete,
+      arrayFilter(t -> t >= enrolled AND t < enrolled + 604800000, visits) AS weekSessions,
+      length(arrayDistinct(arrayMap(t -> intDiv(t - enrolled, 86400000), weekSessions))) AS activeCount,
+      length(arrayDistinct(arrayMap(t -> intDiv(t - enrolled, 86400000),
+        arrayFilter(t -> t >= enrolled AND t < enrolled + 604800000, readings)))) AS readingCount,` : "";
+  const weeklyTotals = trackWeek ? `
+    sumIf(activeCount, weekComplete) AS activeDays,
+    countIf(weekComplete AND activeCount > 0) AS activeUsers,
+    if(d7 > 1, varSampStableIf(activeCount, weekComplete), 0) AS activeVariance,
+    sumIf(length(weekSessions), weekComplete) AS sessions,
+    countIf(readingComplete) AS readingUsers,
+    sumIf(readingCount, readingComplete) AS readingDays,
+    countIf(mature AND arrayExists(t -> t >= enrolled + 604800000 AND t < enrolled + 691200000, visits)) AS returnedD7,` : "";
   // Deduplicate attribution revisions, then attach renewals and refunds to the original purchase owner.
   // Compute one net total per participant before computing variance, including zeros.
-  return `SELECT experiment, variant${path}, count() AS users, min(enrolled) AS firstAt,
+  return `SELECT experiment, variant${path}, count() AS users, min(enrolled) AS firstAt, ${recent}
     countIf(enrolled <= ${now} - 86400000) AS earlyUsers,
     countIf(enrolled <= ${now} - 86400000 AND arrayExists(t -> t.1 >= enrolled AND t.1 < enrolled + 86400000 AND t.3, payments)) AS trials,
     countIf(enrolled <= ${now} - 86400000 AND arrayExists(t -> t.1 >= enrolled AND t.1 < enrolled + 86400000 AND t.4, payments)) AS direct,
+    countIf(hasPaid) AS paidToDate,
+    countIf(hasPaid AND arrayExists(t -> t.7, assignedPayments)) AS refundedUsers,
     countIf(inPlan AND enrolled <= ${now} - 172800000) AS d1,
     countIf(inPlan AND enrolled <= ${now} - 172800000 AND arrayExists(t -> t >= enrolled + 86400000 AND t < enrolled + 172800000, visits)) AS retained,
-    countIf(inPlan AND enrolled <= ${now} - 604800000) AS d7,
+    countIf(inPlan AND enrolled <= ${now} - 604800000) AS d7, ${weeklyTotals}
     countIf(inPlan AND enrolled <= ${now} - 604800000 AND widget BETWEEN enrolled AND enrolled + 604800000) AS installed,
     countIf(mature) AS d8, countIf(mature AND arrayExists(t -> t.2 > 0, windowPayments)) AS paid,
     countIf(mature AND arrayExists(t -> t.5, windowPayments)) AS missing,
     sumIf(net, mature) AS proceeds, if(d8 > 1, varSampStableIf(net, mature), 0) AS variance
   FROM (
-    SELECT experiment, variant${path}, enrolled, widget, payments, visits, ${selected} AS inPlan, inPlan AND enrolled <= ${now} - 691200000 AS mature,
+    SELECT experiment, variant${path}, enrolled, widget, payments, visits, ${selected} AS inPlan, inPlan AND enrolled <= ${now} - 691200000 AS mature, ${firstWeek}
+      arrayFilter(t -> t.1 >= enrolled AND t.1 <= ${now} AND t.6 >= enrolled, payments) AS assignedPayments,
+      arrayExists(t -> t.2 > 0, assignedPayments) AS hasPaid,
       arrayFilter(t -> t.1 BETWEEN enrolled AND enrolled + 691200000 AND t.6 >= enrolled, payments) AS windowPayments,
       arraySum(t -> t.2, windowPayments) AS net
     FROM (${assignments}) AS assignments
     LEFT JOIN (
-      SELECT owner AS appUserId, groupArray(tuple(atMs, amount, trial, upfront, unknownMoney, firstMs)) AS payments FROM (
+      SELECT owner AS appUserId, groupArray(tuple(atMs, amount, trial, upfront, unknownMoney, firstMs, refunded)) AS payments FROM (
         SELECT if(firstOwner = '', userId, firstOwner) AS owner, if(firstPurchase = 0, atMs, firstPurchase) AS firstMs, *,
           argMinIf(userId, atMs, initial) OVER (PARTITION BY chain) AS firstOwner,
           minIf(atMs, initial) OVER (PARTITION BY chain) AS firstPurchase
@@ -113,6 +159,7 @@ export function labSql(platform: VersyAnalyticsPlatform, now: number, journey = 
             name = 'initial_purchase' AND isRefund = 0 AS initial,
             initial AND lower(ifNull(periodType,'')) = 'trial' AS trial,
             (initial OR name = 'non_renewing_purchase') AND isRefund = 0 AND NOT trial AND proceeds > 0 AS upfront,
+            isRefund = 1 OR ifNull(proceeds,0) < 0 AS refunded,
             isNull(proceeds) AND NOT trial AS unknownMoney,
             if(trial, 0., if(isRefund = 1, -abs(toFloat64(ifNull(proceeds,0))), toFloat64(ifNull(proceeds,0)))) AS amount
           FROM open_revenue.attributed_events_by_ts_rep FINAL
@@ -125,8 +172,8 @@ export function labSql(platform: VersyAnalyticsPlatform, now: number, journey = 
       ) GROUP BY owner
     ) AS sales USING appUserId
     LEFT JOIN (
-      SELECT appUserId, groupUniqArray(toUnixTimestamp64Milli(ts)) AS visits FROM sw.events_rep
-      WHERE applicationId = ${app} AND isSandbox = 0 AND isDeleted = 0 AND name = 'session_start'
+      SELECT appUserId, ${activity} FROM sw.events_rep
+      WHERE applicationId = ${app} AND isSandbox = 0 AND isDeleted = 0 AND ${eventFilter}
         AND ts >= toDateTime('2026-12-06','UTC') AND ts < now()
       GROUP BY appUserId
     ) AS activity USING appUserId
@@ -148,12 +195,31 @@ export function parseLabRows(rows: Record<string, unknown>[], platform: VersyAna
       return n;
     }
     const users = count("users");
-    const [denominator, outcome] = run.goal === "APPU" ? ["d8","paid"] : run.goal === "Retention" ? ["d1","retained"] : ["d7","installed"];
+    const recent = Array.isArray(row.recent) ? row.recent.map(v => v == null ? NaN : Number(v)) : undefined;
+    if (recent && (recent.length !== 7 || recent.some((n, i) =>
+      !Number.isSafeInteger(n) || n < (recent[i-1] ?? 0) || n > users))) throw Error("Invalid exposure history");
+    const [denominator, outcome] = run.goal === "APPU" ? ["d8","paid"] : run.goal === "Retention" ? ["d7","activeUsers"] : ["d7","installed"];
     const eligible = count(denominator, users), earlyUsers = count("earlyUsers", users);
+    const successes = count(outcome, eligible);
+    const mature = count("d8", users);
+    const day8 = { users:mature, paid:count("paid",mature) };
+    const paid = count("paidToDate", users);
+    const refunds = { paid, refunded: count("refundedUsers", paid) };
+    let retention: RetentionMetrics | undefined;
+    if (run.goal === "Retention") {
+      const d1 = count("d1", users), d7 = count("d8", eligible), reading = count("readingUsers", eligible);
+      const activeDays = count("activeDays", 7 * successes);
+      const sessions = count("sessions");
+      if (d1 < eligible || activeDays < successes || sessions < activeDays) throw Error("Invalid retention totals");
+      retention = { activeDays, sessions, d1: { eligible:d1, returned:count("retained",d1) },
+        d7: { eligible:d7, returned:count("returnedD7",d7) },
+        reading: { eligible:reading, days:count("readingDays",7*reading) } };
+    }
     const validMoney = run.goal === "APPU" && !count("missing", eligible);
-    return { experiment, variant, users, eligible, firstAt: count("firstAt"), successes: count(outcome, eligible),
+    const variance = retention ? row.activeVariance : validMoney ? row.variance : null;
+    return { experiment, variant, users, eligible, recent, firstAt: count("firstAt"), successes, retention, refunds, day8,
       proceeds: validMoney && row.proceeds != null && Number.isFinite(Number(row.proceeds)) ? Number(row.proceeds) : null,
-      variance: validMoney && eligible > 1 && row.variance != null && Number.isFinite(Number(row.variance)) ? Number(row.variance) : null,
+      variance: eligible > 1 && variance != null && Number.isFinite(Number(variance)) ? Number(variance) : null,
       early: { users: earlyUsers, direct: count("direct", earlyUsers), trials: count("trials", earlyUsers) } };
   });
 }

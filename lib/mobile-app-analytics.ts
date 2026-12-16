@@ -463,7 +463,7 @@ async function getSuperwallAppAnalytics(
     : includeCountries && app.id === "poky" ? ":default-paywall-flow-v1:plan-b-v2-rollout:offer-v5" : "";
   const snapshotKey = `mobile:${app.platform === "android" ? "android:" : ""}${cacheKey}${detailRevision}`;
   const labCohorts = versyDetail && period === "month" && !includeReports;
-  const revision = labCohorts ? ":annual-by-experiment:d8-variance-v2" : "";
+  const revision = labCohorts ? ":annual-by-experiment:d8-variance-v4" : "";
   return analyticsSnapshot(versyDetail ? `${snapshotKey}:variant-runs${revision}` : snapshotKey, () =>
     loadSuperwallAppAnalytics(period, app, includeCountries, sessions, includeReports), {
     project: includeReports ? undefined : (report) => compactAppDataView(report, iosLearnDetail),

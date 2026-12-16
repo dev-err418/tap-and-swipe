@@ -83,8 +83,10 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
   const statusColor = readiness.status === "decisive" ? WIN_COLOR
     : readiness.status === "inconclusive" ? LOSE_COLOR
       : "var(--muted-foreground)";
-  const ringColor = (sampleOnly ? readiness.remaining === 0 : readiness.status === "decisive") ? WIN_COLOR : LOSE_COLOR;
-  const completion = readiness.estimatedCompletionAt
+  const ringColor = (sampleOnly ? !waitingForWeek && readiness.remaining === 0 : readiness.status === "decisive") ? WIN_COLOR : LOSE_COLOR;
+  const completion = sampleOnly && readiness.estimatedDaysRemaining != null
+    ? readiness.estimatedDaysRemaining > 0 ? `~${formatCount(readiness.estimatedDaysRemaining)}d left` : null
+    : readiness.estimatedCompletionAt
     ? `around ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "Europe/Paris" }).format(new Date(readiness.estimatedCompletionAt))}`
     : readiness.estimatedDaysRemaining != null && readiness.estimatedDaysRemaining > 0
       ? `about ${readiness.estimatedDaysRemaining.toLocaleString("en-US")} days`
@@ -92,7 +94,8 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
 
   const reportedProgress = readiness.progress == null ? 0 : Math.max(0, readiness.progress);
   const ringProgress = Math.min(sampleOnly && readiness.remaining ? .99 : 1, reportedProgress);
-  const shownPercent = Math.round((sampleOnly ? ringProgress : reportedProgress) * 100);
+  const shownPercent = sampleOnly && ringProgress > 0 && ringProgress < .01
+    ? "<1" : Math.round((sampleOnly ? ringProgress : reportedProgress) * 100);
   const radius = 8;
   const circumference = 2 * Math.PI * radius;
   const ariaLabel = readiness.required == null
@@ -107,7 +110,7 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
     <button
       type="button"
       className="inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-analytics-blue/40"
-      aria-label={ariaLabel}
+      aria-label={sampleOnly && completion ? `${ariaLabel} Estimated ${completion}.` : ariaLabel}
       onPointerEnter={(event) => setTooltip({ x: event.clientX, y: event.clientY })}
       onPointerMove={(event) => setTooltip({ x: event.clientX, y: event.clientY })}
       onPointerLeave={() => setTooltip(null)}
@@ -115,7 +118,7 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
       onBlur={() => setTooltip(null)}
     >
       <svg viewBox="0 0 22 22" className="size-[22px]" aria-hidden="true">
-        <circle cx="11" cy="11" r={radius} fill="none" stroke={ringColor} strokeOpacity={waitingForWeek ? .4 : .14} strokeWidth="3" />
+        <circle cx="11" cy="11" r={radius} fill="none" stroke={ringColor} strokeOpacity={.14} strokeWidth="3" />
         <circle
           cx="11"
           cy="11"
@@ -126,6 +129,7 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
           strokeLinecap="round"
           transform="rotate(-90 11 11)"
           strokeDasharray={circumference}
+          visibility={waitingForWeek || !ringProgress ? "hidden" : "visible"}
           strokeDashoffset={circumference * (1 - ringProgress)}
         />
         {waitingForWeek && <path d="M11 7v4l3 2" fill="none" stroke="currentColor"
@@ -141,7 +145,7 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
 
 function ReadinessTooltip({ readiness, percent, label, statusColor, completion, x, y }: {
   readiness: ExperimentReadiness;
-  percent: number;
+  percent: number | string;
   label: string;
   statusColor: string;
   completion: string | null;
@@ -149,7 +153,7 @@ function ReadinessTooltip({ readiness, percent, label, statusColor, completion, 
   y: number;
 }) {
   const tooltipWidth = 320;
-  const tooltipHeight = 128;
+  const tooltipHeight = 160;
   const gap = 12;
   const left = Math.max(8, Math.min(x - tooltipWidth / 2, window.innerWidth - tooltipWidth - 8));
   const top = y + gap + tooltipHeight > window.innerHeight ? Math.max(8, y - tooltipHeight - gap) : y + gap;
@@ -162,7 +166,7 @@ function ReadinessTooltip({ readiness, percent, label, statusColor, completion, 
     <div className="font-semibold" style={{ color: statusColor }}>{label}</div>
     {readiness.required == null ? <p className="mt-1.5">{readiness.reason}</p> : <>
       <p className="mt-1.5"><span className="font-medium tabular-nums text-foreground">{formatCount(readiness.observed)} / {formatCount(readiness.required)}</span> participants · {percent}% of total target</p>
-      <p className="mt-1">{readiness.remaining != null && readiness.remaining > 0 ? `${formatCount(readiness.remaining)} more needed in underfilled variants · ` : ""}detects a {formatPercent(readiness.minimumDetectableEffect)} relative change at {formatPercent(readiness.confidenceLevel)} confidence / {formatPercent(readiness.power)} power</p>
+      <p className="mt-1">{readiness.remaining != null && readiness.remaining > 0 ? `${formatCount(readiness.remaining)} more needed in underfilled variants · ` : ""}detects a {readiness.minimumDetectableEffect.toLocaleString("en-US", {style:"percent",maximumFractionDigits:2})} relative change at {formatPercent(readiness.confidenceLevel)} confidence / {formatPercent(readiness.power)} power</p>
       {completion ? <p className="mt-1 font-medium text-foreground">Projected: {completion}</p> : null}
     </>}
   </div>;

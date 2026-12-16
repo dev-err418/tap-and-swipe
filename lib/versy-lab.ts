@@ -11,6 +11,8 @@ const plan = z.strictObject({
 });
 export type LabPlan = z.infer<typeof plan>;
 export const goals = ["APPU", "Retention", "Widget opt-in"] as const;
+export const targetLift = { APPU: .35, Retention: .175, "Widget opt-in": .25 } as const;
+const decisionTypes = ["exploratory", "pricing", "monetization"] as const;
 const rollout = z.strictObject({
   name: z.string().regex(/^[A-Za-z][A-Za-z0-9]*$/),
   fallback: code.optional(), plan: plan.optional(),
@@ -22,7 +24,7 @@ const rollout = z.strictObject({
 const definition = z.strictObject({
   id: code.regex(/^versy_.+_v[1-9]\d*$/), title: z.string().trim().min(1),
   hypothesis: z.string().trim().min(1), exposure: z.string().trim().min(1),
-  field: code, goal: z.enum(goals),
+  field: code, goal: z.enum(goals), decisionType: z.enum(decisionTypes),
   variants: z.record(code, z.number().int().positive().max(99)),
   ios: rollout.optional(), android: rollout.optional(),
 });
@@ -30,7 +32,7 @@ export type LabDefinition = z.infer<typeof definition>;
 export type Milestones = Omit<z.infer<typeof rollout>, "name" | "fallback">;
 export type LabRun = Milestones & {
   id: string; title: string; platform: VersyAnalyticsPlatform; exposure: string;
-  goal: typeof goals[number]; hypothesis: string; variants: Record<string, number>; field?: string;
+  goal: typeof goals[number]; decisionType: LabDefinition["decisionType"]; hypothesis: string; variants: Record<string, number>; field?: string;
   report?: "journey" | "pricing" | "paywalls";
 };
 
@@ -65,8 +67,10 @@ export function validateLab(input: unknown) {
       if (run.ready && !plan) fail("Set a fixed sample plan before development");
       if (plan) {
         if (!Object.hasOwn(test.variants, plan.control)) fail("Unknown control");
-        if (test.goal === "APPU" ? !plan.variance : plan.variance != null || plan.baseline * (1 + plan.relativeMde) >= 1)
+        const lifted = plan.baseline * (1 + plan.relativeMde);
+        if (test.goal === "Widget opt-in" ? plan.variance != null || lifted >= 1 : !plan.variance)
           fail("Invalid variance or infeasible rate target");
+        if (test.goal === "Retention" && lifted > 7) fail("Active days cannot exceed seven");
         if (plan.retrospective ? !run.launched || plan.plannedOn < run.launched : run.ready && plan.plannedOn > run.ready)
           fail("Freeze the plan by the ready date");
       }
@@ -87,6 +91,7 @@ export function checkLaunched(previous: LabDefinition[], next: LabDefinition[]) 
       const after = next.find(test => test.id === before.id);
       if (!after?.[platform]?.ready || (run.launched && after[platform].launched !== run.launched)
         || after[platform].name !== run.name || before.field !== after.field || before.goal !== after.goal
+        || before.decisionType !== after.decisionType
         || JSON.stringify(run.plan) !== JSON.stringify(after[platform].plan)
         || JSON.stringify(before.variants) !== JSON.stringify(after.variants)) {
         throw Error(before.id + " has a frozen plan on " + platform + ". Preserve the assignment and create a new version.");
@@ -103,8 +108,8 @@ export const nativeRuns: LabRun[] = labDefinitions.flatMap(({ ios, android, ...t
   }));
 
 // Fixed Dec 16 reference cohorts. The older runs have no prospective stopping rule.
-function reference(platform: VersyAnalyticsPlatform, control: string): LabPlan {
-  return { control, relativeMde: 0.1, plannedOn: "2026-12-16", retrospective: true,
+function reference(platform: VersyAnalyticsPlatform, control: string, archived = false): LabPlan {
+  return { control, relativeMde: archived ? .10 : targetLift.APPU, plannedOn: "2026-12-16", retrospective: true,
     ...(platform === "ios"
       ? { baseline: 0.965012, variance: 25.13369, source: "Pooled annual price D8 proxy · 12,584 mature iOS users" }
       : { baseline: 0.508045, variance: 16.060829, source: "Pooled annual price D8 proxy · 220 mature Android users" }) };
@@ -113,16 +118,16 @@ const equal = (...keys: string[]) => Object.fromEntries(keys.map(key => [key, 10
 // Older tests have dedicated cohort logic. Never reinterpret a price assignment as a release exposure.
 const historical: LabRun[] = [
   ...platforms.map(platform => ({
-    platform, id: "versy_onboarding_verso_v1", title: "Full, Verso and Shorter", goal: "APPU" as const,
+    platform, id: "versy_onboarding_verso_v1", title: "Full, Verso and Shorter", decisionType: "exploratory" as const, goal: "APPU" as const,
     variants: equal("bible_widget", "verso", "bible_widget_shorter"), plan: reference(platform, "bible_widget"),
-    exposure: "Welcome · equal thirds", hypothesis: "Onboarding length changes how many people reach the offer.",
+    exposure: "Welcome · equal thirds", hypothesis: "Which of the Full, Verso and Shorter onboarding flows generates the most net proceeds per user over eight days?",
     launched: platform === "ios" ? "2026-12-11" : "2026-12-12", report: "journey" as const,
   })),
   ...platforms.map(platform => ({
     platform, id: platform === "ios" ? "versy_paywall_note_v1" : "versy_android_paywall_note_v1",
-    title: "Team note after reviews", goal: "APPU" as const,
+    title: "Team note after reviews", decisionType: "monetization" as const, goal: "APPU" as const,
     variants: equal("control", "note"), plan: reference(platform, "control"), exposure: "Reviews · compare within market and route",
-    hypothesis: "A personal note increases proceeds per enrolled user.",
+    hypothesis: "Does showing a note from the team after the reviews increase net proceeds per user over eight days?",
     launched: platform === "ios" ? "2026-10-26" : "2026-11-23", report: "paywalls" as const,
   })),
   ...([
@@ -132,13 +137,18 @@ const historical: LabRun[] = [
     ["ios", "versy_yearly_price_3999_4499_4999_v1", "Annual · three prices", "2026-11-18", "2026-12-09", "Retired €49.99 and continued with two prices."],
     ["ios", "versy_recovery_price_1999_2499_v1", "Recovery · €19.99 or €24.99", "2026-11-18", "2026-12-01", "Selected €24.99 after the French pricing review."],
   ] as const).map(([platform, id, title, launched, analyzed, decision]) => ({
-    platform, id, title, launched, analyzed, decision, goal: "APPU" as const,
+    platform, id, title, launched, analyzed, decision, decisionType: "pricing" as const, goal: "APPU" as const,
     variants: platform === "android" ? (id.includes("recovery") ? equal("lower","higher") : equal("lower","middle","higher"))
       : id.includes("recovery") ? equal("eur_19_99","eur_24_99")
       : id.includes("4999") ? equal("eur_39_99","eur_44_99","eur_49_99") : equal("eur_39_99","eur_44_99"),
-    plan: reference(platform, platform === "android" ? "lower" : id.includes("recovery") ? "eur_19_99" : "eur_39_99"),
+    plan: reference(platform, platform === "android" ? "lower" : id.includes("recovery") ? "eur_19_99" : "eur_39_99", !!analyzed),
     exposure: "Saved randomized price assignment",
-    hypothesis: "Price changes net proceeds per assigned user.", report: "pricing" as const,
+    hypothesis: id.includes("recovery")
+      ? "Does raising the recovery offer from €19.99 to €24.99 increase net proceeds per user over eight days?"
+      : id.includes("4999")
+        ? "Which of the three annual prices generates the most net proceeds per user over eight days?"
+        : "Does raising the annual price from €39.99 to €44.99 increase net proceeds per user over eight days?",
+    report: "pricing" as const,
   })),
 ];
-export const labRuns = [...nativeRuns, ...historical];
+export const labRuns: LabRun[] = [...nativeRuns, ...historical];

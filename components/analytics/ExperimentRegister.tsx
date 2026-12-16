@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SiApple, SiAndroid } from "@icons-pack/react-simple-icons";
 import { ChevronRight } from "lucide-react";
 import type { LabRun } from "@/lib/versy-lab";
+import { bestValues, ExperimentTable, ratio, variantName } from "./ExperimentTable";
 import type { LabReport } from "@/lib/versy-lab-report";
 import { calculateExperimentReadiness } from "@/lib/experiment-stats";
 import { ReadinessIndicator } from "./ExperimentStats";
@@ -44,7 +46,11 @@ function usePlatformReports(platform: LabRun["platform"], runs: LabRun[]) {
 
 const count = (n: number) => n.toLocaleString("en-US");
 const amount = (n: number) => n.toLocaleString("en-US", {style:"currency",currency:"USD",minimumFractionDigits:3});
-const goalLabels = { APPU:"D8 net APPU", Retention:"D1 return", "Widget opt-in":"D7 installs" };
+function PlatformLabel({platform}: {platform:LabRun["platform"]}) {
+  const Icon = platform === "ios" ? SiApple : SiAndroid;
+  return <span className="pp-platform"><Icon size={12} aria-hidden="true"/>{platform === "ios" ? "iOS" : "Android"}</span>;
+}
+
 function Results({run, report}: { run: LabRun; report?: LabReport }) {
   const stats = report?.progress?.[run.id];
   const plan = run.plan;
@@ -53,39 +59,25 @@ function Results({run, report}: { run: LabRun; report?: LabReport }) {
     {[1,2,3].map(i => <i key={i} className="pp-placeholder h-5 max-w-2xl"/>)}</div>;
   if (!plan || !stats) return <p>Sample data unavailable.</p>;
   const money = run.goal === "APPU";
-  const early = money && (run.report === "journey" || !run.report);
+  const retention = run.goal === "Retention";
   return <>
     <div className="pp-evidence">
       <b>Sample · {count(stats.credited)} / {count(stats.required!)}</b>
       <span>{count(stats.remaining!)} still needed across variants</span>
-      <b>Significance</b>
+      {!report.stale && stats.estimatedDaysRemaining != null && stats.estimatedDaysRemaining > 0 &&
+        <span>~{count(stats.estimatedDaysRemaining)}d left · around {new Date(stats.estimatedCompletionAt!).toLocaleDateString("en-GB",
+          {day:"numeric",month:"short",year:"numeric",timeZone:"Europe/Paris"})}</span>}
+    </div>
+    <div className="pp-evidence">
+      <b>{retention ? "Active days · significance" : "Significance"}</b>
       {report.stale || stats.hold ? <span className="pp-hold">{report.stale ? "Stale snapshot · refresh before review." : stats.hold}</span>
         : stats.comparisons.map(c => <span key={c.variant}>
-          {plan.retrospective && "Exploratory · "}{c.variant.replaceAll("_"," ")} vs {plan.control.replaceAll("_"," ")} · {
-            money ? amount(c.difference) : (100*c.difference).toFixed(2)+" pp"} · adjusted p {c.adjustedP < .001 ? "< 0.001" : "= "+c.adjustedP.toFixed(3)}
-          {c.adjustedP < .05 ? " · significant" : " · inconclusive"}
+          {plan.retrospective && "Exploratory · "}{variantName(run,c.variant)} vs {variantName(run,plan.control)} · {
+            money ? amount(c.difference) : retention ? c.difference.toFixed(2)+" days" : (100*c.difference).toFixed(2)+" pp"} · adjusted p {c.adjustedP < .001 ? "< 0.001" : "= "+c.adjustedP.toFixed(3)}
+          {c.significant ? " · significant" : " · inconclusive"}
         </span>)}
     </div>
-    <div className="pp-table"><table>
-      <thead><tr><th>Variant</th><th>Split</th><th>Exposed</th>
-        {early && <><th>24h eligible</th><th>Direct</th><th>Trials</th></>}
-        <th>Eligible / target</th><th>{money ? "Paid" : "Converted"}</th><th>{goalLabels[run.goal]}</th></tr></thead>
-      <tbody>{Object.entries(run.variants).map(([id, weight]) => {
-        const row = report.rows.find(r => r.experiment === run.id && r.variant === id);
-        return <tr key={id}><td>{id.replaceAll("_", " ")}{id === plan.control && " · control"}</td>
-          <td>{+weight.toFixed(2)}%</td><td>{row ? count(row.users) : "—"}</td>
-          {early && <><td>{row?.early?.users ?? "—"}</td><td>{row?.early?.direct ?? "—"}</td><td>{row?.early?.trials ?? "—"}</td></>}
-          <td>{row ? count(row.eligible) : "—"} / {count(stats.targets[id])}</td><td>{row?.successes ?? "—"}</td>
-          <td>{!row?.eligible ? "—" : money ? row.proceeds == null ? "—" : amount(row.proceeds/row.eligible)
-            : (100*row.successes/row.eligible).toFixed(2)+"%"}</td></tr>;
-      })}</tbody>
-    </table></div>
-    <p>{money ? "Eight full days from assignment, including non-payers. Direct charges and paid trial conversions count, less refunds. Free trial starts add no revenue."
-      : run.goal === "Retention" ? "At least one session 24–48 hours after exposure, among users with 48 hours of follow-up."
-      : "First widget detected within seven days among users with seven full days of follow-up."}
-      {run.report === "paywalls" && " Includes 50/50 assignments only."}</p>
-    <p>{plan.retrospective ? "Retrospective estimate" : "Fixed plan"} · {plan.source} · baseline {money ? amount(plan.baseline) : (100*plan.baseline).toFixed(2)+"%"} · {+(100*plan.relativeMde).toFixed(3)}% relative lift · 95% confidence · 80% power · {money ? "Welch’s t-test" : "Two-proportion z-test"}{Object.keys(run.variants).length > 2 && " · Bonferroni correction"}</p>
-    <p>Superwall · {new Date(report.asOf).toLocaleString("en-GB",{timeZone:"Europe/Paris"})} Paris</p>
+    <ExperimentTable run={run} rows={report.rows} targets={stats.targets} previews={report.stale ? {} : stats.previews ?? {}}/>
   </>;
 }
 
@@ -98,6 +90,7 @@ export function ExperimentRegister({runs, today}: {runs: LabRun[]; today: string
       const current = phase(run, today);
       const report = reports[run.platform][source(run)];
       const sample = run.launched ? report?.progress?.[run.id] : undefined;
+      const days = sample?.estimatedDaysRemaining;
       const readiness = sample ? {...sample, observed: sample.credited} : {
         ...pending, reason: !run.launched ? "Enrollment has not started." : report ? "Sample data unavailable." : "Loading Superwall…",
       };
@@ -105,17 +98,16 @@ export function ExperimentRegister({runs, today}: {runs: LabRun[]; today: string
         <summary><ChevronRight size={14}/><b className="flex items-center gap-2">
           {!report && run.launched ? <span role="status" aria-label="Loading sample" className="pp-loading motion-safe:animate-spin"/> :
             <ReadinessIndicator sampleOnly waitingForWeek={sample?.waitingForWeek && !run.analyzed} readiness={readiness}/>}{run.title}
-        </b><span>{run.platform === "ios" ? "iOS" : "Android"}</span>
-          <span>{run.goal}</span><span>{current}</span><span title={run.launched}>{launchAge(run.launched, today)}</span></summary>
+        </b><PlatformLabel platform={run.platform}/>
+          <span className="pp-goal">{run.goal}</span><span className="pp-phase">{current}</span>
+          <span className="pp-eta">{run.launched && !run.analyzed && (!report
+            ? <i className="pp-placeholder ml-auto h-3 w-14 motion-safe:animate-pulse"/>
+            : days == null ? "ETA pending" : days === 0 ? "Target met" : `~${count(days)}d left`)}</span>
+          <span title={run.launched}>{launchAge(run.launched, today)}</span></summary>
         <div className="pp-detail">
-          <p>{run.hypothesis}</p><p>Exposure · {run.exposure}</p>
-          <p>{run.id} · {[["Design", run.designed], ["Ready", run.ready], ["Development started", run.developmentStarted], ["Launch", run.launched], ["Review", run.review], ["Analyzed", run.analyzed]]
-            .filter(([,date]) => date).map(([label,date]) => label + " " + date).join(" · ")}</p>
+          <p className="pp-hypothesis">{run.hypothesis}</p>
           {run.decision && <b>{run.decision}</b>}
           <Results run={run} report={report}/>
-          <div className="flex flex-wrap gap-4">
-            <a href={`https://superwall.com/applications/${run.platform === "ios" ? 51393 : 58115}`} target="_blank" rel="noreferrer">Superwall ↗</a>
-          </div>
         </div>
       </details>;
     })}
@@ -137,9 +129,18 @@ function PlatformCombinations({platform,runs,goal}: {platform:LabRun["platform"]
   const id = (pair: {left:string;right:string}) => pair.left + "/" + pair.right;
   const pair = pairs.find(p => id(p) === selected) ?? pairs[0];
   const rate = (n:number,d:number) => d ? (100*n/d).toFixed(1)+"%" : "—";
-  const signals = pairs.filter(p => p.contrasts.some(c => c.adjustedP < .05));
+  const cells = pair?.cells ?? [];
+  const top = {
+    trials: bestValues(cells, c => ratio(c.trials,c.earlyUsers)),
+    direct: bestValues(cells, c => ratio(c.direct,c.earlyUsers)),
+    paid: bestValues(cells, c => ratio(c.paid,c.mature)),
+    refund: bestValues(cells, c => ratio(c.refunded,c.paidToDate), true),
+    d1: bestValues(cells, c => ratio(c.retained,c.d1)),
+    appu: bestValues(cells, c => ratio(c.net ?? undefined,c.mature)),
+  };
+  const signals = pairs.filter(p => p.signal);
   return <section className="pp-register pp-combos">
-    <h3>{platform === "ios" ? "iOS" : "Android"} · Onboarding combinations</h3>
+    <h3><PlatformLabel platform={platform}/> · Onboarding combinations</h3>
     {!report ? <div role="status" aria-label="Loading combinations" className="grid gap-3 motion-safe:animate-pulse">
       {[1,2,3,4].map(i=><i key={i} className="pp-placeholder h-6"/>)}</div>
     : report.status !== "ready" ? <div>Overlap data unavailable.</div>
@@ -152,16 +153,16 @@ function PlatformCombinations({platform,runs,goal}: {platform:LabRun["platform"]
       </div>
       <div>{report.stale && <b>Stale snapshot · </b>}Both assignments recorded within 24 hours of Welcome, including annual prices set up to one minute before Welcome. Outcomes start at Welcome. People can appear in several pairs.</div>
       <div className="pp-table"><table>
-        <thead><tr><th>{name(pair.left)}</th><th>{name(pair.right)}</th><th>Shared</th><th>Direct · 24h</th><th>Trials · 24h</th><th>D1 return</th><th>D8 eligible</th><th>D8 APPU</th></tr></thead>
+        <thead><tr><th>{name(pair.left)}</th><th>{name(pair.right)}</th><th>Shared</th><th>Trial start</th><th>Initial conversion</th><th>Paid rate</th><th>Refund rate</th><th>D1 return</th><th>D8 eligible</th><th>D8 APPU</th></tr></thead>
         <tbody>{[...pair.cells].sort((a,b)=>a.left.localeCompare(b.left)||a.right.localeCompare(b.right)).map(c=>
           <tr key={c.left+"/"+c.right}><td>{armLabel(c.left)}</td><td>{armLabel(c.right)}</td><td>{count(c.users)}</td>
-            <td>{rate(c.direct,c.users)}</td><td>{rate(c.trials,c.users)}</td><td title={c.retained+" / "+c.d1}>{rate(c.retained,c.d1)}</td>
-            <td>{count(c.mature)}</td><td>{!c.mature || c.net == null ? "—" : amount(c.net/c.mature)}</td></tr>)}</tbody>
+            <td className={top.trials(c)}>{rate(c.trials,c.earlyUsers)}</td><td className={top.direct(c)}>{rate(c.direct,c.earlyUsers)}</td><td className={top.paid(c)}>{rate(c.paid,c.mature)}</td><td className={top.refund(c)}>{rate(c.refunded,c.paidToDate)}</td><td className={top.d1(c)} title={c.retained+" / "+c.d1}>{rate(c.retained,c.d1)}</td>
+            <td>{count(c.mature)}</td><td className={top.appu(c)}>{!c.mature || c.net == null ? "—" : amount(c.net/c.mature)}</td></tr>)}</tbody>
       </table></div>
       <div>{!pair.contrasts.length ? "D8 interaction pending · Each comparison needs four groups with at least 50 mature users and 10 payers each."
         : pair.contrasts.map(c=><div key={c.left+"/"+c.right}>{armLabel(c.left)} × {armLabel(c.right)} · D8 interaction {amount(c.difference)} · adjusted p = {c.adjustedP.toPrecision(3)}</div>)}</div>
       {!!signals.length && !report.stale && <div>Exploratory signals · {signals.map(p=>name(p.left)+" × "+name(p.right)).join(" · ")}</div>}
-      <div>Exploratory only. Earlier screens can change who reaches a later test. Confirm promising combinations in a randomized follow-up.</div>
+      <div>Exploratory only · {pair.confidenceLevel * 100}% confidence for this pair. Earlier screens can change who reaches a later test. Confirm promising combinations in a randomized follow-up.</div>
     </>}
   </section>;
 }

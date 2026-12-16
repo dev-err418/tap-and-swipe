@@ -30,6 +30,7 @@ async function callback(discordId: string, redirect?: string, validState = true)
     },
     "@/lib/prisma": { prisma: { user: { upsert: async () => { userLookups++; return { subscriptionStatus: null }; } } } },
     "@/lib/session": { createSession: async (payload: { discordId: string }, ttl: string) => { sessions.push({ discordId: payload.discordId, ttl }); } },
+    "@/lib/community-managed-access": { hasCommunityCourseAccess: async () => false },
     "@/lib/analytics-access": { getAnalyticsAccess: (id: string) => getAnalyticsAccess(id, { adminDiscordId: "owner", development: false }) },
   }, environment);
   const request = new NextRequest(`https://tap-and-swipe.com/api/auth/discord/callback?code=test-code&state=${state}`);

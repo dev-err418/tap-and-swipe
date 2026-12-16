@@ -2,7 +2,7 @@
   {
     "id": "versy_bottom_tabs_v1",
     "title": "Bottom tabs vs Control",
-    "hypothesis": "Bottom tabs help readers return to more features.",
+    "hypothesis": "Do people use Versy on more days in their first week with bottom tabs than with the original layout?",
     "exposure": "First Home appearance",
     "field": "home_layout",
     "variants": {
@@ -15,19 +15,21 @@
       "launched": "2026-12-07",
       "plan": {
         "control": "control",
-        "relativeMde": 0.1,
+        "relativeMde": 0.175,
         "plannedOn": "2026-12-16",
         "retrospective": true,
-        "baseline": 0.264775,
-        "source": "Bottom tabs control · 112 of 423 returned on D1"
+        "baseline": 3.096154,
+        "variance": 4.048917,
+        "source": "Bottom tabs control · 322 active days across 104 users enrolled before 9 Dec 2026 21:00 UTC"
       }
     },
-    "goal": "Retention"
+    "goal": "Retention",
+    "decisionType": "exploratory"
   },
   {
     "id": "versy_paywall_access_140_v1",
     "title": "Soft vs Hard paywall",
-    "hypothesis": "Allowing dismissal changes subscription starts.",
+    "hypothesis": "Does letting people dismiss the onboarding paywall increase net proceeds per user over eight days?",
     "exposure": "First onboarding paywall",
     "field": "paywall_access",
     "variants": {
@@ -41,7 +43,7 @@
       "launched": "2026-12-07",
       "plan": {
         "control": "soft",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.965012,
@@ -55,7 +57,7 @@
       "launched": "2026-12-12",
       "plan": {
         "control": "soft",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.508045,
@@ -63,12 +65,13 @@
         "source": "Pooled annual price D8 proxy · 220 mature android users"
       }
     },
-    "goal": "APPU"
+    "goal": "APPU",
+    "decisionType": "monetization"
   },
   {
     "id": "versy_paywall_weekly_monthly_v1",
     "title": "Weekly vs Monthly",
-    "hypothesis": "Offering a monthly alternative changes plan uptake.",
+    "hypothesis": "Does offering a monthly plan instead of a weekly one increase net proceeds per user over eight days?",
     "exposure": "Plan selector shown with both short-term products available",
     "field": "billing_arm",
     "variants": {
@@ -81,7 +84,7 @@
       "launched": "2026-12-08",
       "plan": {
         "control": "weekly",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.965012,
@@ -95,7 +98,7 @@
       "launched": "2026-12-12",
       "plan": {
         "control": "weekly",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.508045,
@@ -103,12 +106,13 @@
         "source": "Pooled annual price D8 proxy · 220 mature android users"
       }
     },
-    "goal": "APPU"
+    "goal": "APPU",
+    "decisionType": "monetization"
   },
   {
     "id": "versy_paywall_presentation_v1",
     "title": "Onboarding paywall flows",
-    "hypothesis": "How the offer is presented affects subscription starts.",
+    "hypothesis": "Which onboarding paywall design generates the most net proceeds per user over eight days?",
     "exposure": "First visible difference in the onboarding offer",
     "field": "paywall_presentation",
     "variants": {
@@ -123,7 +127,7 @@
       "launched": "2026-12-12",
       "plan": {
         "control": "timeline",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.965012,
@@ -137,7 +141,7 @@
       "launched": "2026-12-12",
       "plan": {
         "control": "timeline",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.508045,
@@ -145,12 +149,13 @@
         "source": "Pooled annual price D8 proxy · 220 mature android users"
       }
     },
-    "goal": "APPU"
+    "goal": "APPU",
+    "decisionType": "monetization"
   },
   {
     "id": "versy_paywall_reminder_v1",
     "title": "Trial reminder timing",
-    "hypothesis": "Choosing a reminder time increases trial uptake.",
+    "hypothesis": "Does letting people choose when to receive a trial reminder increase net proceeds per user over eight days?",
     "exposure": "Eligible trial reminder screen",
     "field": "paywall_reminder",
     "variants": {
@@ -163,7 +168,7 @@
       "launched": "2026-12-12",
       "plan": {
         "control": "fixed_timing",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.965012,
@@ -177,7 +182,7 @@
       "launched": "2026-12-12",
       "plan": {
         "control": "fixed_timing",
-        "relativeMde": 0.1,
+        "relativeMde": 0.35,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.508045,
@@ -185,12 +190,13 @@
         "source": "Pooled annual price D8 proxy · 220 mature android users"
       }
     },
-    "goal": "APPU"
+    "goal": "APPU",
+    "decisionType": "monetization"
   },
   {
     "id": "versy_widget_guide_v1",
     "title": "Add Widget walkthrough",
-    "hypothesis": "A continuous walkthrough increases widget installations.",
+    "hypothesis": "Does the new lock screen walkthrough increase the share of people who install a widget within seven days?",
     "exposure": "First guide view after WidgetKit confirms no widget",
     "field": "widget_guide",
     "variants": {
@@ -204,13 +210,14 @@
       "launched": "2026-12-08",
       "plan": {
         "control": "legacy_half_phone",
-        "relativeMde": 0.1,
+        "relativeMde": 0.25,
         "plannedOn": "2026-12-16",
         "retrospective": true,
         "baseline": 0.275862,
         "source": "Widget guide control · 8 of 29 installed by D7"
       }
     },
-    "goal": "Widget opt-in"
+    "goal": "Widget opt-in",
+    "decisionType": "exploratory"
   }
 ]

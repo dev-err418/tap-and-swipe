@@ -1,13 +1,13 @@
 import type { LabRun } from "./versy-lab";
 import { parseLabRows } from "./versy-lab-report";
-import { moneyContrast } from "./versy-lab-readiness";
+import { confidenceFor, meetsThreshold, meanContrast } from "./versy-lab-readiness";
 
 type Cell = {
-  left: string; right: string; users: number; direct: number; trials: number;
+  left: string; right: string; users: number; earlyUsers: number; paidToDate: number; refunded: number; direct: number; trials: number;
   d1: number; retained: number; mature: number; paid: number; net: number | null; variance: number | null;
 };
 export type Overlap = {
-  left: string; right: string; users: number; cells: Cell[];
+  left: string; right: string; users: number; cells: Cell[]; confidenceLevel: number; signal: boolean;
   contrasts: { left: string; right: string; difference: number; adjustedP: number }[];
 };
 type Bucket = Cell & { squares: number };
@@ -40,8 +40,11 @@ export function overlaps(raw: Record<string, unknown>[], runs: LabRun[]): Overla
       const left = assignments.get(a.id), right = assignments.get(b.id);
       if (!left || !right) continue;
       const key = left+"/"+right;
-      const cell: Bucket = buckets.get(key) ?? {left,right,users:0,direct:0,trials:0,d1:0,retained:0,mature:0,paid:0,net:0,variance:null,squares:0};
+      const cell: Bucket = buckets.get(key) ?? {left,right,users:0,earlyUsers:0,paidToDate:0,refunded:0,direct:0,trials:0,d1:0,retained:0,mature:0,paid:0,net:0,variance:null,squares:0};
       cell.users += arm.users;
+      cell.earlyUsers += arm.early!.users;
+      cell.paidToDate += arm.refunds!.paid;
+      cell.refunded += arm.refunds!.refunded;
       cell.direct += arm.early!.direct;
       cell.trials += arm.early!.trials;
       cell.d1 += d1;
@@ -63,7 +66,7 @@ export function overlaps(raw: Record<string, unknown>[], runs: LabRun[]): Overla
       if (cell.mature > 1 && cell.net != null) cell.variance = Math.max(0,(squares-cell.net**2/cell.mature)/(cell.mature-1));
       return cell;
     });
-    const pair: Overlap = {left:a.id,right:b.id,users:cells.reduce((n,c)=>n+c.users,0),cells,contrasts:[]};
+    const pair: Overlap = {left:a.id,right:b.id,confidenceLevel:confidenceFor(a,b),signal:false,users:cells.reduce((n,c)=>n+c.users,0),cells,contrasts:[]};
     const baseA = a.plan!.control, baseB = b.plan!.control;
     for (const {left,right} of cells) {
       if (left === baseA || right === baseB) continue;
@@ -73,11 +76,14 @@ export function overlaps(raw: Record<string, unknown>[], runs: LabRun[]): Overla
       if (four.length !== 4) continue;
       const [ab,a0,b0,base] = four.map(c => c.net! / c.mature);
       const difference = ab - a0 - b0 + base;
-      const p = moneyContrast(four.map(c => ({n:c.mature, variance:c.variance!})),difference);
+      const p = meanContrast(four.map(c => ({n:c.mature, variance:c.variance!})),difference);
       pair.contrasts.push({left,right,difference,adjustedP:p});
     }
     pairs.push(pair);
   }
-  for (const pair of pairs) for (const test of pair.contrasts) test.adjustedP = Math.min(1, test.adjustedP * comparisons);
-  return pairs.sort((a,b) => Number(b.contrasts.some(c=>c.adjustedP<.05))-Number(a.contrasts.some(c=>c.adjustedP<.05)) || b.users-a.users);
+  for (const pair of pairs) {
+    for (const test of pair.contrasts) test.adjustedP = Math.min(1, test.adjustedP * comparisons);
+    pair.signal = pair.contrasts.some(c => meetsThreshold(c.adjustedP, pair.confidenceLevel));
+  }
+  return pairs.sort((a,b) => Number(b.signal)-Number(a.signal) || b.users-a.users);
 }

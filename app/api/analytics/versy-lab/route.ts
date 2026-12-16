@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAnalyticsViewer } from "@/lib/analytics-session";
+import { getPulseViewer } from "@/lib/analytics-session";
 import { analyticsSnapshot } from "@/lib/analytics-snapshot";
 import { getMobileAppById, querySuperwall } from "@/lib/mobile-app-analytics";
 import { labSql, parseLabRows, type LabReport } from "@/lib/versy-lab-report";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const revision = createHash("sha256").update(JSON.stringify(labRuns)).digest("hex").slice(0, 16);
 
 export async function GET(request: NextRequest) {
-  if (!(await getAnalyticsViewer())?.canManage) return NextResponse.json({error: "Unauthorized"}, {status: 401});
+  if (!(await getPulseViewer())?.canManage) return NextResponse.json({error: "Unauthorized"}, {status: 401});
   const platform = request.nextUrl.searchParams.get("platform");
   if (platform !== "ios" && platform !== "android") return NextResponse.json({error: "Invalid platform"}, {status: 400});
   const source = request.nextUrl.searchParams.get("source") ?? "release";
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   const key = process.env.SUPERWALL_VERSY_API_KEY?.trim();
   const runs = labRuns.filter(run => run.platform === platform &&
     (source === "release" ? !run.report : source === "journey" ? run.report === "journey" : run.report === "pricing" || run.report === "paywalls"));
-  const report: LabReport = key ? await analyticsSnapshot<LabReport>(`versy-lab:v10:${revision}:${platform}:${source}`, async () => {
+  const report: LabReport = key ? await analyticsSnapshot<LabReport>(`versy-lab:v16:${revision}:${platform}:${source}`, async () => {
     const now = Date.now();
     const asOf = new Date(now).toISOString();
     if (source === "combinations") {
@@ -42,5 +42,7 @@ export async function GET(request: NextRequest) {
     return {status: "unavailable" as const, rows: [], asOf: ""};
   }) : {status: "setup_required", rows: [], asOf: ""};
   const stale = report.status === "ready" && Date.now() - Date.parse(report.asOf) > 10 * 60_000;
-  return NextResponse.json({...report, stale}, {headers: {"Cache-Control": "private, no-store"}});
+  const progress = stale && report.progress ? Object.fromEntries(Object.entries(report.progress).map(([id, stats]) =>
+    [id, {...stats, previews: {}, estimatedDaysRemaining: null, estimatedCompletionAt: null}])) : report.progress;
+  return NextResponse.json({...report, progress, stale}, {headers: {"Cache-Control": "private, no-store"}});
 }

@@ -25,9 +25,10 @@ export default function Loading() {
             <i className="m-0.5 size-5 shrink-0 rounded-full border-[3px] border-white/10"/>
             <i style={{width:[170,135,150][i%3]}} className="pp-placeholder h-3 max-w-[75%]"/>
           </span>
-          <span className="pp-placeholder h-3 w-10"/>
-          <span className="pp-placeholder h-3 w-16"/>
-          <span className="pp-placeholder h-3 w-32 max-w-full"/>
+          <span className="pp-platform"><i className="pp-placeholder size-3"/><i className="pp-placeholder h-3 w-9"/></span>
+          <span className="pp-goal pp-placeholder h-3 w-16"/>
+          <span className="pp-phase pp-placeholder h-3 w-32 max-w-full"/>
+          <span className="pp-eta pp-placeholder h-3 w-14"/>
           <span className="pp-placeholder h-3 w-11 justify-self-end"/>
         </div>)}</div>
     </div>

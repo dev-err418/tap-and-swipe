@@ -116,6 +116,14 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      ...(isProd ? [
+        { source: "/analytics", missing: [{type:"header" as const, key:"x-versy-pulse"}],
+          destination:"https://analytics.versyapp.com/", permanent:false },
+        { source: "/login", has: [{type:"query" as const, key:"redirect", value:"analytics"}],
+          destination:"https://analytics.versyapp.com/", permanent:false },
+        { source: "/api/auth/discord", has: [{type:"query" as const, key:"redirect", value:"analytics"}],
+          destination:"https://analytics.versyapp.com/api/auth/discord", permanent:false },
+      ] : []),
       { source: "/community", destination: "https://appsprint.app/community", permanent: true },
       { source: "/community/privacy", destination: "https://appsprint.app/community/privacy", permanent: true },
       { source: "/community/:page(tos|terms)", destination: "https://appsprint.app/community/terms", permanent: true },
