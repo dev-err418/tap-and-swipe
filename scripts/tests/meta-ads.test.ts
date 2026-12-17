@@ -14,7 +14,7 @@ import {
   type Period,
 } from "../../lib/meta-ads/report";
 import { reportSql } from "../../lib/meta-ads/queries";
-import { AdsReport } from "../../components/analytics/meta-ads/MetaAds";
+import { AdsReport, MetaAds } from "../../components/analytics/meta-ads/MetaAds";
 import { loadTestModule } from "./helpers/load-test-module";
 
 const time = Date.parse("2026-12-17T07:00Z");
@@ -182,4 +182,20 @@ test("the report endpoint checks owner access before touching sources and keeps 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.equal(loads, 1);
+});
+
+test("Meta ads shares the Product pulse cards and result tables without the manual update toolbar", () => {
+  const loading = renderToStaticMarkup(createElement(MetaAds));
+  const ready = renderToStaticMarkup(
+    createElement(AdsReport, { snapshot: sample(), period: "mature", platform: "" }),
+  );
+  for (const html of [loading, ready]) {
+    assert.match(html, /pp-frame pp-overview/);
+    assert.equal(html.match(/\bpp-card /g)?.length, 4);
+    assert.equal(html.match(/class="pp-chart /g)?.length, 4);
+    assert.doesNotMatch(html, /Updated |Refresh|How Metrics Work/);
+  }
+  assert.equal(ready.match(/data-slot="table"/g)?.length, 2);
+  assert.match(ready, /pp-results ads-results/);
+  assert.match(ready, /pp-lift ads-return/);
 });

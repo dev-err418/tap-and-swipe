@@ -1,136 +1,131 @@
-.ads-controls,
-.ads-heading,
-.ads-heading span,
 .ads-note {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ads-controls {
-  min-height: 32px;
-}
-.ads-note {
-  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 8px 14px;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 .ads-note svg {
   flex: none;
 }
-.ads-stamp,
-.ads-heading span,
-.ads-note,
-.ads-metrics,
-.ads-calendar {
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-.ads-stamp {
-  margin-left: auto;
-}
-.ads-heading {
-  margin: 24px 0 10px;
-  justify-content: space-between;
-}
-.ads-heading h2 {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--foreground);
-  line-height: 22px;
-  letter-spacing: -0.02em;
-}
-.ads-note {
-  margin: 8px 0;
-}
-.ads-metrics,
-.ads-table,
-.ads-calendar {
+.pp-metric {
+  container-type: inline-size;
   font-variant-numeric: tabular-nums;
 }
-.ads-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.ads-metrics > div {
-  padding: 16px 20px;
-}
-.ads-metrics > div + div {
-  border-left: 1px solid var(--border);
-}
-.ads-metrics strong {
-  display: block;
-  font-size: 28px;
-  letter-spacing: -0.035em;
-  line-height: 36px;
-  margin: 4px 0;
-  font-weight: 600;
-  color: var(--foreground);
-}
-.ads-table {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.ads-table table {
-  width: 100%;
-  min-width: 720px;
-  text-align: right;
-  table-layout: fixed;
-}
-.ads-table :is(td, th) {
-  padding: 6px 12px;
-  height: 42px;
+.pp-metric .pp-chart .ads-label {
+  font-size: 10px;
   white-space: nowrap;
-  color: var(--card-foreground);
 }
-.ads-table tr + tr,
-.ads-table tbody {
-  border-top: 1px solid var(--border);
+@container (max-width: 254px) {
+  .pp-metric .ads-label {
+    display: none;
+  }
 }
-.ads-table th {
-  font-weight: 500;
-  text-align: inherit;
+.pp-register .ads-results {
+  margin: 0;
+  padding: 4px 20px 14px;
 }
-.ads-table th:first-child {
-  width: clamp(180px, 23%, 320px);
-  text-align: left;
-  white-space: normal;
-  padding-left: 16px;
-  overflow-wrap: anywhere;
-}
-.ads-table thead th {
-  height: 37px;
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-.ads-table button {
+.ads-results .ads-country {
   display: flex;
-  gap: 6px;
   align-items: center;
+  gap: 8px;
   width: 100%;
   min-height: 24px;
-}
-.ads-table thead button {
-  justify-content: flex-end;
-}
-.ads-table button:hover {
-  color: var(--foreground);
-}
-.ads-table small {
-  display: block;
-  font-weight: 400;
-  color: var(--muted-foreground);
-  line-height: 14px;
-}
-.ads-table tbody tr:not(.ads-campaign) > :nth-child(-n + 5) {
+  text-align: left;
+  font-size: 13px;
   font-weight: 600;
 }
-.ads-table .ads-campaign :is(td, th) {
+.ads-country svg {
+  flex: none;
   color: var(--muted-foreground);
-  font-size: 12px;
-  background: color-mix(in srgb, var(--muted) 55%, transparent);
 }
-.ads-table .ads-campaign th:first-child {
-  padding-left: 36px;
+.ads-results .ads-campaign th:first-child {
+  padding-left: 24px;
+  color: var(--pp-text);
+}
+.ads-results .pp-lift.ads-return {
+  display: block;
+}
+.ads-results th.pp-axis {
+  text-align: center;
+}
+.ads-results thead button {
+  min-height: 24px;
+  width: 100%;
+  text-align: right;
+}
+.ads-results thead button:hover {
+  color: var(--foreground);
+}
+.ads-results [data-state="selected"] {
+  background: var(--muted);
+}
+.ads-results table th:first-child {
+  width: 20%;
+}
+.ads-sort {
+  display: none;
+}
+@container results (max-width:980px) {
+  .ads-results table,
+  .ads-results :is(thead, tbody) {
+    display: block;
+  }
+  .ads-results tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: center;
+    padding: 6px 0;
+  }
+  .ads-results table tr > :first-child {
+    width: auto;
+    grid-column: span 2;
+    overflow-wrap: anywhere;
+  }
+  .ads-results table tr > :nth-child(3) {
+    grid-column: span 3;
+    width: auto;
+    padding-right: 0;
+  }
+  .ads-results table tr > :nth-child(n + 4) {
+    text-align: center;
+    padding: 3px 1px;
+  }
+  .ads-results .ads-sort {
+    display: block;
+    width: 100%;
+    min-height: 20px;
+    font-size: 10px;
+    color: var(--muted-foreground);
+    font-weight: 400;
+    -webkit-text-stroke: 0;
+  }
+  .ads-results table thead tr > :nth-child(n + 4) {
+    display: none;
+  }
+  .ads-results .ads-campaign th:first-child {
+    padding-left: 10px;
+  }
+  .ads-results td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 640px) {
+  .pp-register .ads-results {
+    padding-inline: 10px;
+  }
+  .ads-results .ads-country {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .ads-results tr {
+    row-gap: 4px;
+  }
+  .ads-results table tr > :nth-child(n + 4) {
+    grid-column: span 2;
+  }
 }
 .ads-calendar {
   display: grid;
@@ -138,9 +133,10 @@
   gap: 5px;
   padding: 10px;
   text-align: center;
-}
-.pp-frame.ads-calendar {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   background: light-dark(#d5d5d5, var(--card));
+  border-radius: 0 0 16px 16px;
 }
 .ads-calendar > span {
   font-weight: 500;
@@ -160,25 +156,18 @@
 .ads-day span {
   font-size: 12px;
 }
-.ads-day b {
+.ads-calendar .ads-day b {
   margin-left: auto;
+  font-size: inherit;
   font-weight: 600;
+  color: inherit;
+}
+.ads-calendar .ads-week b {
+  font-size: inherit;
 }
 .ads-week {
   justify-content: center;
   padding: 0;
-}
-.ads-guide {
-  display: grid;
-  gap: 8px;
-  color: var(--muted-foreground);
-}
-.ads-guide h3 {
-  font-weight: 600;
-  color: var(--foreground);
-}
-.ads-guide h3:not(:first-child) {
-  margin-top: 8px;
 }
 @media (max-width: 980px) {
   .ads-calendar {
@@ -190,7 +179,7 @@
     justify-content: center;
     gap: 2px;
   }
-  .ads-day b {
+  .ads-calendar .ads-day b {
     margin: 0;
     width: 100%;
   }
@@ -200,18 +189,6 @@
   }
 }
 @media (max-width: 700px) {
-  .ads-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .ads-metrics > div {
-    padding: 12px;
-  }
-  .ads-metrics > div:nth-child(3) {
-    border-left: none;
-  }
-  .ads-metrics > div:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
   .ads-calendar {
     grid-template-columns: 12% repeat(7, minmax(0, 1fr));
     gap: 2px;
@@ -234,40 +211,5 @@
   }
   .ads-day svg {
     width: 9px;
-  }
-  .ads-controls {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 32px 32px;
-  }
-  .ads-controls > :nth-child(2) {
-    grid-column: 2/-1;
-  }
-  .ads-stamp {
-    grid-column: 1/3;
-    margin: 0;
-  }
-  .ads-controls [data-slot="select-value"] {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ads-controls [data-slot="select-trigger"] {
-    width: 100%;
-    min-width: 0;
-    padding-inline: 7px;
-    font-size: 12px;
-  }
-  .ads-table th:first-child {
-    position: sticky;
-    left: 0;
-    width: 145px;
-    background: var(--card);
-  }
-  .ads-table th:first-child,
-  .ads-table .ads-campaign th:first-child {
-    padding-left: 8px;
-  }
-  .ads-table thead th:first-child,
-  .ads-table .ads-campaign th:first-child {
-    background: var(--muted);
   }
 }

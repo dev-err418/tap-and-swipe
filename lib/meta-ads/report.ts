@@ -230,6 +230,7 @@ export function report(snapshot: Snapshot, period: Period, platform: Platform) {
   }
   if (period === "mature" && snapshot.activity) {
     addActivity(total, dates, markets, snapshot.activity, platform);
+    for (const day of days.values()) addActivity(day.numbers, [day.id], markets, snapshot.activity, platform);
     addActivity(priorTotal, prior, previousMarkets, snapshot.activity, platform);
   }
   const hasHistory = prior[0] >= snapshot.historyStart && previousMarkets.size > 0;

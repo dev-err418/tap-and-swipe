@@ -1,3 +1,4 @@
+import { bestValues } from "./best-values";
 import { useId, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -76,12 +77,6 @@ function LiftBar({goal, preview, extent, control}: {
 }
 
 export const ratio = (n?:number,d?:number) => !d || n == null ? null : n/d;
-export function bestValues<T>(rows: T[], read: (row:T) => number | null, lower = false) {
-  const values = rows.map(read).filter((v): v is number => v != null && Number.isFinite(v));
-  const best = lower ? Math.min(...values) : Math.max(...values);
-  return (row:T) => values.length > 1 && read(row) === best ? "pp-best" : undefined;
-}
-
 const returned = (metric?: RetentionMetrics["d1"]) => !metric?.eligible ? "—" :
   <>{(100 * metric.returned / metric.eligible).toFixed(1)}%<small>{count(metric.returned)} / {count(metric.eligible)}</small></>;
 

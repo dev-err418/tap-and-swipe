@@ -95,14 +95,14 @@ html:has(.analytics-canvas)::-webkit-scrollbar { width: 0; }
 .pp-skeleton-row { border: 1px solid transparent; }
 .pp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--border); border-radius: 0 0 16px 16px; overflow: hidden; }
 .pp-card { min-height: 206px; border-radius: 0; }
-.pp-card > :is(button, .pp-card-placeholder) {
+.pp-card > :is(button, .pp-card-placeholder, .pp-metric) {
   display: flex; flex-direction: column; flex: 1; padding: 14px; margin: 6px; text-align: left;
   color: var(--muted-foreground); font-size: 12px; line-height: 16px; border-radius: 10px;
 }
 .pp-card > button:focus-visible { outline: 2px solid var(--ring); }
 .pp-card :is(strong, .pp-total-placeholder) { color: var(--foreground); font-size: 36px; line-height: 42px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.035em; margin: 3px 0; }
 .pp-line { width: 100%; gap: 7px; }
-.pp-card :is(button, .pp-card-placeholder) > .pp-line:first-child { color: var(--pp-text); font-size: 13px; font-weight: 500; line-height: 18px; }
+.pp-card :is(button, .pp-card-placeholder, .pp-metric) > .pp-line:first-child { color: var(--pp-text); font-size: 13px; font-weight: 500; line-height: 18px; }
 .pp-line i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
 .pp-now .pp-line { min-height: 20px; }
 .pp-line b { margin-left: auto; font-weight: 500; color: var(--foreground); font-variant-numeric: tabular-nums; }
@@ -158,9 +158,9 @@ html:has(.analytics-canvas)::-webkit-scrollbar { width: 0; }
   .pp-period-placeholder { width: min(100%, 286px); }
   .pp-register .pp-options { width: min(100%, 360px); justify-content: space-between; }
   .pp-register .pp-options .pp-choice { padding-inline: 5px; font-size: clamp(11px, 3vw, 12px); }
-  .pp-card > :is(button, .pp-card-placeholder) { padding: 10px 8px; margin: 2px; font-size: 11px; }
+  .pp-card > :is(button, .pp-card-placeholder, .pp-metric) { padding: 10px 8px; margin: 2px; font-size: 11px; }
   .pp-card :is(strong, .pp-total-placeholder) { font-size: 28px; line-height: 32px; }
-  .pp-card :is(button, .pp-card-placeholder) > .pp-line:first-child { font-size: 12px; }
+  .pp-card :is(button, .pp-card-placeholder, .pp-metric) > .pp-line:first-child { font-size: 12px; }
   .pp-now .pp-line { min-height: 18px; gap: 4px; }
   .pp-now .pp-line i { width: 6px; height: 6px; }
   .pp-chart { height: 74px; }
