@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { SiApple, SiAndroid } from "@icons-pack/react-simple-icons";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowRight } from "lucide-react";
 import type { LabRun } from "@/lib/versy-lab";
 import { ExperimentTable, variantName } from "./ExperimentTable";
@@ -60,9 +59,9 @@ export function ExperimentDetails({run, report}: { run: LabRun; report?: LabRepo
   const retention = run.goal === "Retention";
   return <div className="pp-detail">
     {!run.launched ? <p>Enrollment has not started.</p>
-      : !report ? <div role="status" aria-label="Loading experiment data" className="grid gap-3">
-        {[1,2,3].map(i => <Skeleton key={i} className="h-5 max-w-2xl"/>)}</div>
-      : !plan || !stats ? <p>Sample data unavailable.</p>
+      : !plan ? <p>Sample data unavailable.</p>
+      : !report ? <ExperimentTable run={run} loading rows={[]} targets={{}} previews={{}}/>
+      : !stats ? <p>Sample data unavailable.</p>
       : <ExperimentTable run={run} rows={report.rows} targets={stats.targets} previews={report.stale ? {} : stats.previews ?? {}}/>}
     <footer className="pp-notes">
       <p className="pp-hypothesis">{run.hypothesis}</p>

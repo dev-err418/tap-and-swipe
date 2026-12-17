@@ -7,7 +7,8 @@ import { ExperimentTable } from "../../components/analytics/ExperimentTable";
 import { ExperimentDetails, ExperimentRegister } from "../../components/analytics/ExperimentRegister";
 import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
-import { DashboardTools } from "../../components/analytics/DashboardTools";
+import { DashboardHeading } from "../../components/analytics/DashboardHeading";
+import ContentLoading from "../../app/content/loading";
 import ProductPulse from "../../components/analytics/ProductPulse";
 import { labRuns } from "../../lib/versy-lab";
 import { loadTestModule } from "./helpers/load-test-module";
@@ -38,7 +39,7 @@ test("Content studio is a single empty, owner-only page with the shared tools sw
   function contentPage(viewer: {canManage:boolean} | null) {
     return loadTestModule<{default():Promise<ReactElement>}>("app/content/page.tsx", {
       "@/lib/analytics-session": { getPulseViewer: async () => viewer },
-      "@/components/analytics/DashboardTools": { DashboardTools },
+      "@/components/analytics/DashboardHeading": { DashboardHeading },
       "next/navigation": {
         redirect: (url:string) => { throw new Error("redirect:"+url); },
         notFound: () => { throw new Error("not-found"); },
@@ -97,10 +98,34 @@ test("every platform run includes one question or hypothesis and hides setup det
 
 test("loading uses the dashboard cards and the same experiment row grid", () => {
   const html = renderToStaticMarkup(createElement(Loading));
-  assert.equal(html.match(/pp-card/g)?.length, 4);
+  assert.equal(html.match(/\bpp-card /g)?.length, 4);
   assert.match(html, /pp-skeleton-row/);
   assert.match(html, /data-slot="skeleton"/);
   assert.match(html, /aria-busy="true"/);
+});
+
+test("Content studio loading keeps the empty workspace and both headers match the active tool", () => {
+  const product = renderToStaticMarkup(createElement(Loading));
+  const content = renderToStaticMarkup(createElement(ContentLoading));
+  for (const html of [product,content]) {
+    assert.match(html, /aria-busy="true"/);
+    assert.match(html, /pp-page-progress/);
+    assert.match(html, /aria-keyshortcuts="Meta\+K Control\+K"/);
+  }
+  assert.match(content, /Content studio/);
+  assert.doesNotMatch(content, /Product pulse|pp-register|pp-grid|pp-chart|data-slot="skeleton"/);
+  assert.doesNotMatch(product, /Content studio/);
+});
+
+test("expanded experiments reserve their actual variant and metric rows while loading", () => {
+  for (const run of labRuns.filter(r => r.launched && r.plan)) {
+    const html = renderToStaticMarkup(createElement(ExperimentDetails,{run}));
+    assert.match(html, /Loading experiment data/);
+    assert.match(html, /data-slot="skeleton"/);
+    assert.match(html, /Refund rate/);
+    assert.equal(html.match(/\bpp-plot\b/g)?.length, Object.keys(run.variants).length);
+    assert.doesNotMatch(html, /pp-best|pp-up|pp-down|NaN|Infinity/);
+  }
 });
 
 test("the clock clears after seven days even when the sample is still short", () => {

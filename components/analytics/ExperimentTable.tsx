@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { LabRun } from "@/lib/versy-lab";
 import type { ArmResult, RetentionMetrics } from "@/lib/versy-lab-report";
@@ -118,8 +119,8 @@ function secondary(run: LabRun, targets: LabReadiness["targets"]): Metric[] {
   return columns;
 }
 
-export function ExperimentTable({run, rows, targets, previews}: {
-  run: LabRun; rows: ArmResult[]; targets: LabReadiness["targets"]; previews: LabReadiness["previews"];
+export function ExperimentTable({run, rows, targets, previews, loading = false}: {
+  run: LabRun; rows: ArmResult[]; targets: LabReadiness["targets"]; previews: LabReadiness["previews"]; loading?: boolean;
 }) {
   const control = run.plan!.control;
   const variants = [control, ...Object.keys(run.variants).filter(id => id !== control)];
@@ -134,7 +135,9 @@ export function ExperimentTable({run, rows, targets, previews}: {
     "Refund rate":"Distinct refunded payers / distinct payers since assignment",
   };
   const extent = Math.max(0, ...Object.values(previews).map(p => Math.abs(p.difference) + 3*p.standardError));
-  return <div className={run.goal === "Retention" ? "pp-results pp-weekly" : "pp-results"}>
+  const placeholder = loading ? <Skeleton aria-hidden="true"/> : null;
+  return <div className={run.goal === "Retention" ? "pp-results pp-weekly" : "pp-results"} aria-busy={loading}>
+    {loading && <span role="status" className="sr-only">Loading experiment data…</span>}
     <Table className="pp-main text-xs" aria-label={run.title + " by variant"}>
       <TableHeader><TableRow>
         <TableHead scope="col">Variant</TableHead>
@@ -147,9 +150,9 @@ export function ExperimentTable({run, rows, targets, previews}: {
         const value = primaryValue(run.goal,row);
         return <TableRow key={id}>
           <TableHead scope="row">{variantName(run,id)}<small>{+run.variants[id].toFixed(2)}%{id === control && " · Control"}</small></TableHead>
-          <TableCell className={row && best(row) ? "pp-primary pp-best" : "pp-primary"} data-label={labels[run.goal]}>{value == null ? "—" : format(run.goal,value)}</TableCell>
-          <TableCell className="pp-plot"><LiftBar goal={run.goal} control={id===control} preview={previews[id]} extent={extent}/></TableCell>
-          {metrics.map(({label,render,highlight}) => <TableCell className={row && highlight?.(row)} data-label={label} key={label}>{row ? render(row) : "—"}</TableCell>)}
+          <TableCell className={row && best(row) ? "pp-primary pp-best" : "pp-primary"} data-label={labels[run.goal]}>{placeholder ?? (value == null ? "—" : format(run.goal,value))}</TableCell>
+          <TableCell className="pp-plot">{placeholder ?? <LiftBar goal={run.goal} control={id===control} preview={previews[id]} extent={extent}/>}</TableCell>
+          {metrics.map(({label,render,highlight}) => <TableCell className={row && highlight?.(row)} data-label={label} key={label}>{placeholder ?? (row ? render(row) : "—")}</TableCell>)}
         </TableRow>;
       })}</TableBody>
     </Table>
@@ -159,7 +162,7 @@ export function ExperimentTable({run, rows, targets, previews}: {
         <TableHead scope="row" title={hints[label]}>{label}</TableHead>
         {variants.map(id => {
           const row = arms.find(r => r.variant === id);
-          return <TableCell key={id} className={row && highlight?.(row)}>{row ? render(row) : "—"}</TableCell>;
+          return <TableCell key={id} className={row && highlight?.(row)}>{placeholder ?? (row ? render(row) : "—")}</TableCell>;
         })}
       </TableRow>)}</TableBody>
     </Table>

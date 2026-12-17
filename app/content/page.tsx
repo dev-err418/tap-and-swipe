@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { DashboardTools } from "@/components/analytics/DashboardTools";
+import { DashboardHeading } from "@/components/analytics/DashboardHeading";
 import { getPulseViewer } from "@/lib/analytics-session";
 
 export const metadata = {
@@ -17,9 +17,6 @@ export default async function ContentPage() {
   if (!access.canManage) notFound();
 
   return <main className="pulse">
-    <header className="pp-heading">
-      <h1 id="content-studio" className="scroll-mt-6" tabIndex={-1}>Content studio</h1>
-      <DashboardTools current="content"/>
-    </header>
+    <DashboardHeading tool="content"/>
   </main>;
 }

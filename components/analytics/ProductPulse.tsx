@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { day, iso, monday, short, series, milestones, phase, phases, type Interval, type Milestone } from "@/lib/product-pulse";
 import type { LabRun } from "@/lib/versy-lab";
-import { DashboardTools } from "./DashboardTools";
+import { DashboardHeading } from "./DashboardHeading";
 import { ExperimentRegister } from "./ExperimentRegister";
 
 const colors = ["light-dark(#ccc, #505050)", "light-dark(#aaa, #666)", "#7b7b7b", "light-dark(#626262, #aaa)", "light-dark(#414141, #ccc)"];
@@ -63,13 +63,7 @@ export default function ProductPulse({runs, today, initialScope}: {
   const visible = view === "open" ? active : view === "all" ? filtered : cards[view].members;
 
   return <section className="pulse" aria-labelledby="product-pulse">
-    <header className="pp-heading">
-      <div>
-        <h2 id="product-pulse" className="scroll-mt-6" tabIndex={-1}>Product pulse</h2>
-        <p className="pp-caption">Experiments we get ready, launch and analyze.</p>
-      </div>
-      <DashboardTools/>
-    </header>
+    <DashboardHeading tool="product"/>
     <div className="pp-frame pp-overview">
       <div className="pp-controls">
         <Group label="Period" items={periods} value={period} choose={setPeriod}/>
