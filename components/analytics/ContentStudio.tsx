@@ -123,7 +123,7 @@ export function ContentStudio({ today }: { today: string }) {
                 )
                 .join(" / ")
             : "@versy.bible.app · French · Europe/Paris · " +
-              (studio ? "Local tracking only" : "Checking connection")}
+              (studio ? "Read-only tracking" : "Checking connection")}
         </p>
         <p>
           {studio && (data.enabled ? "Publishing on" : "Publishing off")} · 07:00–22:00 local time · Direct
