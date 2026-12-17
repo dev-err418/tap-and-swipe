@@ -1,6 +1,12 @@
 import { conversion, minMinutes, minViews, type Platform, type Result } from "@/lib/versy-content/impact";
 
 const decimal = (n: number) => n.toFixed(2);
+const installs = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+
+export function formatInstalls(value?: number) {
+  return value === undefined ? "—" : installs.format(value);
+}
+
 export function formatRate(rate?: number) {
   if (rate === undefined) return "—";
   if (rate > 0 && rate < 0.001) return "<0.001%";
@@ -37,7 +43,7 @@ export function ConversionDetail({
             <b>
               {platform} · {formatRate(estimate.rate)}
             </b>{" "}
-            · {decimal(estimate.net)} estimated installs
+            · {formatInstalls(estimate.net)} estimated installs
           </p>
           {(["iOS", "Android"] as const).map((os) => {
             const result = conversion(score, os)!;
@@ -45,7 +51,7 @@ export function ConversionDetail({
             const expected = os === "iOS" ? score.expectedIos : score.expectedAndroid;
             return (
               <p key={os}>
-                {os} · {formatRate(result.rate)} · {decimal(result.net)} estimated installs ·{" "}
+                {os} · {formatRate(result.rate)} · {formatInstalls(result.net)} estimated installs ·{" "}
                 {decimal(actual)} weighted opens vs {decimal(expected)} expected
               </p>
             );

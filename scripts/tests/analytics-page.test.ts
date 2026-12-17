@@ -9,6 +9,7 @@ import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
 import { DashboardHeading } from "../../components/analytics/DashboardHeading";
 import {ContentStudio} from "../../components/analytics/ContentStudio";
+import { ConversionDetail, formatInstalls } from "../../components/analytics/ConversionDetail";
 import { ReelRadar } from "../../components/analytics/ReelRadar";
 import ContentLoading from "../../app/content/loading";
 import ProductPulse from "../../components/analytics/ProductPulse";
@@ -255,4 +256,18 @@ test("Reel radar requires the owner and opens on all historical Reels with daily
   assert.match(html, /data-state="on"[^>]*>Day</);
   assert.match(html, /Total views.*Organic downloads.*Conversion to downloads.*10k\+ Reels/);
   assert.doesNotMatch(html, /Median views|Top Reel|Lifetime views grouped|Latest reading|Estimated conversion uses|Baseline uses|Superwall through|6 h and 24 h show|Only confirmed trials/);
+});
+
+test("Reel Radar rounds install counts only after calculating platform and overall rates", () => {
+  assert.equal(formatInstalls(), "—");
+  assert.equal(formatInstalls(0.04), "0");
+  assert.equal(formatInstalls(1234.5), "1,235");
+  const score = {
+    views: 10000, minutes: 60, unknown: 0,
+    ios: 3, expectedIos: 1.7, android: 4, expectedAndroid: 1.8,
+  };
+  const html = renderToStaticMarkup(createElement(ConversionDetail, { score }));
+  assert.match(html, /All platforms · 0\.035%<\/b> · 4 estimated installs/);
+  assert.match(html, /iOS · 0\.013% · 1 estimated installs/);
+  assert.match(html, /Android · 0\.022% · 2 estimated installs/);
 });

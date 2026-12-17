@@ -18,7 +18,7 @@ import {
 import { minute, trackingWindow, readyToShare, trialTarget, type Reel } from "@/lib/versy-content/model";
 import { ReelBreakdown } from "./ReelBreakdown";
 import { radar, creativeLabels } from "@/lib/versy-content/radar";
-import { ConversionDetail, formatRate } from "./ConversionDetail";
+import { ConversionDetail, formatInstalls, formatRate } from "./ConversionDetail";
 import { Group, Picker } from "./DashboardFilters";
 import { date, number, tints, StudioControls, useStudio } from "./StudioControls";
 
@@ -30,10 +30,7 @@ function metric(index: number, value?: number, small = false) {
     if (value > 0 && value < 0.001) return "<0.001%";
     return value.toLocaleString("en-GB", { maximumFractionDigits: 3 }) + "%";
   }
-  if (index === 1) {
-    if (value > 0 && value < 0.1) return "<0.1";
-    value = Math.round(value * 10) / 10;
-  }
+  if (index === 1) return formatInstalls(value);
   return small || value >= 1000000 ? compact.format(value) : number(value);
 }
 const filters = ["All Reels", "10k+ views", "Trials", "Ready to share"];

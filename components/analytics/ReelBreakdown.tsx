@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { breakdown } from "@/lib/versy-content/radar";
 import type { Result, Platform } from "@/lib/versy-content/impact";
 import type { Reel } from "@/lib/versy-content/model";
+import { formatInstalls } from "./ConversionDetail";
 import { Group } from "./DashboardFilters";
 import { number } from "./StudioControls";
 
@@ -61,7 +62,7 @@ export function ReelBreakdown({
                   {eligible} / {total}
                 </td>
                 <td>{matched ? number(matched) : "—"}</td>
-                <td>{decimal(downloads)}</td>
+                <td>{formatInstalls(downloads)}</td>
                 <td>{decimal(rate === undefined ? undefined : rate * 100)}</td>
                 <td>
                   <div className="rr-ratio">
