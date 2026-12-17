@@ -1,6 +1,6 @@
 .rr-list .rr-head,
 .pp-register.rr-list summary {
-  grid-template-columns: 16px minmax(0, 1fr) 12% max(115px, 16%) 11%;
+  grid-template-columns: 16px minmax(0, 1fr) 11% max(100px, 12%) max(115px, 14%) 11%;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -80,23 +80,24 @@
     display: none;
   }
   .pp-register.rr-list summary {
-    grid-template-columns: 16px minmax(0, 1fr) auto;
+    grid-template-columns: 16px minmax(0, 1fr) auto auto;
     gap: 6px;
     text-align: left;
   }
   .pp-register.rr-list summary > b:nth-child(2) {
-    grid-column: 2;
+    grid-column: 2/4;
   }
   .pp-register.rr-list summary > span:nth-child(3) {
     grid-column: 2;
   }
+  .rr-installs {grid-column: 3; text-align:right;}
   .rr-rate {
-    grid-column: 3;
+    grid-column: 4;
     text-align: right;
   }
   .pp-register.rr-list summary > span:last-child {
     justify-self: end;
-    grid-column: 3;
+    grid-column: 4;
     grid-row: 1;
   }
   .rr-label {

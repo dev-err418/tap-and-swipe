@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { breakdown } from "@/lib/versy-content/radar";
-import type { Result } from "@/lib/versy-content/impact";
+import type { Result, Platform } from "@/lib/versy-content/impact";
 import type { Reel } from "@/lib/versy-content/model";
 import { Group } from "./DashboardFilters";
 import { number } from "./StudioControls";
@@ -13,9 +13,17 @@ function decimal(n?: number) {
   return n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
 }
 
-export function ReelBreakdown({ rows, scores }: { rows: Reel[]; scores: ReadonlyMap<string, Result> }) {
+export function ReelBreakdown({
+  rows,
+  scores,
+  platform,
+}: {
+  rows: Reel[];
+  scores: ReadonlyMap<string, Result>;
+  platform: Platform;
+}) {
   const [mode, setMode] = useState(modes[0]);
-  const sections = breakdown(rows, scores, mode === modes[1]);
+  const sections = breakdown(rows, scores, mode === modes[1], platform);
   const peak = Math.max(0, ...sections.flatMap((s) => s.groups.map((g) => g.rate ?? 0)));
   return (
     <Card className="pp-frame rr-breakdown gap-0 py-0" aria-label="Download conversion breakdown">
@@ -35,7 +43,7 @@ export function ReelBreakdown({ rows, scores }: { rows: Reel[]; scores: Readonly
                 Matched Reels
               </th>
               <th scope="col">Matched views</th>
-              <th scope="col">Est. downloads</th>
+              <th scope="col">Est. installs</th>
               <th scope="col">Per 10k views</th>
               <th scope="col">Est. conversion</th>
             </tr>

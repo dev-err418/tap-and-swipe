@@ -160,15 +160,18 @@ function ContentRow({ item, studio, score }: { item: Entry; studio: Studio; scor
   const [open, setOpen] = useState(false);
   const zone = studio.accounts.find((a) => a.id === r?.account)?.zone;
   const parent = studio.reels.find((o) => o.id === r?.parent);
+  const title = r?.title ?? source?.hook;
   const views = r ? r.views : source?.views;
   const checked = r?.sampled ? date(r.sampled, zone) : (source?.checked ?? source?.observed);
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <ArrowRight size={16} aria-hidden />
-        <b className="flex items-center gap-2">
+        <b className="flex min-w-0 items-center gap-2 [&>svg]:shrink-0">
           {r?.asset ? <Film size={15} aria-hidden /> : r ? <Instagram size={15} aria-hidden /> : null}
-          {r?.title ?? source?.hook}
+          <span className="truncate" title={title}>
+            {title}
+          </span>
         </b>
         <span className="pp-platform">
           {r?.language.toUpperCase() ?? new URL(source!.url).hostname.replace("www.", "")}

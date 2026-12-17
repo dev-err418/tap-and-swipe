@@ -7,6 +7,8 @@ import { short } from "@/lib/product-pulse";
 import { parisDate } from "@/lib/versy-content/activity";
 import {
   conversion,
+  platforms,
+  type Platform,
   impact,
   minuteDeltas,
   type Installs,
@@ -16,7 +18,7 @@ import {
 import { minute, trackingWindow, readyToShare, trialTarget, type Reel } from "@/lib/versy-content/model";
 import { ReelBreakdown } from "./ReelBreakdown";
 import { radar, creativeLabels } from "@/lib/versy-content/radar";
-import { ConversionDetail, rateLabel, peakLabel } from "./ConversionDetail";
+import { ConversionDetail, formatRate } from "./ConversionDetail";
 import { Group, Picker } from "./DashboardFilters";
 import { date, number, tints, StudioControls, useStudio } from "./StudioControls";
 
@@ -35,18 +37,28 @@ function metric(index: number, value?: number, small = false) {
   return small || value >= 1000000 ? compact.format(value) : number(value);
 }
 const filters = ["All Reels", "10k+ views", "Trials", "Ready to share"];
-const sorts = ["Most views", "Newest", "Conversion"];
+const sorts = ["Most views", "Newest", "Est. conversion", "Est. installs"];
 
 export function ReelRadar({ today }: { today: string }) {
   const state = useStudio(today, false, "All time");
   const { data, studio, metrics, error, checked, start, end, unit, scope } = state;
+  const [platform, setPlatform] = useState<Platform>("All platforms");
   const [filter, setFilter] = useState(filters[0]);
   const [order, setOrder] = useState(sorts[0]);
   const scores = useMemo(() => impact(data.reels, metrics.history, metrics.report), [data.reels, metrics]);
-  const { rows, cards, measured, eligible, matched } = radar(data.reels, start, end, unit, scope, scores);
+  const { rows, cards, measured, eligible, matched } = radar(
+    data.reels,
+    start,
+    end,
+    unit,
+    scope,
+    scores,
+    platform,
+  );
   const rank = (r: Reel) => {
     if (order === sorts[1]) return r.published!;
-    if (order === sorts[2]) return conversion(scores.get(r.id))?.rate ?? -Infinity;
+    if (order === sorts[2]) return conversion(scores.get(r.id), platform)?.rate ?? -Infinity;
+    if (order === sorts[3]) return conversion(scores.get(r.id), platform)?.net ?? -Infinity;
     return r.views ?? -1;
   };
   const visible = rows
@@ -61,7 +73,14 @@ export function ReelRadar({ today }: { today: string }) {
   return (
     <>
       <div className="pp-frame pp-overview">
-        <StudioControls filters={state} />
+        <StudioControls filters={state}>
+          <Picker
+            label="Install platform"
+            items={[...platforms]}
+            value={platform}
+            choose={(v) => setPlatform(v as Platform)}
+          />
+        </StudioControls>
         <div className="pp-grid">
           {cards.map(({ label, total, bars, peak }, i) => (
             <Card key={label} className="pp-card gap-0 py-0 shadow-none ring-0">
@@ -115,7 +134,7 @@ export function ReelRadar({ today }: { today: string }) {
           ))}
         </div>
       </div>
-      {studio && <ReelBreakdown rows={rows} scores={scores} />}
+      {studio && <ReelBreakdown rows={rows} scores={scores} platform={platform} />}
       <Card className="pp-frame pp-register rr-list gap-0 py-0">
         <div className="pp-controls">
           <Group label="Reels" items={filters} value={filter} choose={setFilter} />
@@ -136,6 +155,7 @@ export function ReelRadar({ today }: { today: string }) {
             <div className="rr-head" aria-hidden>
               <span>Reel</span>
               <span>Published</span>
+              <span>Est. installs</span>
               <span>Est. conversion</span>
               <span>Views</span>
             </div>
@@ -144,6 +164,7 @@ export function ReelRadar({ today }: { today: string }) {
             <ReelRow
               key={r.id}
               reel={r}
+              platform={platform}
               score={scores.get(r.id)}
               history={metrics.history}
               checked={checked}
@@ -158,18 +179,25 @@ export function ReelRadar({ today }: { today: string }) {
 
 function ReelRow({
   reel: r,
+  platform,
   score,
   history,
   checked,
   report,
 }: {
   reel: Reel;
+  platform: Platform;
   score?: Result;
   history: Reading[];
   checked: number;
   report?: Installs;
 }) {
   const [open, setOpen] = useState(false);
+  const estimate = conversion(score, platform);
+  const tooltip =
+    estimate && score
+      ? (estimate.net === 0 ? "No lift · " : "") + number(score.views) + " matched views · " + platform
+      : "Insufficient matched data";
   const status = readyToShare(r, checked)
     ? "Ready to share"
     : r.shared
@@ -189,12 +217,13 @@ function ReelRow({
           {status && <small>{status}</small>}
         </b>
         <span title={date(r.published!)}>{short(parisDate(r.published!))}</span>
-        <span className="rr-rate">
+        <span className="rr-installs" title={tooltip}>
+          {metric(1, estimate?.net)}
+          <span className="rr-label"> est. installs</span>
+        </span>
+        <span className="rr-rate" title={tooltip}>
           <span className="rr-label">Est. </span>
-          {rateLabel(score)}
-          {score?.peak && score.peak.opens > score.peak.expected && (
-            <small style={{ display: "block" }}>3 h · {peakLabel(score.peak)}</small>
-          )}
+          {formatRate(estimate?.rate)}
         </span>
         <span className="pp-eta">
           {number(r.views)}
@@ -215,8 +244,8 @@ function ReelRow({
             </p>
             {r.qualified && <p>Reached 10,000 views by {date(r.qualified.at)} Paris</p>}
             {r.shared && <p>Shared with everyone on {date(r.shared)} Paris</p>}
-            {report ? (
-              <ConversionDetail score={score} country={r.country} />
+            {report || r.finalImpact ? (
+              <ConversionDetail score={score} country={r.country} platform={platform} />
             ) : (
               <p>First opens unavailable.</p>
             )}

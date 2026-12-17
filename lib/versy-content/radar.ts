@@ -1,12 +1,13 @@
 import { activitySeries, monday, type Interval } from "../product-pulse";
 import { parisDate } from "./activity";
-import { conversion, type Result } from "./impact";
+import { conversion, estimatedInstalls, type Platform, type Result } from "./impact";
 import { trialTarget, type Reel } from "./model";
 
-function summarize(posts: Reel[], scores: ReadonlyMap<string, Result>) {
+function summarize(posts: Reel[], scores: ReadonlyMap<string, Result>, platform: Platform) {
   let views = 0,
     hits = 0,
-    net = 0,
+    ios = 0,
+    android = 0,
     matched = 0,
     eligible = 0;
   for (const post of posts) {
@@ -15,13 +16,14 @@ function summarize(posts: Reel[], scores: ReadonlyMap<string, Result>) {
     const score = scores.get(post.id);
     const estimate = conversion(score);
     if (!score || !estimate) continue;
-    net += estimate.net;
+    ios += estimate.ios;
+    android += estimate.android;
     matched += score.views;
     eligible++;
   }
-  // Combine signed lift before applying the zero floor. Weight the conversion
+  // Sum signed lift by platform before applying the zero floor. Weight conversion
   // by matched views, never by lifetime counters or the number of Reels.
-  const downloads = Math.max(0, net);
+  const downloads = estimatedInstalls(ios, android, platform);
   return {
     eligible,
     matched,
@@ -43,6 +45,7 @@ export function radar(
   unit: Interval,
   scope: string,
   scores: ReadonlyMap<string, Result> = new Map(),
+  platform: Platform = "All platforms",
 ) {
   const { bars } = activitySeries([], () => "", start, end, unit);
   const buckets = new Map(bars.map(({ date }) => [date, [] as Reel[]]));
@@ -57,8 +60,11 @@ export function radar(
     measured.push(reel);
     buckets.get(unit === "Day" ? date : monday(date))!.push(reel);
   }
-  const series = [...buckets].map(([date, posts]) => ({ date, values: summarize(posts, scores).values }));
-  const { values, eligible, matched } = summarize(measured, scores);
+  const series = [...buckets].map(([date, posts]) => ({
+    date,
+    values: summarize(posts, scores, platform).values,
+  }));
+  const { values, eligible, matched } = summarize(measured, scores, platform);
   const cards = ["Total views", "Organic downloads", "Conversion to downloads", "10k+ Reels"].map(
     (label, index) => {
       const points = series.map(({ date, values }) => ({ date, count: values[index] }));
@@ -97,7 +103,12 @@ export function creativeLabels(r: Reel) {
 
 // The date and language selection determines the cohorts. Reuse the scores
 // calculated across the whole market so a filter never reallocates an open.
-export function breakdown(rows: Reel[], scores: ReadonlyMap<string, Result>, combined: boolean) {
+export function breakdown(
+  rows: Reel[],
+  scores: ReadonlyMap<string, Result>,
+  combined: boolean,
+  platform: Platform = "All platforms",
+) {
   const markets = new Map<string, Reel[]>();
   for (const r of rows) {
     if (!r.published) continue;
@@ -120,6 +131,7 @@ export function breakdown(rows: Reel[], scores: ReadonlyMap<string, Result>, com
             const { eligible, matched, values } = summarize(
               group.filter((r) => r.views !== undefined),
               scores,
+              platform,
             );
             return { name, total: group.length, eligible, matched, downloads: values[1], rate: values[2] };
           })

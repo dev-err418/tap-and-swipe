@@ -892,3 +892,40 @@ test("the 14-day estimate survives expiry of raw minute history and never trigge
   assert.equal(conversion(score).rate, 0.5);
   assert.equal(f.attempts, 0);
 });
+
+test("platform lift is independent for rows, cards, bars and creative comparisons", () => {
+  const { estimateForWindow } = require("../../lib/versy-content/impact.ts");
+  const { radar, breakdown } = require("../../lib/versy-content/radar.ts");
+  const post = {
+    id: "p",
+    language: "fr",
+    country: "FR",
+    cta: "lock_screen",
+    videoStyle: "finn",
+    published: Date.parse("2026-12-15T12:00Z"),
+    views: 9000,
+  };
+  for (const [ios, android, positive] of [
+    [3, 15, "Android"],
+    [15, 3, "iOS"],
+  ]) {
+    const score = { minutes: 180, views: 2000, ios, android, expectedIos: 10, expectedAndroid: 10 };
+    const scores = new Map([[post.id, score]]);
+    for (const platform of ["All platforms", "iOS", "Android"]) {
+      const installs = platform === positive || platform === "All platforms" ? 5 : 0;
+      assert.equal(conversion(score, platform).net, installs);
+      assert.equal(estimateForWindow(score, platform).rate, installs / 20);
+      const report = radar([post], "2026-12-15", "2026-12-15", "Day", "FR", scores, platform);
+      assert.equal(report.matched, 2000);
+      assert.equal(report.cards[1].total, installs);
+      assert.equal(report.cards[2].total, installs / 20);
+      assert.equal(report.cards[2].bars[0].count, installs / 20);
+      for (const both of [true, false])
+        for (const section of breakdown([post], scores, both, platform)) {
+          const measured = section.groups.find((g) => g.matched);
+          assert.equal(measured.downloads, installs);
+          assert.equal(measured.rate, installs / 20);
+        }
+    }
+  }
+});

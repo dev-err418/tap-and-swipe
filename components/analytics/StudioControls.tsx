@@ -120,7 +120,13 @@ export function useStudio(
   };
 }
 
-export function StudioControls({ filters }: { filters: ReturnType<typeof useStudio> }) {
+export function StudioControls({
+  filters,
+  children,
+}: {
+  filters: ReturnType<typeof useStudio>;
+  children?: React.ReactNode;
+}) {
   const { data, period, setPeriod, scope, setScope, unit, setUnit, start, end } = filters;
   const days = (Date.parse(end) - Date.parse(start)) / day + 1;
   return (
@@ -132,6 +138,7 @@ export function StudioControls({ filters }: { filters: ReturnType<typeof useStud
         value={scope}
         choose={setScope}
       />
+      {children}
       <Group label="Interval" items={["Day", "Week"]} value={unit} choose={(v) => setUnit(v as Interval)} />
       <span className="pp-meta">
         <CalendarDays size={14} aria-hidden />

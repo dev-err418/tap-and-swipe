@@ -16,30 +16,38 @@ export type Installs = {
     unknown: number;
   }[];
 };
-export type Result = {
+export const platforms = ["All platforms", "iOS", "Android"] as const;
+export type Platform = (typeof platforms)[number];
+export type Totals = { ios: number; android: number; expectedIos: number; expectedAndroid: number };
+export type Result = Totals & {
   chartHours?: number;
   peak?: { start: number; views: number; opens: number; expected: number };
   at6?: number;
   at24?: number;
   minutes: number;
   views: number;
-  ios: number;
-  android: number;
-  expectedIos: number;
-  expectedAndroid: number;
   unknown: number;
 };
 export const lagMinutes = 30;
 export const minViews = 500;
 export const minMinutes = 60;
 
-export function conversion(r?: Result) {
-  if (!r || r.views < minViews || r.minutes < minMinutes) return;
+// Keep signed platform differences until the entire selected window has
+// been measured. A below-baseline platform cannot offset the other platform.
+export function estimatedInstalls(ios: number, android: number, platform: Platform = "All platforms") {
+  return (platform === "Android" ? 0 : Math.max(0, ios)) + (platform === "iOS" ? 0 : Math.max(0, android));
+}
+
+export function estimateForWindow(r: Totals & { views: number }, platform: Platform = "All platforms") {
   const ios = r.ios - r.expectedIos,
     android = r.android - r.expectedAndroid;
-  // Retain negative residuals through aggregation. Clipping every quiet minute
-  // would manufacture a positive lift, even with no Reel effect.
-  return { ios, android, net: ios + android, rate: (100 * (ios + android)) / r.views };
+  const net = estimatedInstalls(ios, android, platform);
+  return { ios, android, net, rate: (100 * net) / r.views };
+}
+
+export function conversion(r?: Result, platform: Platform = "All platforms") {
+  if (!r || r.views < minViews || r.minutes < minMinutes) return;
+  return estimateForWindow(r, platform);
 }
 
 const index = (t: number) => Math.floor(t / minute);
