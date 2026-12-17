@@ -1,3 +1,4 @@
+import { matchSpikes, considerPeak } from "./spikes";
 import { matchesMarket } from "./markets";
 import { hour, minute, trackingWindow, type Reel } from "./model";
 
@@ -16,6 +17,8 @@ export type Installs = {
   }[];
 };
 export type Result = {
+  chartHours?: number;
+  peak?: { start: number; views: number; opens: number; expected: number };
   at6?: number;
   at24?: number;
   minutes: number;
@@ -108,6 +111,7 @@ function market(report: Installs, country: string) {
     start,
     length,
     eligible,
+    valid,
     totals: array(),
     weights: array(),
     metrics: { ios, android, unknown, expectedIos, expectedAndroid },
@@ -148,7 +152,7 @@ export function impact(reels: Reel[], history: Reading[], report?: Installs) {
   if (!report || !report.coverage || report.end <= report.start) return output;
   for (const [country, posts] of countries) {
     if (!report.counts.some((c) => c.country === country)) continue;
-    const { start, length, eligible, totals, weights, metrics } = market(report, country);
+    const { start, length, eligible, valid, totals, weights, metrics } = market(report, country);
     const deltas = new Float64Array(length);
     // Evaluate all competing Reels before applying dashboard filters.
     for (const r of posts) {
@@ -171,6 +175,11 @@ export function impact(reels: Reel[], history: Reading[], report?: Installs) {
         weights[t] += totals[t];
         weights[t + lagMinutes] -= totals[t];
       }
+    // Reserve the entire follow-up of each matched minute before checking
+    // older chart intervals. A first open can only contribute once.
+    const reserved = weights.slice();
+    for (let t = 1; t < length; t++) reserved[t] += reserved[t - 1];
+    matchSpikes(posts, series, output, start, valid, reserved, metrics, minViews);
     const keys = Object.keys(metrics) as (keyof typeof metrics)[];
     let running = 0;
     for (let t = 0; t < length; t++) {
@@ -182,16 +191,42 @@ export function impact(reels: Reel[], history: Reading[], report?: Installs) {
     }
     for (const r of posts) {
       const out = output.get(r.id)!;
+      const recent: Parameters<typeof considerPeak>[1] = new Map();
+      const first = index(r.published!) - start;
+      let seen = 0;
+      const part = {
+        id: r.id,
+        from: 0,
+        views: 0,
+        ios: 0,
+        android: 0,
+        unknown: 0,
+        expectedIos: 0,
+        expectedAndroid: 0,
+      };
       minuteDeltas(r, series.get(r.id) ?? [], (m, n) => {
         const t = m - start;
         if (!eligible[t] || m >= index(r.published! + trackingWindow)) return;
         out.minutes++;
         out.views += n;
-        if (!n) return;
-        for (const key of keys) {
-          const arr = metrics[key];
-          out[key] += n * (arr[t + lagMinutes - 1] - (t ? arr[t - 1] : 0));
+        const offset = (t - first) % 60;
+        if (offset === 0 || part.from !== t - offset) {
+          part.from = t - offset;
+          part.views = 0;
+          for (const key of keys) part[key] = 0;
+          seen = 0;
         }
+        seen++;
+        part.views += n;
+        if (n)
+          for (const key of keys) {
+            const arr = metrics[key];
+            const credit = n * (arr[t + lagMinutes - 1] - (t ? arr[t - 1] : 0));
+            out[key] += credit;
+            part[key] += credit;
+          }
+        if (offset === 59 && seen === 60 && part.views >= minViews)
+          considerPeak(out, recent, { ...part }, start);
       });
     }
   }

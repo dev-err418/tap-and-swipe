@@ -15,13 +15,14 @@ import {
 } from "@/lib/versy-content/impact";
 import { minute, trackingWindow, readyToShare, trialTarget, type Reel } from "@/lib/versy-content/model";
 import { radar } from "@/lib/versy-content/radar";
-import { ConversionDetail, rateLabel } from "./ConversionDetail";
+import { ConversionDetail, rateLabel, peakLabel } from "./ConversionDetail";
 import { Group, Picker } from "./DashboardFilters";
 import { date, number, tints, StudioControls, useStudio } from "./StudioControls";
 
 const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
 function metric(index: number, value?: number, small = false) {
   if (value === undefined) return "—";
+  if (!small && (index === 1 || index === 2) && value === 0) return "No lift";
   if (index === 2) {
     if (value > 0 && value < 0.001) return "<0.001%";
     return value.toLocaleString("en-GB", { maximumFractionDigits: 3 }) + "%";
@@ -199,6 +200,9 @@ function ReelRow({
         <span className="rr-rate">
           <span className="rr-label">Est. </span>
           {rateLabel(score)}
+          {score?.peak && score.peak.opens > score.peak.expected && (
+            <small style={{ display: "block" }}>3 h · {peakLabel(score.peak)}</small>
+          )}
         </span>
         <span className="pp-eta">
           {number(r.views)}

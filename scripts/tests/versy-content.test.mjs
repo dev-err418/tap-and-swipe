@@ -700,3 +700,77 @@ test("Adding a target country cannot reinterpret older France-only hours as zero
   });
   assert.deepEqual(next.countryCoverage, { FR: [[0, 10 * hour]], ES: [[4 * hour, 10 * hour]] });
 });
+
+test("chart spikes use non-paid country counts once and select the peak by views", () => {
+  const posted = 8 * 24 * hour + 17 * minute;
+  const end = posted + 4 * hour;
+  const reels = ["A", "B"].map((id) => ({ id, language: "fr", country: "FR", published: posted }));
+  const chart = (id, ratio) =>
+    [15, 30, 45, 60, 90, 120, 150, 180, 210, 240].map((age, i) => ({
+      id,
+      time: posted + age * minute,
+      views: ratio * [50, 100, 150, 300, 450, 600, 750, 900, 1100, 1300][i],
+    }));
+  const history = [...chart("A", 3), ...chart("B", 2)];
+  const counts = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((d) =>
+    [0, 1, 2, 3].map((h) => ({
+      country: "FR",
+      platform: "ios",
+      stamp: (posted - d * 24 * hour + h * hour) / 1000,
+      installs: d ? 5 : h ? 10 : 50,
+      unknown: 0,
+    })),
+  );
+  counts.push({ ...counts[0], country: "CA", installs: 1000 });
+  const report = { start: 0, end, coverage: [[0, end]], counts };
+  const result = impact(reels, history, report);
+  const a = result.get("A"),
+    b = result.get("B");
+  assert.equal(a.chartHours, 4);
+  assert.equal(a.views, 3900);
+  assert.equal(a.ios + b.ios, 80);
+  assert.ok(Math.abs(a.expectedIos - 12) < 1e-8);
+  assert.equal(a.peak.start, posted + hour);
+  assert.equal(a.peak.views, 3000);
+  assert.equal(a.peak.opens, 18);
+  assert.equal(a.peak.opens + b.peak.opens, 30);
+  assert.equal(
+    impact(reels, history, {
+      ...report,
+      coverage: [
+        [0, posted + hour],
+        [posted + 2 * hour, end],
+      ],
+    }).get("A").chartHours,
+    3,
+  );
+  assert.equal(
+    impact(
+      reels,
+      history.filter((p) => p.time > posted + 45 * minute),
+      report,
+    ).get("A").views,
+    0,
+  );
+  assert.equal(impact(reels, history, { ...report, coverage: [[posted, end]] }).get("A").views, 0);
+});
+
+test("continuous minute readings take precedence and also report the busiest three hours", () => {
+  const posted = 5 * 24 * hour,
+    end = posted + 5 * hour;
+  const r = { id: "A", published: posted, language: "fr", country: "FR" };
+  const history = Array.from({ length: 241 }, (_, m) => ({
+    id: r.id,
+    time: posted + m * minute,
+    views: (m + 1) * 10,
+  }));
+  const counts = [
+    { country: "FR", platform: "android", stamp: (posted + 65 * minute) / 1000, installs: 10, unknown: 10 },
+  ];
+  const a = impact([r], history, { start: 0, end, coverage: [[0, end]], counts }).get(r.id);
+  assert.equal(a.chartHours, undefined);
+  assert.equal(a.views, 2410);
+  assert.equal(a.peak.views, 1800);
+  assert.ok(Math.abs(a.peak.opens - 10) < 1e-8);
+  assert.ok(Math.abs(a.android - 10) < 1e-8);
+});
