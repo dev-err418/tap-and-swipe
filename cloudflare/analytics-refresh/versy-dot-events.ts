@@ -1,3 +1,4 @@
+import { sampleRevenue, watchChecks, watchConfig, type WatchState } from "./versy-watch";
 import type { DurableObjectState, DurableObjectNamespace } from "@cloudflare/workers-types";
 
 export const reviewEvent = "versy.analytics.review.due";
@@ -8,6 +9,7 @@ export type BridgeEnvironment = {
   ANALYTICS_ORIGIN: string;
   CRON_SECRET: string;
   VERSY_DOT_CONNECT_SHA256?: string;
+  VERSY_REVIEW_BRIEF?: string;
   VERSY_DOT_STATE?: DurableObjectNamespace;
 };
 
@@ -86,8 +88,10 @@ async function signedPost(subscription: Pick<Subscription, "id" | "url" | "secre
 export async function readBridge(env: BridgeEnvironment, request: object): Promise<unknown> {
   const origin = new URL(env.ANALYTICS_ORIGIN);
   if (origin.protocol !== "https:" || !env.CRON_SECRET) throw new Error("Analytics bridge is unavailable");
+  // A cold dashboard read can take over 30s. Keep polling and billing queries on the short deadline.
+  const timeout = object(request)?.kind === "report" ? 85_000 : 25_000;
   const response = await fetch(new URL("/api/cron/versy-analytics-dot", origin), {
-    method: "POST", body: JSON.stringify(request), redirect: "manual", signal: AbortSignal.timeout(25_000),
+    method: "POST", body: JSON.stringify(request), redirect: "manual", signal: AbortSignal.timeout(timeout),
     headers: { authorization: `Bearer ${env.CRON_SECRET}`, "content-type": "application/json" },
   });
   if (!response.ok) throw new Error(`The analytics bridge returned HTTP ${response.status}.`);
@@ -114,6 +118,22 @@ export class VersyDotReviews {
     }
     const input = await request.json() as NonNullable<Awaited<ReturnType<typeof parseSubscription>>>;
     if (input.owner !== configuredOwner(this.env)) return new Response(null, { status: 403 });
+    if (path === "/watch") {
+      const now = Date.now();
+      const config = watchConfig(this.env.VERSY_REVIEW_BRIEF);
+      if (!config) return Response.json({ checks: [] });
+      const storage = this.state.storage;
+      const subscription = await storage.get<Subscription>("subscription");
+      const active = subscription?.owner === configuredOwner(this.env) && (subscription?.expires ?? 0) > now;
+      const state = await storage.get<WatchState>("watch") ?? { signals: [] };
+      const requested = object(input)?.checkId;
+      const checks = watchChecks(config, state, now, typeof requested === "string" ? requested : undefined);
+      if (requested && checks.some(check => check.id === requested))
+        await storage.put("watchLastRead", { id: requested, at: new Date(now).toISOString() });
+      return Response.json({ checks, monitor: { active, expiresAt: active ? new Date(subscription!.expires).toISOString() : null,
+        lastDelivered: await storage.get("watchDelivered"), lastCheckRead: await storage.get("watchLastRead"),
+        sampleAt: state.summary?.observedAt, failureSince: state.failureSince } });
+    }
     if (path === "/subscribe") return this.subscribe(input);
     if (path === "/unsubscribe") {
       const current = await this.state.storage.get<Subscription>("subscription");
@@ -164,6 +184,11 @@ export class VersyDotReviews {
     }
     const plan = object(await readBridge(this.env, { kind: "plan" }));
     if (!Array.isArray(plan?.checks)) throw new Error("Review plan unavailable");
+    const config = watchConfig(this.env.VERSY_REVIEW_BRIEF);
+    if (config && config.start <= now) {
+      const state = await sampleRevenue(this.state.storage, now, query => readBridge(this.env, query));
+      plan.checks.push(...watchChecks(config, state, now));
+    }
     let delivered = 0;
     let failed = false;
     for (const check of plan.checks as Check[]) {
@@ -190,6 +215,8 @@ export class VersyDotReviews {
           continue;
         }
         await this.state.storage.put(eventId, due);
+        if (check.id.startsWith("watch-"))
+          await this.state.storage.put("watchDelivered", { id: check.id, at: new Date().toISOString(), status: response.status });
         delivered += 1;
       } catch {
         failed = true;

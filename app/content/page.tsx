@@ -1,3 +1,4 @@
+import { ContentStudio } from "@/components/analytics/ContentStudio";
 import { notFound, redirect } from "next/navigation";
 import { DashboardHeading } from "@/components/analytics/DashboardHeading";
 import { getPulseViewer } from "@/lib/analytics-session";
@@ -18,5 +19,6 @@ export default async function ContentPage() {
 
   return <main className="pulse">
     <DashboardHeading tool="content"/>
+    <ContentStudio today={new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date())}/>
   </main>;
 }

@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "lab": "tsx scripts/versy-lab.ts",
+    "studio": "tsx scripts/versy-content.ts",
+    "studio:dev": "node scripts/versy-content-dev.mjs",
     "postinstall": "prisma generate",
     "prebuild": "npm run check:whop",
     "build": "NODE_OPTIONS=--max-old-space-size=4096 next build",

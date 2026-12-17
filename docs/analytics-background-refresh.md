@@ -192,3 +192,40 @@ credentials. Ad hoc requests can select the iOS or Android app, dataset, date
 range, country and grouping. The server composes ClickHouse SQL for supported
 aggregate views. Note-test cohorts use a separate query based on the saved
 randomized assignments and install country.
+
+### Private review schedule
+
+The analytics Worker can add private checks to the authenticated review plan.
+Keep the optional `VERSY_REVIEW_BRIEF` JSON in a Worker secret. Its fields
+are `start` (fixed activation time in epoch milliseconds), `common`, `first`,
+`daily`, `watch` and `background` (nonempty text). Preserve `start` on edits
+to avoid repeating the first review. Keep the actual brief out of the repo.
+
+The existing five-minute trigger collects platform-level subscription totals
+about every ten minutes while the subscription is active. The Worker retains
+about one day of aggregate readings. It computes changes over 10 minutes,
+1 hour, 6 hours and 24 hours when comparable readings exist, taking UTC date
+boundaries into account. These deltas include late postings. The reference
+is a simple hourly mean over seven completed UTC days.
+
+The first review runs once. Hourly checks start at the first whole hour at
+least 30 minutes after activation. The 09:00 Europe/Lisbon daily review
+replaces that hour's scan. Additional checks can flag an unusual revenue
+movement between scans. Thresholds request investigation. They do not
+establish statistical significance. The signed callback carries only a
+check ID. An authenticated full plan read exposes subscription expiry,
+last successful delivery, last targeted lookup and sample freshness in
+`monitor`. A lookup does not confirm completion of the analysis.
+
+Removing the optional secret disables these extra checks. It leaves the
+regular dashboard review dates and the existing subscription intact.
+
+The current review scope includes both platform experiment and onboarding
+reports and the separate iOS release and widget reports. General reports
+can take up to 85 seconds on cold reads. Check `cohortDataAvailable` and
+the freshness of each subsection before interpreting an empty list.
+A historical product snapshot can include much fresher Superwall sections.
+The private plan contains the detailed instructions.
+
+Run the scheduler and receipt tests with
+`npx tsx --test scripts/tests/versy-dot.test.ts scripts/tests/versy-watch.test.ts`.

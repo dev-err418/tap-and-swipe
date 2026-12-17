@@ -78,3 +78,51 @@ test("Ad hoc analytics only compose bounded reads for the selected Versy applica
   assert.equal(buildVersySuperwallQuery({ ...base, to: "2027-12-07" }), undefined);
   assert.equal(buildVersySuperwallQuery({ ...base, country: "France" }), undefined);
 });
+
+test("Only the private plan contains the review text. The webhook receives one ID and an authenticated lookup confirms it", async t => {
+  const values = new Map<string, unknown>();
+  const input = await subscription();
+  assert.ok(input);
+  const start = Date.now() - 15000;
+  values.set("subscription", { ...input, expires: start + 900000 });
+  const storage = {
+    async get(k: string) { return values.get(k); },
+    async put(k: string | object, value: unknown) {
+      if (typeof k === "string") values.set(k, value);
+      else for (const [key, val] of Object.entries(k)) values.set(key, val);
+    },
+  };
+  const brief = { start, common: "private context", daily: "daily", first: "first", watch: "watch", background: "history" };
+  const state = new VersyDotReviews({ storage } as unknown as DurableObjectState, {
+    VERSY_DOT_CONNECT_SHA256: owner, CRON_SECRET: "fixture", ANALYTICS_ORIGIN: "https://example.com",
+    VERSY_REVIEW_BRIEF: JSON.stringify(brief),
+  });
+  const expected = "watch-first-" + start;
+  const webhooks: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string | URL, init: RequestInit) => {
+    const body = String(init.body);
+    assert.ok(!body.includes(brief.common));
+    if (new URL(url).hostname === "example.com") {
+      if (JSON.parse(body).kind === "plan") return Response.json({ checks: [] });
+      return Response.json({ rows: [{ day: new Date().toISOString().slice(0,10), net_proceeds_usd: 10,
+        billed_transactions: 1, trial_starts: 2, upfront_purchases: 1, trial_conversions: 0, refunds: 0 }] });
+    }
+    assert.equal(String(url), recipient);
+    assert.deepEqual(JSON.parse(body).data, { check_id: expected });
+    webhooks.push(body);
+    return new Response(null, { status: 202 });
+  });
+  const post = (path: string, data = {}) => state.fetch(new Request("https://test/" + path,
+    { method: "POST", body: JSON.stringify(data) }));
+  for (let i = 0; i < 2; i++) assert.equal((await post("due")).status, 200);
+  assert.equal(webhooks.length, 1);
+  assert.equal((await post("watch", { owner: "unknown" })).status, 403);
+  const plan = await (await post("watch", { owner })).json();
+  assert.equal(plan.monitor.lastDelivered.status, 202);
+  assert.equal(plan.monitor.lastCheckRead, undefined);
+  assert.equal(plan.monitor.active, true);
+  assert.match(plan.checks[0].action, /private context/);
+  assert.match(plan.checks[0].action, /todayUTC/);
+  const read = await (await post("watch", { owner, checkId: expected })).json();
+  assert.equal(read.monitor.lastCheckRead.id, expected);
+});

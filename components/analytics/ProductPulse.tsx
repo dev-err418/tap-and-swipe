@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { PulseActivityCard } from "./PulseActivityCard";
 import { Group, Picker } from "./DashboardFilters";
 import { day, iso, monday, short, series, milestones, phase, phases, type Interval, type Milestone } from "@/lib/product-pulse";
 import type { LabRun } from "@/lib/versy-lab";
@@ -58,24 +59,10 @@ export default function ProductPulse({runs, today, initialScope}: {
             </span>)}
           </button>
         </Card>
-        {keys.map(key => {
-          const {bars, peak, total} = cards[key];
-          const prefix = unit === "Week" ? "week of " : "";
-          return <Card key={key} className="pp-card gap-0 py-0 shadow-none ring-0">
-            <button type="button" aria-pressed={view === key} onClick={() => setView(key)}>
-              <span className="pp-line"><i style={{background: tints[key]}}/>{milestones[key]}</span>
-              <strong>{total}</strong>
-              {key === "ready" && <span>{total ? "Waiting for development · All dates" : "No experiments waiting"}</span>}
-              {key !== "ready" && total === 0 && <span>No activity this period</span>}
-              <span className="pp-chart" style={{gap: bars.length > 50 ? 0 : 2}}>
-                {bars.map(({date, count}) => <span key={date} title={`${prefix}${short(date)} · ${count}`}
-                  style={{height: count ? Math.max(4, count / peak.count * 56) : 1, background: count ? tints[key] : "var(--border)"}}>
-                  {count > 0 && bars.length <= 31 && <span>{count}</span>}
-                </span>)}
-              </span>
-            </button>
-          </Card>;
-        })}
+        {keys.map(key => <PulseActivityCard key={key} label={milestones[key]} tint={tints[key]}
+          selected={view===key} choose={()=>setView(key)} unit={unit} {...cards[key]}
+          note={key==="ready" ? (cards[key].total ? "Waiting for development · All dates" : "No experiments waiting") : undefined}
+        />)}
       </div>
     </div>
     <ExperimentRegister runs={visible} today={today} toolbar={<div className="pp-controls">

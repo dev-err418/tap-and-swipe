@@ -61,16 +61,43 @@ function signIn(error: string | null, platform: string, tool: string) {
 }
 
 const gateway = {
-  async fetch(request: Request, env: { PULSE_KEY?: string }) {
+  async fetch(request: Request, env: { PULSE_KEY?: string; CONTENT?: {fetch(req:Request):Promise<Response>} }) {
     const url = new URL(request.url);
     const { pathname, searchParams } = url;
     const failure = (status: number) => new Response(null,{status,headers:privateHeaders});
-    if (url.origin !== site || !["GET","HEAD"].includes(request.method)) return failure(404);
+    const content=pathname.startsWith("/api/content/");
+    if (url.origin !== site || !(["GET","HEAD"].includes(request.method) || (content && request.method==="POST"))) return failure(404);
     if (!env.PULSE_KEY) return failure(503);
     const platform = ["ios","android"].find(p=>p===searchParams.get("platform")) ?? "";
     const cookies = (request.headers.get("cookie") ?? "").split(/;\s*/)
       .filter(c => /^__Host-pulse-(state|session)=[\w.-]+$/.test(c));
     const session = cookies.some(c => c.startsWith("__Host-pulse-session="));
+    if(content) {
+      const headers = new Headers();
+      const bearer = request.headers.get("authorization");
+      const pull = pathname.startsWith("/api/content/pull/");
+      const installs = pathname === "/api/content/installs";
+      if(request.method==="POST" && !bearer) return failure(403);
+      if(bearer && !installs) headers.set("authorization",bearer);
+      else if(!pull) {
+        if(!session) return failure(401);
+        const access = await fetch(origin+"/api/analytics/content-access"+(installs?"?report=installs":""),{
+          redirect:"manual",headers:{"x-versy-pulse":env.PULSE_KEY,cookie:cookies.join("; "),"cache-control":"no-store"},
+        });
+        if(installs && access.status===200) return access;
+        if(access.status!==204) return failure(access.status===401?401:503);
+        headers.set("x-studio-owner","1");
+      }
+      if(!env.CONTENT) return failure(503);
+      for(const field of ["content-type","content-length","range"]) {
+        const value=request.headers.get(field);
+        if(value) headers.set(field,value);
+      }
+      const upstream=await env.CONTENT.fetch(new Request(request,{headers}));
+      const result=new Response(upstream.body,upstream);
+      for(const [name,value] of Object.entries(privateHeaders)) result.headers.set(name,value);
+      return result;
+    }
     const dashboard = pathname === "/";
     const tools = ["content","meta-ads"];
     const pageTool = tools.find(t=>pathname==="/"+t);

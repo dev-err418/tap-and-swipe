@@ -67,6 +67,17 @@ async function callTool(name: unknown, args: Record<string, unknown>, env: Bridg
     switch (name) {
       case "read_versy_review_plan": {
         const plan = object(await readBridge(env, { kind: "plan" }));
+        const state = reviewState(env);
+        if (env.VERSY_REVIEW_BRIEF && state && Array.isArray(plan?.checks)) {
+          const response = await state.fetch("https://versy-dot.internal/watch", {
+            method: "POST", body: JSON.stringify({ owner: configuredOwner(env), checkId: args.check_id }),
+          });
+          if (response.ok) {
+            const extra = await response.json<{ checks: unknown[]; monitor?: unknown }>();
+            plan.checks.push(...extra.checks);
+            plan.monitor = extra.monitor;
+          }
+        }
         if (typeof args.check_id === "string") {
           const check = (plan?.checks as unknown[] | undefined)?.find(value => object(value)?.id === args.check_id);
           return check ? toolOutput({ currentDecision: plan?.currentDecision, check }) : toolOutput("No current check has that ID.", true);

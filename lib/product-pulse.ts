@@ -27,17 +27,19 @@ const cardPhase = {
 } as const satisfies Record<Milestone, ReturnType<typeof phase>>;
 
 export function series(runs: LabRun[], key: Milestone, start: string, end: string, unit: Interval) {
+  const members = runs.filter(run => phase(run,end) === cardPhase[key] && !!run[key] &&
+    (key === "ready" || run[key]! >= start));
+  return activitySeries(members, run => run[key]!, start, end, unit);
+}
+
+// Members can include a waiting queue older than the chart.
+export function activitySeries<T>(members:T[], dateFor:(item:T)=>string, start:string, end:string, unit:Interval) {
   const buckets = new Map<string, number>();
   const bucket = unit === "Day" ? (d: string) => d : monday;
   for (let t = Date.parse(bucket(start)); t <= Date.parse(end); t += (unit === "Day" ? 1 : 7) * day) buckets.set(iso(t), 0);
-  const members: LabRun[] = [];
-  for (const run of runs) {
-    if (phase(run, end) !== cardPhase[key]) continue;
-    const date = run[key];
-    if (!date) continue;
-    // Keep the entire waiting queue visible even when an item predates the chart.
-    if (key === "ready" || date >= start) members.push(run);
-    if (date < start) continue;
+  for (const item of members) {
+    const date = dateFor(item);
+    if(date < start || date > end) continue;
     const label = bucket(date);
     buckets.set(label, (buckets.get(label) ?? 0) + 1);
   }

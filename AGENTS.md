@@ -103,6 +103,8 @@ All protected by `CRON_SECRET` header.
 
 ### Analytics
 
+- **Versy organic Instagram** — Use the [`$versy-content` skill](skills/versy-content/SKILL.md) and [content workflow](docs/versy-content.md). Agent commands own mutations. Keep Content studio read-only and video rendering local.
+
 - **Versy A/B tests** — Use the [`$versy-ab-tests` skill](skills/versy-ab-tests/SKILL.md). Start with [the experiment workflow](docs/versy-lab.md) and `content/versy/experiments.json`. Use `npm run lab -- --write` for ready native definitions, then `npm run lab` to check both checkouts. Preserve launched IDs, splits, first exposure timestamps and individual legacy report rules. Verify Superwall Product Analytics and the owner-only Product pulse before marking a launch.
 
 - **Custom native paywall analytics (Glow):** read `docs/native-paywall-analytics.md` before changing paywall/placement reporting. Experiments are hardcoded in Glow; `gp1_` scalar-JSON attributes live in Superwall and join to Apple transactions through its Query API. No new analytics database, ingestion backend, Superwall campaigns or SDK placements. App-side documentation is `native/PAYWALL-ANALYTICS.md` in the Glow repository. Views are unique users; APPU includes non-payers; refunds can be cancellation events. Preserve immutable assignment and purchase attribution records.
@@ -185,7 +187,7 @@ Old URLs (`/app-sprint-community/roadmap/*`) are 301-redirected to `/learn/*`.
 
 ## Databases
 
-Two separate PostgreSQL databases. **Both run on the Oracle VPS via Coolify and require the SSH tunnel from `TUNNEL.md` for local access** (Prisma commands, admin scripts, TablePlus, etc.).
+The main PostgreSQL database runs on the Oracle VPS via Coolify and requires the SSH tunnel from `TUNNEL.md` for local access.
 
 1. **Main database** (`DATABASE_URL`, Prisma) — Users, Lessons, LessonProgress, QuizLeads, QuizEvents, PageEvents, InviteLinks, RevenueCatEvents, TrialDiscordMessages. (No `PremiumUser`, `Account`, `Session`, or `VerificationToken` tables in the current schema.) Prisma client generated to `lib/generated/prisma` (not the default location). Import via:
    ```typescript
@@ -193,7 +195,7 @@ Two separate PostgreSQL databases. **Both run on the Oracle VPS via Coolify and 
    ```
    The singleton in `lib/prisma.ts` uses the global trick to avoid multiple instances in dev. The seed file uses its own PrismaPg adapter with dotenv since it runs outside Next.js.
 
-2. **ASO database** (`ASO_DATABASE_URL`, raw `pg` Pool) — `aso_licenses` table for license key management. Accessed via `lib/aso-db.ts` with raw SQL queries (no Prisma).
+2. **ASO database** — license, feedback and analytics operations use the ASO production PostgreSQL source in legacy mode (`ASO_DATABASE_URL_SECONDARY`, then `ASO_NEON_DATABASE_URL` and `ASO_DATABASE_URL`). The staged Coolify D1 path uses `TAP_ASO_D1_ENABLED=true`, the HTTPS ASO Worker origin in `TAP_ASO_D1_ORIGIN`, and a dedicated shared `TAP_ASO_D1_SECRET`. Enable it with the coordinated ASO license writer switch. The bridge keeps email delivery and Stripe webhook provider calls on this server.
 
 Clean schema: no legacy table name mappings. Table names match model names directly.
 

@@ -8,6 +8,7 @@ import { ExperimentDetails, ExperimentRegister } from "../../components/analytic
 import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
 import { DashboardHeading } from "../../components/analytics/DashboardHeading";
+import {ContentStudio} from "../../components/analytics/ContentStudio";
 import ContentLoading from "../../app/content/loading";
 import ProductPulse from "../../components/analytics/ProductPulse";
 import { labRuns } from "../../lib/versy-lab";
@@ -35,11 +36,12 @@ test("only the owner can see the Versy register, including via old bookmarks", a
   }
 });
 
-test("Content studio is a single empty, owner-only page with the shared tools switcher", async () => {
+test("Content studio is an owner-only Reel workspace with the shared tools switcher", async () => {
   function contentPage(viewer: {canManage:boolean} | null) {
     return loadTestModule<{default():Promise<ReactElement>}>("app/content/page.tsx", {
       "@/lib/analytics-session": { getPulseViewer: async () => viewer },
       "@/components/analytics/DashboardHeading": { DashboardHeading },
+      "@/components/analytics/ContentStudio": { ContentStudio },
       "next/navigation": {
         redirect: (url:string) => { throw new Error("redirect:"+url); },
         notFound: () => { throw new Error("not-found"); },
@@ -51,7 +53,8 @@ test("Content studio is a single empty, owner-only page with the shared tools sw
   const html = renderToStaticMarkup(await contentPage({canManage:true}));
   assert.match(html, /Content studio/);
   assert.match(html, /aria-keyshortcuts="Meta\+K Control\+K"/);
-  assert.doesNotMatch(html, /Product pulse|Calendar|Queue|Library|Accounts|<table|<form/);
+  assert.match(html,/Sourcing.*Creation.*Iteration.*Published/);
+  assert.doesNotMatch(html,/Product pulse|<form|Add reference|New draft|Schedule Reel/);
 });
 
 test("analytics renders only Product pulse, with one loading ring per active run and iOS first", async () => {
