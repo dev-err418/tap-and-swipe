@@ -3,6 +3,7 @@
 import { useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import type { ExperimentAnalysis, ExperimentReadiness, VariantExperimentResult } from "@/lib/experiment-stats";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 const WIN_COLOR = "var(--analytics-blue)";
@@ -73,7 +74,6 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
   sampleOnly?: boolean;
   waitingForWeek?: boolean;
 }) {
-  const [tooltip, setTooltip] = useState<{ x: number; y: number } | null>(null);
   const label = waitingForWeek ? "Waiting for seven full days after first exposure"
     : sampleOnly && readiness.required != null ? (readiness.remaining ? "Collecting eligible samples" : "Sample target reached")
     : readiness.status === "decisive" ? "Decisive"
@@ -101,75 +101,46 @@ export function ReadinessIndicator({ readiness, sampleOnly = false, waitingForWe
   const ariaLabel = readiness.required == null
     ? `${label}. ${readiness.reason ?? "Sample target unavailable."}`
     : `${label}. ${shownPercent}% of the total participant target: ${formatCount(readiness.observed)} of ${formatCount(readiness.required)} participants.${readiness.remaining ? ` ${formatCount(readiness.remaining)} more needed in underfilled variants.` : ""}`;
-  const showFromFocus = (element: HTMLElement) => {
-    const rect = element.getBoundingClientRect();
-    setTooltip({ x: rect.left + rect.width / 2, y: rect.bottom });
-  };
 
-  return <>
-    <button
-      type="button"
-      className="inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-analytics-blue/40"
-      aria-label={sampleOnly && completion ? `${ariaLabel} Estimated ${completion}.` : ariaLabel}
-      onPointerEnter={(event) => setTooltip({ x: event.clientX, y: event.clientY })}
-      onPointerMove={(event) => setTooltip({ x: event.clientX, y: event.clientY })}
-      onPointerLeave={() => setTooltip(null)}
-      onFocus={(event) => showFromFocus(event.currentTarget)}
-      onBlur={() => setTooltip(null)}
-    >
-      <svg viewBox="0 0 22 22" className="size-[22px]" aria-hidden="true">
-        <circle cx="11" cy="11" r={radius} fill="none" stroke={ringColor} strokeOpacity={.14} strokeWidth="3" />
-        <circle
-          cx="11"
-          cy="11"
-          r={radius}
-          fill="none"
-          stroke={ringColor}
-          strokeWidth="3"
-          strokeLinecap="round"
-          transform="rotate(-90 11 11)"
-          strokeDasharray={circumference}
-          visibility={waitingForWeek || !ringProgress ? "hidden" : "visible"}
-          strokeDashoffset={circumference * (1 - ringProgress)}
-        />
-        {waitingForWeek && <path d="M11 7v4l3 2" fill="none" stroke="currentColor"
-          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
-      </svg>
-    </button>
-    {tooltip && globalThis.document ? createPortal(
-      <ReadinessTooltip readiness={readiness} percent={shownPercent} label={label} statusColor={statusColor} completion={completion} x={tooltip.x} y={tooltip.y} />,
-      globalThis.document.body,
-    ) : null}
-  </>;
-}
-
-function ReadinessTooltip({ readiness, percent, label, statusColor, completion, x, y }: {
-  readiness: ExperimentReadiness;
-  percent: number | string;
-  label: string;
-  statusColor: string;
-  completion: string | null;
-  x: number;
-  y: number;
-}) {
-  const tooltipWidth = 320;
-  const tooltipHeight = 160;
-  const gap = 12;
-  const left = Math.max(8, Math.min(x - tooltipWidth / 2, window.innerWidth - tooltipWidth - 8));
-  const top = y + gap + tooltipHeight > window.innerHeight ? Math.max(8, y - tooltipHeight - gap) : y + gap;
-
-  return <div
-    role="tooltip"
-    className="dashboard-tooltip-shadow pointer-events-none fixed z-[100] w-80 rounded-lg bg-popover px-3 py-2.5 text-xs text-muted-foreground"
-    style={{ left, top }}
-  >
-    <div className="font-semibold" style={{ color: statusColor }}>{label}</div>
-    {readiness.required == null ? <p className="mt-1.5">{readiness.reason}</p> : <>
-      <p className="mt-1.5"><span className="font-medium tabular-nums text-foreground">{formatCount(readiness.observed)} / {formatCount(readiness.required)}</span> participants · {percent}% of total target</p>
-      <p className="mt-1">{readiness.remaining != null && readiness.remaining > 0 ? `${formatCount(readiness.remaining)} more needed in underfilled variants · ` : ""}detects a {readiness.minimumDetectableEffect.toLocaleString("en-US", {style:"percent",maximumFractionDigits:2})} relative change at {formatPercent(readiness.confidenceLevel)} confidence / {formatPercent(readiness.power)} power</p>
-      {completion ? <p className="mt-1 font-medium text-foreground">Projected: {completion}</p> : null}
-    </>}
-  </div>;
+  return <TooltipProvider delayDuration={150}>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-analytics-blue/40"
+          aria-label={sampleOnly && completion ? `${ariaLabel} Estimated ${completion}.` : ariaLabel}
+        >
+          <svg viewBox="0 0 22 22" className="size-[22px]" aria-hidden="true">
+            <circle cx="11" cy="11" r={radius} fill="none" stroke={ringColor} strokeOpacity={.14} strokeWidth="3" />
+            <circle
+              cx="11"
+              cy="11"
+              r={radius}
+              fill="none"
+              stroke={ringColor}
+              strokeWidth="3"
+              strokeLinecap="round"
+              transform="rotate(-90 11 11)"
+              strokeDasharray={circumference}
+              visibility={waitingForWeek || !ringProgress ? "hidden" : "visible"}
+              strokeDashoffset={circumference * (1 - ringProgress)}
+            />
+            {waitingForWeek && <path d="M11 7v4l3 2" fill="none" stroke="currentColor"
+              strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
+          </svg>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={5} collisionPadding={8}
+        className="w-80 max-w-[calc(100vw-16px)] border bg-popover py-2.5 text-pretty text-muted-foreground [&_svg]:bg-popover [&_svg]:fill-popover">
+        <div className="font-semibold" style={{ color: statusColor }}>{label}</div>
+        {readiness.required == null ? <p className="mt-1.5">{readiness.reason}</p> : <>
+          <p className="mt-1.5"><span className="font-medium tabular-nums text-foreground">{formatCount(readiness.observed)} / {formatCount(readiness.required)}</span> participants · {shownPercent}% of total target</p>
+          <p className="mt-1">{readiness.remaining != null && readiness.remaining > 0 ? `${formatCount(readiness.remaining)} more needed in underfilled variants · ` : ""}detects a {readiness.minimumDetectableEffect.toLocaleString("en-US", {style:"percent",maximumFractionDigits:2})} relative change at {formatPercent(readiness.confidenceLevel)} confidence / {formatPercent(readiness.power)} power</p>
+          {completion ? <p className="mt-1 font-medium text-foreground">Projected: {completion}</p> : null}
+        </>}
+      </TooltipContent>
+    </Tooltip>
+  </TooltipProvider>;
 }
 
 function VariantChance({

@@ -4,11 +4,12 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppSprintFunnelAnalytics } from "../../lib/appsprint-funnel";
 import { loadTestModule } from "./helpers/load-test-module";
+import * as tooltip from "../../components/ui/tooltip";
 import * as experimentStats from "../../lib/experiment-stats";
 
 const nothing = () => null;
 const utils = { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") };
-const statsComponents = loadTestModule("components/analytics/ExperimentStats.tsx", { "@/lib/utils": utils });
+const statsComponents = loadTestModule("components/analytics/ExperimentStats.tsx", { "@/lib/utils": utils, "@/components/ui/tooltip": tooltip });
 const Panel = loadTestModule<{ default(props: { analytics: AppSprintFunnelAnalytics; showPricingExperiment: boolean; showHeroExperiment: boolean }): ReactNode }>("components/analytics/AppSprintFunnelPanel.tsx", {
   "@/components/analytics/AppSprintFunnelCharts": { VisitorsRevenueChart: nothing },
   "@/components/analytics/DashboardCard": { DashboardCard: ({ title, titleAccessory, action, children }: { title: ReactNode; titleAccessory: ReactNode; action: ReactNode; children: ReactNode }) => createElement("section", null, title, titleAccessory, action, children) },
@@ -81,7 +82,7 @@ test("pricing bars use paid conversion rather than comparing different currency 
     { ...activeRows[1], visitors: 1000, paid: 100, revenue: 1 },
   ]);
   assert.match(html, /\+100% vs control/);
-  assert.match(html, /background-color:#1d4ed8/);
+  assert.match(html, /background-color:var\(--analytics-blue\)/);
   assert.doesNotMatch(html, /Decisive|participant target|NaN|Infinity/);
 });
 

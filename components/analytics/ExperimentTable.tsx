@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { LabRun } from "@/lib/versy-lab";
 import type { ArmResult, RetentionMetrics } from "@/lib/versy-lab-report";
 import type { LabReadiness, LiftPreview } from "@/lib/versy-lab-readiness";
@@ -57,7 +58,7 @@ function LiftBar({goal, preview, extent, control}: {
   return <div className="pp-lift" title={description} role="img" aria-label={description}>
     <span className={shift > 0 ? "pp-up" : shift < 0 ? "pp-down" : undefined}>{value}</span>
     <svg aria-hidden="true" viewBox="0 0 400 28" preserveAspectRatio="none">
-      <path d="M0 14H400" stroke="#414141" strokeWidth="2"/>
+      <path d="M0 14H400" stroke="var(--pp-track)" strokeWidth="2"/>
       {preview && <>
         <defs>
           <linearGradient id={id}>
@@ -67,8 +68,8 @@ function LiftBar({goal, preview, extent, control}: {
         <path d={density} transform={`translate(${200 + shift} 0) scale(${spread} 1)`}
           fill={`url(#${id})`}/>
       </>}
-      <path d="M200 0V28" stroke="#999" strokeDasharray="3 2" vectorEffect="non-scaling-stroke"/>
-      {preview && <line x1={200+shift} x2={200+shift} y1="3" y2="25" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>}
+      <path d="M200 0V28" stroke="var(--ring)" strokeDasharray="3 2" vectorEffect="non-scaling-stroke"/>
+      {preview && <line x1={200+shift} x2={200+shift} y1="3" y2="25" stroke="var(--pp-strong)" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>}
     </svg>
   </div>;
 }
@@ -134,33 +135,33 @@ export function ExperimentTable({run, rows, targets, previews}: {
   };
   const extent = Math.max(0, ...Object.values(previews).map(p => Math.abs(p.difference) + 3*p.standardError));
   return <div className={run.goal === "Retention" ? "pp-results pp-weekly" : "pp-results"}>
-    <table aria-label={run.title + " by variant"}>
-      <thead><tr>
-        <th scope="col">Variant</th>
-        <th scope="col">{labels[run.goal]}</th>
-        <th scope="col" className="pp-axis" aria-label="Estimated difference"/>
-        {metrics.map(({label}) => <th scope="col" title={hints[label]} key={label}>{label}</th>)}
-      </tr></thead>
-      <tbody>{variants.map(id => {
+    <Table className="pp-main text-xs" aria-label={run.title + " by variant"}>
+      <TableHeader><TableRow>
+        <TableHead scope="col">Variant</TableHead>
+        <TableHead scope="col">{labels[run.goal]}</TableHead>
+        <TableHead scope="col" className="pp-axis" aria-label="Estimated difference"/>
+        {metrics.map(({label}) => <TableHead scope="col" title={hints[label]} key={label}>{label}</TableHead>)}
+      </TableRow></TableHeader>
+      <TableBody>{variants.map(id => {
         const row = arms.find(r => r.variant === id);
         const value = primaryValue(run.goal,row);
-        return <tr key={id}>
-          <th scope="row">{variantName(run,id)}<small>{+run.variants[id].toFixed(2)}%{id === control && " · Control"}</small></th>
-          <td className={row && best(row) ? "pp-primary pp-best" : "pp-primary"} data-label={labels[run.goal]}>{value == null ? "—" : format(run.goal,value)}</td>
-          <td className="pp-plot"><LiftBar goal={run.goal} control={id===control} preview={previews[id]} extent={extent}/></td>
-          {metrics.map(({label,render,highlight}) => <td className={row && highlight?.(row)} data-label={label} key={label}>{row ? render(row) : "—"}</td>)}
-        </tr>;
-      })}</tbody>
-    </table>
-    <table className="pp-support" aria-label={run.title + " supporting metrics"}>
-      <thead><tr><th scope="col">Metric</th>{variants.map(id => <th scope="col" key={id}>{variantName(run,id)}</th>)}</tr></thead>
-      <tbody>{metrics.map(({label,render,highlight}) => <tr key={label}>
-        <th scope="row" title={hints[label]}>{label}</th>
+        return <TableRow key={id}>
+          <TableHead scope="row">{variantName(run,id)}<small>{+run.variants[id].toFixed(2)}%{id === control && " · Control"}</small></TableHead>
+          <TableCell className={row && best(row) ? "pp-primary pp-best" : "pp-primary"} data-label={labels[run.goal]}>{value == null ? "—" : format(run.goal,value)}</TableCell>
+          <TableCell className="pp-plot"><LiftBar goal={run.goal} control={id===control} preview={previews[id]} extent={extent}/></TableCell>
+          {metrics.map(({label,render,highlight}) => <TableCell className={row && highlight?.(row)} data-label={label} key={label}>{row ? render(row) : "—"}</TableCell>)}
+        </TableRow>;
+      })}</TableBody>
+    </Table>
+    <Table className="pp-support text-xs" aria-label={run.title + " supporting metrics"}>
+      <TableHeader><TableRow><TableHead scope="col">Metric</TableHead>{variants.map(id => <TableHead scope="col" key={id}>{variantName(run,id)}</TableHead>)}</TableRow></TableHeader>
+      <TableBody>{metrics.map(({label,render,highlight}) => <TableRow key={label}>
+        <TableHead scope="row" title={hints[label]}>{label}</TableHead>
         {variants.map(id => {
           const row = arms.find(r => r.variant === id);
-          return <td key={id} className={row && highlight?.(row)}>{row ? render(row) : "—"}</td>;
+          return <TableCell key={id} className={row && highlight?.(row)}>{row ? render(row) : "—"}</TableCell>;
         })}
-      </tr>)}</tbody>
-    </table>
+      </TableRow>)}</TableBody>
+    </Table>
   </div>;
 }

@@ -37,10 +37,13 @@ test("analytics renders only Product pulse, with one loading ring per active run
   const page = pageFor({canManage: true});
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Product pulse/);
+  assert.equal(html.match(/data-slot="toggle-group"/g)?.length, 3);
+  assert.equal(html.match(/data-slot="select-trigger"/g)?.length, 2);
+  assert.equal(html.match(/data-slot="card"/g)?.length, 5);
   for (const params of [{tab:"product"}, {tab:"appsprint"}, {app:"versy"}, {app:"poky"}, {site:"community"}]) {
     assert.equal(renderToStaticMarkup(await page(params)), html);
   }
-  assert.doesNotMatch(html, /Detailed report|Versy experiments|New experiment|Search experiment|Busiest/);
+  assert.doesNotMatch(html, /Detailed report|Versy experiments|New experiment|Search experiment|Busiest|Combinations|Toggle details|pp-shortcuts/);
   const rows = [...html.matchAll(/<summary>(.*?)<\/summary>/g)].map(m => m[1]);
   assert.equal(rows.length, labRuns.filter(r => !r.analyzed).length);
   assert.ok(rows.every(row => row.includes("pp-loading") && row.includes("aria-label=")));
@@ -49,6 +52,14 @@ test("analytics renders only Product pulse, with one loading ring per active run
   assert.ok(platforms.includes("ios") && platforms.includes("android"));
   assert.deepEqual(platforms, [...platforms].sort().reverse());
   assert.doesNotMatch(renderToStaticMarkup(await page({platform:"android"})), />iOS<\/span>/);
+});
+
+test("the dashboard exposes a keyboard-accessible tools dialog without a search field", () => {
+  const html = renderToStaticMarkup(createElement(ProductPulse, {runs:[], today:"2026-12-17", initialScope:"Everyone"}));
+  assert.match(html, /aria-keyshortcuts="Meta\+K Control\+K"/);
+  assert.match(html, /aria-haspopup="dialog"/);
+  assert.match(html, />Tools</);
+  assert.doesNotMatch(html, /type="search"|role="searchbox"/);
 });
 
 test("every platform run includes one question or hypothesis and hides setup details", () => {
@@ -68,6 +79,7 @@ test("loading uses the dashboard cards and the same experiment row grid", () => 
   const html = renderToStaticMarkup(createElement(Loading));
   assert.equal(html.match(/pp-card/g)?.length, 4);
   assert.match(html, /pp-skeleton-row/);
+  assert.match(html, /data-slot="skeleton"/);
   assert.match(html, /aria-busy="true"/);
 });
 
@@ -127,6 +139,7 @@ test("lift curves use mature primary outcomes, shared scales and the registered 
     const variance = goal === "Widget opt-in" ? .1*.9/100 + .2*.8/100 : rows.reduce((v,r)=>v+4/r.eligible,0);
     assert.ok(Math.abs(preview.standardError - Math.sqrt(variance)) < 1e-10);
     const table = renderToStaticMarkup(createElement(ExperimentTable,{run,rows,targets:stats.targets,previews:stats.previews}));
+    assert.equal(table.match(/data-slot="table"/g)?.length, 2);
     assert.match(table,/· Control.*Observed difference from control/);
     assert.doesNotMatch(table,/Baseline|vs control|>Lower<|>Higher<|>Direct<|>24h eligible<|>Paid</);
     assert.match(table,/Trial start<.*Initial conversion<.*Paid rate<.*Refund rate</);
