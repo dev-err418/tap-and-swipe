@@ -50,6 +50,7 @@ const worker = {
             : [
                 "source",
                 "archive",
+                "tag",
                 "draft",
                 "schedule",
                 "preview",

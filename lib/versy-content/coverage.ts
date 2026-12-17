@@ -10,6 +10,8 @@ export function mergeMinutes(previous: Installs | undefined, fresh: Omit<Install
     const coverage: Installs["coverage"] = [];
     const windows = [...prior];
     if (include) windows.push([fresh.start, fresh.end]);
+    // A catch-up report may also extend coverage backwards.
+    windows.sort((a, b) => a[0] - b[0]);
     for (const [a, b] of windows) {
       if (b <= cut) continue;
       const tail = coverage.at(-1);

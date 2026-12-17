@@ -774,3 +774,121 @@ test("continuous minute readings take precedence and also report the busiest thr
   assert.ok(Math.abs(a.peak.opens - 10) < 1e-8);
   assert.ok(Math.abs(a.android - 10) < 1e-8);
 });
+
+test("agent tags archive or draft without changing a caption, schedule or observation", async (t) => {
+  const f = fixture(t);
+  await f.api("source", source);
+  await f.api("draft", { ...draft, cta: "explain", videoStyle: "finn" });
+  await f.api("draft", draft);
+  assert.equal((await f.read()).cta, "explain");
+  const row = {
+    ...draft,
+    id: crypto.randomUUID(),
+    style: "Instagram",
+    views: 601,
+    permalink: "https://www.instagram.com/versy.bible.app/reel/xyz/",
+    published: now - 2 * hour,
+    sampled: now - minute,
+    observed: true,
+  };
+  const before = await f.api("archive", row);
+  const data = { id: before.id, cta: "lock_screen", videoStyle: "pier" };
+  assert.deepEqual(await f.api("tag", data), { ...before, ...data });
+  await assert.rejects(f.api("tag", { ...data, cta: "invented" }));
+  await assert.rejects(f.api("tag", { ...data, caption: "changed" }));
+  const next = await f.api("archive", { ...row, sampled: now, views: 700 });
+  assert.equal(next.cta, data.cta);
+  assert.equal(next.videoStyle, data.videoStyle);
+  assert.equal(next.views, 700);
+  assert.equal((await f.api("history")).length, 2);
+  assert.equal(f.attempts, 0);
+});
+
+test("CTA and style comparisons weight matched traffic, preserve no lift and separate markets", () => {
+  const { breakdown } = require("../../lib/versy-content/radar.ts");
+  const base = {
+    language: "fr",
+    country: "FR",
+    published: now,
+    views: 100000,
+    cta: "lock_screen",
+    videoStyle: "classic",
+  };
+  const posts = [
+    { ...base, id: "a" },
+    { ...base, id: "b", videoStyle: "finn" },
+    { ...base, id: "c", cta: "explain" },
+    { ...base, id: "d", cta: undefined, videoStyle: undefined },
+    { ...base, id: "e", country: "ES", language: "es" },
+    { ...base, id: "f", published: undefined },
+  ];
+  const sample = { minutes: 60, views: 1000, ios: 4, android: 1, expectedIos: 1, expectedAndroid: 0 };
+  const scores = new Map([
+    ["a", sample],
+    ["b", { ...sample, views: 3000, ios: 0, android: 0 }],
+    ["c", { ...sample, ios: 0, android: 0 }],
+    ["d", { ...sample, views: 480 }],
+    ["e", sample],
+  ]);
+  const sections = breakdown(posts, scores, false);
+  const [cta, style] = sections.filter((s) => s.market === "FR");
+  assert.equal(cta.groups[0].rate, 0.075);
+  assert.equal(cta.groups[0].matched, 4000);
+  assert.equal(cta.groups[0].total, 2);
+  assert.equal(cta.groups[1].rate, 0);
+  assert.equal(cta.groups[2].rate, undefined);
+  assert.equal(style.groups[0].rate, 0.15);
+  assert.equal(sections[0].groups[0].rate, 0.4);
+  const combined = breakdown(posts, scores, true).find((s) => s.market === "FR");
+  assert.equal(combined.groups.length, 4);
+  assert.equal(combined.groups[0].name, "Classic · Lock-screen verse");
+  assert.equal(combined.groups[0].rate, 0.4);
+});
+
+test("an older backfill extends the country baseline even after a newer mirror was created", () => {
+  const { mergeMinutes } = require("../../lib/versy-content/coverage.ts");
+  const row = { stamp: 3600, platform: "ios", country: "FR", installs: 1, unknown: 1 };
+  const prior = mergeMinutes(undefined, { start: hour, end: 2 * hour, counts: [row] });
+  const backfill = mergeMinutes(prior, { start: 0, end: 2 * hour, counts: [{ ...row, stamp: 0 }, row] });
+  assert.equal(backfill.start, 0);
+  assert.deepEqual(backfill.countryCoverage.FR, [[0, 2 * hour]]);
+  assert.equal(backfill.counts.length, 2);
+});
+
+test("the 14-day estimate survives expiry of raw minute history and never triggers a post", async (t) => {
+  const f = fixture(t);
+  f.env.CONTENT_PUBLISH = "off";
+  f.env.CONTENT_ACCOUNTS = "[]";
+  const published = now - 16 * 24 * hour;
+  const row = await f.api("archive", {
+    ...draft,
+    permalink: "https://www.instagram.com/versy.bible.app/reel/past/",
+    published,
+    sampled: published + hour,
+    views: 800,
+    readings: [15, 30, 45, 60].map((ageMinutes) => ({ ageMinutes, views: ageMinutes * 10 })),
+  });
+  const report = {
+    start: published - 7 * 24 * hour,
+    end: now,
+    counts: JSON.stringify([
+      { stamp: published / 1000, platform: "ios", country: "FR", installs: 3, unknown: 3 },
+    ]),
+  };
+  f.env.RADAR = {
+    prepare: (sql) => ({
+      bind: () => ({ all: () => ({ results: [] }) }),
+      all: () => ({ results: sql.includes("FROM reports") ? [report] : [] }),
+    }),
+  };
+  f.clock = Math.ceil(now / hour) * hour;
+  await f.tick();
+  f.clock += 65 * 24 * hour;
+  await f.tick();
+  const studio = await f.api("list");
+  assert.equal((await f.api("series")).length, 0);
+  const score = impact(studio.reels, []).get(row.id);
+  assert.equal(score.views, 600);
+  assert.equal(conversion(score).rate, 0.5);
+  assert.equal(f.attempts, 0);
+});

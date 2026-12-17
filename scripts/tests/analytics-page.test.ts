@@ -236,7 +236,7 @@ test("every analytics tool renders a subtitle under its title", () => {
   }
 });
 
-test("Reel radar requires the owner and opens on the current week with daily bars", async () => {
+test("Reel radar requires the owner and opens on all historical Reels with daily bars", async () => {
   const page = (viewer: {canManage:boolean} | null) =>
     loadTestModule<{default():Promise<ReactElement>}>("app/reel-radar/page.tsx", {
       "@/lib/analytics-session": { getPulseViewer: async () => viewer },
@@ -251,7 +251,7 @@ test("Reel radar requires the owner and opens on the current week with daily bar
   await assert.rejects(page({canManage:false}), /not-found/);
   const html = renderToStaticMarkup(await page({canManage:true}));
   assert.match(html, /Reel radar/);
-  assert.match(html, /data-state="on"[^>]*>This week</);
+  assert.match(html, /data-state="on"[^>]*>All time</);
   assert.match(html, /data-state="on"[^>]*>Day</);
   assert.match(html, /Total views.*Organic downloads.*Conversion to downloads.*10k\+ Reels/);
   assert.doesNotMatch(html, /Median views|Top Reel|Lifetime views grouped|Latest reading|Estimated conversion uses|Baseline uses|Superwall through|6 h and 24 h show|Only confirmed trials/);

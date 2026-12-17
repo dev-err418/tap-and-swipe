@@ -1,3 +1,5 @@
+import type { Result } from "./impact";
+
 export type Account = {
   id: string;
   handle: string;
@@ -17,7 +19,12 @@ export type Source = {
   checked?: string;
   notes: string;
 };
+export const callsToAction = ["lock_screen", "explain", "other", "none"] as const;
+export const videoStyles = ["classic", "finn", "courtyard", "pier", "fox_3d", "other"] as const;
 export type Reel = {
+  finalImpact?: Result;
+  cta?: (typeof callsToAction)[number];
+  videoStyle?: (typeof videoStyles)[number];
   id: string;
   source: string;
   parent?: string;

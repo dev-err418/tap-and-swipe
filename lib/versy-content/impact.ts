@@ -119,6 +119,16 @@ function market(report: Installs, country: string) {
 }
 
 export function impact(reels: Reel[], history: Reading[], report?: Installs) {
+  const output = calculate(reels, history, report);
+  // A settled Reel must still compete for overlapping opens on younger Reels.
+  // Restore archived results only after calculating those shares.
+  for (const r of reels) {
+    if (r.finalImpact && r.published && matchesMarket(r.language, r.country)) output.set(r.id, r.finalImpact);
+  }
+  return output;
+}
+
+function calculate(reels: Reel[], history: Reading[], report?: Installs) {
   const output = new Map<string, Result>();
   const series = new Map<string, Reading[]>();
   for (const p of history) {

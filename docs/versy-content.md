@@ -1,6 +1,6 @@
 # Versy Content studio
 
-Open [Content studio](https://analytics.versyapp.com/content) or [Reel radar](https://analytics.versyapp.com/reel-radar) with the owner passkey. Both open on This week with daily bars in Paris time. Switch dashboards from Tools. The agent runs the [content skill](../skills/versy-content/SKILL.md) and owns all changes. The browser only reads. It polls once a minute while visible. [Product pulse](versy-lab.md) and Content studio share the period controls, bar chart and expandable register styling.
+Open [Content studio](https://analytics.versyapp.com/content) or [Reel radar](https://analytics.versyapp.com/reel-radar) with the owner passkey. Content studio opens on This week. Reel radar opens on All time to include historical estimates. Both use daily bars in Paris time. Switch dashboards from Tools. The agent runs the [content skill](../skills/versy-content/SKILL.md) and owns all changes. The browser only reads. It polls once a minute while visible. [Product pulse](versy-lab.md) and Content studio share the period controls, bar chart and expandable register styling.
 
 Use `VERSY_CONTENT_LIVE=1 npm run --silent studio -- list` for the shared archive. Use the same prefix for reference, draft and reporting commands. The private R2 bucket holds original and delivery videos. Instagram credentials stay in the separate read-only collector. The studio has no publishing account and its publish switch is off. Do not copy production data back over a draft or schedule a post without explicit authorization.
 
@@ -31,11 +31,13 @@ The draft JSON accepts an optional stable UUID, the source UUID returned by the 
 
 ```json
 {
-  "source":"<source UUID>", "language":"fr", "title":"La prière", "style":"Finn 2.5D",
+  "source":"<source UUID>", "language":"fr", "title":"La prière", "style":"Finn 2.5D", "videoStyle":"finn", "cta":"lock_screen",
   "caption":"Dieu m’entend-il quand je prie et que rien ne change ? #bible #jesus #chretien #verset",
   "file":"/path/to/priere-instagram.mp4", "masterFile":"/path/to/priere-4K.mp4"
 }
 ```
+
+Tag every new draft with both fields. Use cta values lock_screen (A, lock-screen verse), explain (B, Explain button), none or other. Use videoStyle values classic, finn (Finn 2.5D), courtyard (painted courtyard), pier (moonlit pier), fox_3d or other. Keep style for the detailed production label. Leave unverifiable tags unset. After a manual post, check the actual video and its permalink against the draft, then tag the published Reel ID separately. Never infer a CTA from the caption or copy tags across an entire topic. A publisher-managed draft retains tags when it goes live.
 
 Use one stable ID per render. Check list before resubmitting after a timeout. To edit an existing draft, pass the record including id, asset and master without file paths. A new cut requires a new asset and ID. Verify captions and filenames before scheduling. Files upload to private R2 in 8 MiB parts up to 960 MiB each. Browser playback and 4K downloads use authenticated byte ranges. Only the Instagram export gets a two-hour HMAC URL during processing.
 
@@ -47,6 +49,7 @@ Prefix shared commands with `VERSY_CONTENT_LIVE=1 npm run --silent studio --`. F
 
 | Command | Behavior |
 | --- | --- |
+| tag REEL_ID CTA VIDEO_STYLE | Apply verified labels to a draft or published Reel without changing its caption, counters or scheduling. Verify both fields via list. |
 | list | Sources, original renders, variants, posts, queue, account health and publish switch |
 | pull | Import missing Cloudflare counter samples and aggregate first opens into the local dashboard. Requires authenticated Wrangler. |
 | mirror | Run pull once a minute while the local dashboard is open. Catch up on wake. |
@@ -75,6 +78,8 @@ Check promotions on each agent pass. Verify the account, original media, current
 ## Measurement
 
 [Reel radar](https://analytics.versyapp.com/reel-radar) groups latest cumulative views by publication date. A bar for Monday includes all recorded views for Reels posted on Monday, even when a viewer watched later. Total views and 10k+ Reels count each measured Reel once. Organic downloads estimates the additional iOS and Android first opens for Reels with enough matched data. Conversion to downloads divides that signed lift by those Reels’ combined matched views. Both cards apply a zero floor after aggregation and show a dash when no Reel qualifies. Unattributed first opens can include paid installs. Missing measurements stay separate from zero. The 10k+ filter uses lifetime counts. Ready to share uses confirmed active trials and the first 24 hours. Open a row for its observation history and matching first opens. Dotted segments span gaps longer than two hours.
+
+Download conversion shows CTAs, video styles and combinations for the selected publication period and market. Matched Reels shows qualifying over published. Within a group sum signed lift before applying the zero floor and divide by matched views. A dash means insufficient data. A displayed zero means no observed net lift. Individual group estimates may not sum to the top card because negative lift offsets other groups there. Compare matched topics, styles, markets and exposure ages before making a decision. A descriptive ranking does not establish a causal effect. Once 14 days of tracking and another day of reporting have elapsed, the production worker saves the aggregate so older estimates survive raw data expiry.
 
 Content studio charts Sourcing, Scheduled, Iteration and Published. Scheduled counts pending slots by posting date in the account time zone. The calendar week starts Monday and includes upcoming slots through Sunday. Next 7 days starts today in each account’s time zone, independent of the graph period. It includes queued, processing and publishing videos. Review holds, drafts, cancelled and published posts are excluded. The account row expands to show times and titles when populated. Original drafts remain in All. The Queue filter spans all dates.
 

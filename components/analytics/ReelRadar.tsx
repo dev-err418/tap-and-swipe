@@ -14,7 +14,8 @@ import {
   type Result,
 } from "@/lib/versy-content/impact";
 import { minute, trackingWindow, readyToShare, trialTarget, type Reel } from "@/lib/versy-content/model";
-import { radar } from "@/lib/versy-content/radar";
+import { ReelBreakdown } from "./ReelBreakdown";
+import { radar, creativeLabels } from "@/lib/versy-content/radar";
 import { ConversionDetail, rateLabel, peakLabel } from "./ConversionDetail";
 import { Group, Picker } from "./DashboardFilters";
 import { date, number, tints, StudioControls, useStudio } from "./StudioControls";
@@ -22,7 +23,7 @@ import { date, number, tints, StudioControls, useStudio } from "./StudioControls
 const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
 function metric(index: number, value?: number, small = false) {
   if (value === undefined) return "—";
-  if (!small && (index === 1 || index === 2) && value === 0) return "No lift";
+  if (!small && index === 2 && value === 0) return "0.000%";
   if (index === 2) {
     if (value > 0 && value < 0.001) return "<0.001%";
     return value.toLocaleString("en-GB", { maximumFractionDigits: 3 }) + "%";
@@ -37,7 +38,7 @@ const filters = ["All Reels", "10k+ views", "Trials", "Ready to share"];
 const sorts = ["Most views", "Newest", "Views at 6 h", "Views at 24 h", "Conversion"];
 
 export function ReelRadar({ today }: { today: string }) {
-  const state = useStudio(today);
+  const state = useStudio(today, false, "All time");
   const { data, studio, metrics, error, checked, start, end, unit, scope } = state;
   const [filter, setFilter] = useState(filters[0]);
   const [order, setOrder] = useState(sorts[0]);
@@ -79,7 +80,9 @@ export function ReelRadar({ today }: { today: string }) {
                       eligible
                         ? "Est. across " + number(eligible) + (eligible === 1 ? " Reel" : " Reels")
                         : "Awaiting matched data",
-                      matched ? "Est. · " + number(matched) + " matched views" : "Awaiting matched data",
+                      matched
+                        ? (total === 0 ? "No lift · " : "Est. · ") + number(matched) + " matched views"
+                        : "Awaiting matched data",
                       "At least 10,000 views",
                     ][i]
                   }
@@ -114,6 +117,7 @@ export function ReelRadar({ today }: { today: string }) {
           ))}
         </div>
       </div>
+      {studio && <ReelBreakdown rows={rows} scores={scores} />}
       <Card className="pp-frame pp-register rr-list gap-0 py-0">
         <div className="pp-controls">
           <Group label="Reels" items={filters} value={filter} choose={setFilter} />
@@ -213,7 +217,8 @@ function ReelRow({
         <div className="pp-detail rr-detail">
           <div>
             <p>
-              <b>@{r.handle}</b> · {r.country} · {r.style} · {date(r.published!)} Paris
+              <b>@{r.handle}</b> · {r.country} · {r.videoStyle ? creativeLabels(r).style : r.style} ·{" "}
+              {creativeLabels(r).cta} · {date(r.published!)} Paris
             </p>
             <p>{r.caption}</p>
             <p>

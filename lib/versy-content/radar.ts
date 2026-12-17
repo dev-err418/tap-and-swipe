@@ -72,3 +72,68 @@ export function radar(
   );
   return { rows, cards, measured: measured.length, eligible, matched };
 }
+
+export const ctaLabels = {
+  lock_screen: "Lock-screen verse",
+  explain: "Explain button",
+  other: "Other CTA",
+  none: "No CTA",
+};
+export const styleLabels = {
+  classic: "Classic",
+  finn: "Finn 2.5D",
+  courtyard: "Painted courtyard",
+  pier: "Moonlit pier",
+  fox_3d: "3D fox",
+  other: "Other style",
+};
+
+export function creativeLabels(r: Reel) {
+  return {
+    cta: r.cta ? ctaLabels[r.cta] : "Unclassified CTA",
+    style: r.videoStyle ? styleLabels[r.videoStyle] : "Unclassified style",
+  };
+}
+
+// The date and language selection determines the cohorts. Reuse the scores
+// calculated across the whole market so a filter never reallocates an open.
+export function breakdown(rows: Reel[], scores: ReadonlyMap<string, Result>, combined: boolean) {
+  const markets = new Map<string, Reel[]>();
+  for (const r of rows) {
+    if (!r.published) continue;
+    const market = r.country || "Unknown market";
+    if (!markets.has(market)) markets.set(market, []);
+    markets.get(market)!.push(r);
+  }
+  return [...markets]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([market, posts]) => {
+      function section(title: string, label: (r: Reel) => string, defaults: string[] = []) {
+        const byLabel = new Map<string, Reel[]>(defaults.map((name) => [name, []]));
+        for (const r of posts) {
+          const name = label(r);
+          if (!byLabel.has(name)) byLabel.set(name, []);
+          byLabel.get(name)!.push(r);
+        }
+        const groups = [...byLabel]
+          .map(([name, group]) => {
+            const { eligible, matched, values } = summarize(
+              group.filter((r) => r.views !== undefined),
+              scores,
+            );
+            return { name, total: group.length, eligible, matched, downloads: values[1], rate: values[2] };
+          })
+          .sort(
+            (a, b) =>
+              (b.rate ?? -1) - (a.rate ?? -1) || b.matched - a.matched || a.name.localeCompare(b.name),
+          );
+        return { title, market, groups };
+      }
+      return combined
+        ? [section("Video style × CTA", (r) => creativeLabels(r).style + " · " + creativeLabels(r).cta)]
+        : [
+            section("CTA", (r) => creativeLabels(r).cta, [ctaLabels.lock_screen, ctaLabels.explain]),
+            section("Video style", (r) => creativeLabels(r).style),
+          ];
+    });
+}

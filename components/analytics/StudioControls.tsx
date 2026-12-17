@@ -29,14 +29,18 @@ async function request<T>(path: string, signal: AbortSignal): Promise<T> {
 
 type Metrics = { history: Reading[]; report?: Installs };
 const empty: Studio = { enabled: false, reels: [], sources: [], accounts: [] };
-export function useStudio(today: string, includeScheduled = false) {
+export function useStudio(
+  today: string,
+  includeScheduled = false,
+  initialPeriod: (typeof periods)[number] = periods[0],
+) {
   for (const path of ["list", "series", "installs"]) {
     preload("/api/content/" + path, { as: "fetch", crossOrigin: "anonymous" });
   }
   const [studio, setStudio] = useState<Studio>();
   const [metrics, setMetrics] = useState<Metrics>({ history: [] });
   const [error, setError] = useState(false);
-  const [period, setPeriod] = useState(periods[0]);
+  const [period, setPeriod] = useState(initialPeriod);
   const [unit, setUnit] = useState<Interval>("Day");
   const [scope, setScope] = useState("All languages");
   const [checked, setChecked] = useState(0);

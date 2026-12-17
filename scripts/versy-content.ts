@@ -208,6 +208,7 @@ async function run() {
         })),
     };
   }
+  if (command === "tag") return send("tag", { id: arg, cta: account, videoStyle: time });
   if (command === "confirm-trial") return send("confirm-trial", { id: arg });
   if (command === "sync") return send("sync", {});
   if (command === "impact") {
@@ -259,7 +260,7 @@ async function run() {
     const r: Reel = await send(command, { id: arg, account, at });
     return { ...r, utc: new Date(r.at!).toISOString() };
   }
-  return "studio list | verify-account [id] | refresh | watch | pull | mirror | sync | promotions | confirm-trial reel | source file.json | archive reels.json | draft file.json | check file.mp4 | preview reel account [ISO] | schedule reel account ISO | cancel reel | shared reel ISO | resolve reel media | history | impact";
+  return "studio list | verify-account [id] | refresh | watch | pull | mirror | sync | promotions | confirm-trial reel | source file.json | archive reels.json | draft file.json | tag REEL_ID CTA VIDEO_STYLE | check file.mp4 | preview reel account [ISO] | schedule reel account ISO | cancel reel | shared reel ISO | resolve reel media | history | impact";
 }
 function instant(t: string) {
   if (!/(Z|[+-]\d\d:\d\d)$/.test(t) || !Number.isFinite(Date.parse(t)))

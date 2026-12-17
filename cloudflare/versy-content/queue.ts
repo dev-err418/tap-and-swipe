@@ -1,3 +1,5 @@
+import { impact, type Reading, type Result } from "../../lib/versy-content/impact";
+import { readReports } from "./reports";
 import { trackedAccounts } from "../../lib/versy-content/markets";
 import { observations, type Frame, type RadarReel } from "../../lib/versy-content/frames";
 import type { D1Database, DurableObjectState, R2Bucket } from "@cloudflare/workers-types";
@@ -12,6 +14,8 @@ import {
   inWindow,
   modeFor,
   nextSlot,
+  callsToAction,
+  videoStyles,
   type Account,
   type Reel,
   type Source,
@@ -35,7 +39,10 @@ const source = z.object({
   observed: z.iso.date(),
   url: z.url().regex(/^https:\/\/(?:www\.)?(?:instagram|tiktok)\.com\//),
 });
+const creative = z.object({ cta: z.enum(callsToAction), videoStyle: z.enum(videoStyles) });
+const tag = creative.extend({ id: uuid }).strict();
 const draft = z.object({
+  ...creative.partial().shape,
   id: uuid,
   created: z.number().int().positive().optional(),
   source: uuid,
@@ -110,10 +117,11 @@ export class StudioQueue {
   }
   private snapshot(): Studio {
     const cached = this.read<Account>("account");
+    const saved = new Map(this.read<{ id: string; result: Result }>("impact").map((x) => [x.id, x.result]));
     return {
       enabled: this.env.CONTENT_PUBLISH === "on",
       sources: this.read<Source>("source"),
-      reels: this.reels(),
+      reels: this.reels().map((r) => ({ ...r, finalImpact: saved.get(r.id) })),
       accounts: this.connections().map((c) => ({
         ...cached.find((a) => a.id === c.id),
         ...ig.publicAccount(c),
@@ -245,6 +253,8 @@ export class StudioQueue {
       return this.save<Reel>("reel", {
         ...row,
         id,
+        cta: old?.cta,
+        videoStyle: old?.videoStyle,
         source: "",
         asset: "",
         created: row.published,
@@ -253,6 +263,13 @@ export class StudioQueue {
         country: owner.country,
         handle: owner.handle,
       });
+    }
+    if (name === "tag") {
+      const { id, cta, videoStyle } = tag.parse(input);
+      const reel = this.get(id);
+      if (!reel || !["published", "draft"].includes(reel.state))
+        throw new Invalid("Choose a published Reel or draft.");
+      return this.save<Reel>("reel", { ...reel, cta, videoStyle });
     }
     if (name === "draft") {
       const d = draft.parse(input);
@@ -272,6 +289,8 @@ export class StudioQueue {
       }
       return this.save<Reel>("reel", {
         ...d,
+        cta: d.cta ?? old?.cta,
+        videoStyle: d.videoStyle ?? old?.videoStyle,
         state: "draft",
         created: d.created ?? old?.created ?? Date.now(),
       });
@@ -569,6 +588,29 @@ export class StudioQueue {
     this.save("radar", { id: "accounts", minute: frames.at(-1)!.minute });
   }
 
+  // Keep the 14-day aggregate after raw minutes expire. Allow a day for
+  // delayed attribution without extending collection on Instagram.
+  private async settle(radar: D1Database) {
+    const { reels } = this.snapshot();
+    const pending = reels.filter(
+      (r) =>
+        r.published &&
+        !r.finalImpact &&
+        Date.now() - r.published >= trackingWindow + 24 * hour &&
+        Date.now() - r.published < 30 * 24 * hour,
+    );
+    if (!pending.length) return;
+    const report = await readReports(radar);
+    if (!report) return;
+    const history = (await this.action("series", {})) as Reading[];
+    const scores = impact(reels, history, report);
+    for (const r of pending) {
+      const result = scores.get(r.id);
+      if (result?.minutes && report.end >= r.published! + trackingWindow + 24 * hour)
+        this.save("impact", { id: r.id, result });
+    }
+  }
+
   private async tick() {
     if (this.env.RADAR) await this.importRadar(this.env.RADAR);
     if (this.env.CONTENT_PUBLISH === "on") {
@@ -587,6 +629,7 @@ export class StudioQueue {
     }
     const minute = new Date().getUTCMinutes();
     if (minute === 0) {
+      if (this.env.RADAR) await this.settle(this.env.RADAR);
       this.db.exec("DELETE FROM observations WHERE time<?", Date.now() - hour * 24 * 60);
     }
     if (this.connections().length) await this.sample(await this.sync(true));

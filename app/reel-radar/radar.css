@@ -160,3 +160,45 @@
   opacity: 0.45;
   cursor: default;
 }
+
+.rr-breakdown {
+  margin-top: 24px;
+  overflow: hidden;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rr-breakdown h2 { font-size: 14px; font-weight: 500; margin: 0 auto 0 4px; }
+.rr-breakdown table { width: 100%; text-align: right; table-layout: fixed; }
+.rr-breakdown :is(th,td) { padding: 8px 16px; font-weight: 400; vertical-align: middle; }
+.rr-breakdown thead th { color: var(--muted-foreground); font-size: 12px; }
+.rr-breakdown tr > :first-child { text-align: left; width: 24%; font-weight: 500; }
+.rr-breakdown tr > :last-child { width: 26%; }
+.rr-breakdown thead th:first-child { color: var(--foreground); font-size: 13px; }
+.rr-breakdown thead span { color: var(--muted-foreground); margin-left: 5px; font-size: 11px; }
+.rr-breakdown table + table { border-top: 1px solid var(--border); }
+.rr-breakdown tbody tr:last-child > * { padding-bottom: 14px; }
+.rr-breakdown tbody tr:hover { background: var(--muted); }
+.rr-breakdown small { display:none; }
+.rr-breakdown p { color: var(--muted-foreground); padding: 14px 16px; }
+.rr-ratio { display:grid; grid-template-columns: 1fr 68px; align-items:center; gap:10px; }
+.rr-ratio strong { font-weight: 550; }
+.rr-ratio span, .rr-ratio i { display:block; height:7px; border-radius:3px; }
+.rr-ratio span:has(i) { background:var(--muted); }
+.rr-ratio i { background:#9168cb; }
+@media (max-width: 1000px) {
+  .rr-breakdown tr > :nth-child(2), .rr-breakdown tr > :nth-child(3) { display:none; }
+  .rr-breakdown small { display:block; color:var(--muted-foreground); font-size:11px; font-weight:400; }
+  .rr-breakdown tr > :first-child { width:36%; }
+  .rr-breakdown tr > :last-child { width:30%; }
+  .rr-breakdown :is(th,td) { padding:7px 10px; }
+}
+@media (max-width: 620px) {
+  .rr-breakdown { margin-top:18px; font-size:12px; }
+  .rr-breakdown tr > :nth-child(5) { display:none; }
+  .rr-breakdown tr > :first-child { width:44%; }
+  .rr-breakdown tr > :last-child { width:30%; }
+  .rr-breakdown thead th { font-size:11px; }
+  .rr-ratio { grid-template-columns:1fr; gap:4px; }
+  .rr-ratio strong { grid-row:1; }
+  .rr-ratio span, .rr-ratio i { height:4px; }
+}
