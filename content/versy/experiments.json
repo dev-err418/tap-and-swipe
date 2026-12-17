@@ -13,6 +13,8 @@
       "name": "homeLayout",
       "ready": "2026-12-06",
       "launched": "2026-12-07",
+      "analyzed": "2026-12-17",
+      "decision": "Choose Bottom tabs for all iOS users in the next update. First-week active days were inconclusive (+0.15 days, adjusted p = 0.414). Higher next-day return and more sessions informed the decision. Monitor saves, widget installs and refunds.",
       "plan": {
         "control": "control",
         "relativeMde": 0.175,

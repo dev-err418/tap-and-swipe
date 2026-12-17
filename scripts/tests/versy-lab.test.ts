@@ -29,9 +29,20 @@ test("reject ambiguous identifiers, invalid allocations and impossible histories
   assert.throws(() => validateLab([{...d, variants: {control: 40, other: 59}}]));
   assert.throws(() => validateLab([{...d, ios: {...d.ios, ready: "2026-02-30"}}]));
   assert.throws(() => validateLab([{...d, ios: {...d.ios, launched: "2025-03-01"}}]));
-  assert.throws(() => validateLab([{...d, ios: {...d.ios, analyzed: "2026-12-10"}}]));
+  assert.throws(() => validateLab([{...d, ios: {...d.ios, analyzed: "2026-12-10", decision: undefined}}]));
   assert.throws(() => validateLab([{...d, ios: {...d.ios, fallback: "unknown"}}]));
   assert.throws(() => validateLab([{...d, android: undefined, ios: undefined}]));
+});
+
+test("the Home layout decision keeps the original iOS cohort in Analyzed", () => {
+  const run = nativeRuns.find(r => r.id === "versy_bottom_tabs_v1")!;
+  assert.equal(run.platform, "ios");
+  assert.deepEqual(run.variants, {bottom_tabs: 70, control: 30});
+  assert.equal(phase(run, "2026-12-16"), "Shipped, gathering data");
+  assert.equal(phase(run, "2026-12-17"), "Analyzed");
+  assert.match(run.decision!, /Bottom tabs/);
+  assert.match(labSql("ios", Date.now()), /versy_release_versy_bottom_tabs_v1/);
+  assert.equal(readiness.assess(run, [], Date.now()).estimatedDaysRemaining, null);
 });
 
 test("each run leaves its previous card when its current state changes", () => {
@@ -270,7 +281,7 @@ test("revised goal lifts and decision types set both arm quotas and confidence",
   }
   const total = (run:LabRun) => readiness.assess(run,[],Date.now()).required;
   const ios = labRuns.filter(r=>r.platform==="ios"&&!r.analyzed);
-  assert.equal(total(ios.find(r=>r.goal==="Retention")!),407);
+  assert.equal(total(labRuns.find(r=>r.id==="versy_bottom_tabs_v1")!),407);
   assert.equal(total(ios.find(r=>r.goal==="Widget opt-in")!),1112);
   assert.equal(total(ios.find(r=>r.report==="journey")!),10377);
   assert.equal(total(ios.find(r=>r.report==="pricing")!),6918);
@@ -278,7 +289,7 @@ test("revised goal lifts and decision types set both arm quotas and confidence",
   const android = labRuns.find(r=>r.platform==="android" && r.report==="pricing" && r.id.includes("4999"))!;
   assert.equal(total(android),28971);
   assert.equal(total({...android, plan:{...android.plan!, retrospective:false, relativeMde:.10}}),354870);
-  assert.equal(labRuns.find(r=>r.analyzed)?.plan?.relativeMde,.10);
+  assert.equal(labRuns.find(r=>r.analyzed && r.report==="pricing")?.plan?.relativeMde,.10);
 });
 
 test("apply each decision threshold after correcting for multiple comparisons", () => {
@@ -324,7 +335,7 @@ test("rolling exposure windows handle exact day boundaries, short histories and 
   const day=86400000, asOf=Date.parse("2026-12-16");
   const history=observedExperimentTraffic([asOf-7*day,asOf-2*day,asOf-day,asOf-1,asOf+1],asOf);
   assert.deepEqual(history?.recent,[1,2,3,3,3,3,3]);
-  const run = labRuns.find(r=>r.goal==="Retention")!;
+  const run = {...labRuns.find(r=>r.goal==="Retention")!, analyzed: undefined, decision: undefined};
   const arms = Object.entries(readiness.sampleTargets(run)).map(([variant,n])=>({
     experiment:run.id, variant, firstAt:asOf-4*day, eligible:0, users:n,
     recent:[0,0,0,n,n,n,n], successes:0, proceeds:null, variance:null
