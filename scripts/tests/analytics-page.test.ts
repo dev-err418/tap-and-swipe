@@ -62,7 +62,7 @@ test("Content studio is an owner-only Reel workspace with the shared tools switc
   assert.doesNotMatch(html,/Product pulse|<form|Add reference|New draft|Schedule Reel/);
 });
 
-test("analytics renders only Product pulse, with one loading ring per active run and iOS first", async () => {
+test("analytics renders only Product pulse, with one loading ring per launched active run and iOS first", async () => {
   const page = pageFor({canManage: true});
   const html = renderToStaticMarkup(await page());
   assert.match(html, /Product pulse/);
@@ -75,7 +75,12 @@ test("analytics renders only Product pulse, with one loading ring per active run
   assert.doesNotMatch(html, /Detailed report|Versy experiments|New experiment|Search experiment|Busiest|Combinations|Toggle details|pp-shortcuts/);
   const rows = [...html.matchAll(/<summary>(.*?)<\/summary>/g)].map(m => m[1]);
   assert.equal(rows.length, labRuns.filter(r => !r.analyzed).length);
-  assert.ok(rows.every(row => row.includes("pp-loading") && row.includes("aria-label=")));
+  const launched = labRuns.filter(run => run.launched && !run.analyzed);
+  assert.equal(rows.filter(row => row.includes("pp-loading")).length, launched.length);
+  for (const row of rows) {
+    assert.ok(row.includes("aria-label="));
+    assert.equal(row.includes("pp-loading"), !row.includes("Enrollment has not started."));
+  }
   assert.ok(rows.every(row => /pp-platform"><svg[^>]*aria-hidden="true"/.test(row) && row.includes("pp-eta")));
   const platforms = rows.map(row => row.includes(">iOS<") ? "ios" : "android");
   assert.ok(platforms.includes("ios") && platforms.includes("android"));

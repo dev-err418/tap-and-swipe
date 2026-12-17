@@ -219,5 +219,32 @@
     },
     "goal": "Widget opt-in",
     "decisionType": "exploratory"
+  },
+  {
+    "id": "versy_onboarding_button_v1",
+    "title": "Gold vs ink onboarding buttons",
+    "hypothesis": "Do Verso-style ink buttons throughout onboarding and checkout increase eight-day net proceeds per user?",
+    "exposure": "First visible Welcome button in Full or Shorter, excluding Verso and previews",
+    "field": "onboarding_button",
+    "goal": "APPU",
+    "decisionType": "monetization",
+    "variants": {
+      "tinted": 50,
+      "ink": 50
+    },
+    "ios": {
+      "name": "onboardingButton",
+      "plan": {
+        "control": "tinted",
+        "baseline": 1.078731,
+        "variance": 26.764976,
+        "relativeMde": 0.35,
+        "source": "Superwall iOS 51393, Full and Shorter Welcome assignments from Nov 25 through Dec 8, 2026 UTC. 3,538 mature users with $3,816.55 D8 net, including zeros. Standard 35% APPU lift for a purchase design change.",
+        "plannedOn": "2026-12-17"
+      },
+      "designed": "2026-12-17",
+      "developmentStarted": "2026-12-17",
+      "ready": "2026-12-17"
+    }
   }
 ]
