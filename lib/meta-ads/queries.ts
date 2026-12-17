@@ -25,14 +25,16 @@ const people = `WITH
     GROUP BY applicationId,uid
     HAVING installed >= floor_ts AND installed <= raw_floor AND notEmpty(device) AND notEmpty(uid)
   ),
+  -- A reinstall can leave several historical users on one device. Resolve
+  -- equal priorities consistently across both independently executed queries.
   installs AS (
-    SELECT applicationId,device,argMin(installed,priority) AS installed,
-      argMin(uid,priority) AS uid,argMin(install_country,priority) AS install_country
+    SELECT applicationId,device,argMin(installed,tuple(priority,d.installed,d.uid,d.install_country)) AS installed,
+      argMin(uid,tuple(priority,d.installed,d.uid,d.install_country)) AS uid,argMin(install_country,tuple(priority,d.installed,d.uid,d.install_country)) AS install_country
     FROM (
       SELECT applicationId,device,installed,uid,install_country,0 AS priority FROM recent_installs
       UNION ALL
       SELECT applicationId,device,assumeNotNull(installed),uid,install_country,1 AS priority FROM older_devices
-    )
+    ) d
     GROUP BY applicationId,device
   ),
   attrs AS (
@@ -80,7 +82,18 @@ const people = `WITH
       (l.occurred >= p.installed_ms-60000 AND l.occurred < p.installed_ms+691200000
        AND l.occurred < cutoff_ms) AS in_window
     FROM people p LEFT JOIN ledger l ON p.app=l.applicationId AND p.device=l.device
-  ),
+  )`;
+
+// Sessions only need the existence of a paid transaction in the install window.
+// Keep transaction deduplication but skip subscription arrays, trial and net calculations.
+const payers = `,
+  per_install AS (
+    SELECT app,device,day,country,channel,installed_ms,
+      max(in_window AND refund=0 AND ifNull(price,0)>0) AS paying
+    FROM windowed GROUP BY app,device,day,country,channel,installed_ms
+  )`;
+
+const revenue = `,
   subscriptions AS (
     SELECT app,device,day,country,channel,chain,any(installed_ms) AS install_ms,
       minIf(occurred,in_window AND kind='initial_purchase' AND period='trial' AND refund=0) AS trial_ms,
@@ -134,25 +147,28 @@ const activity = `-- Read both settled weeks and their complete return windows. 
   -- Returning devices can predate the dashboard's 60-day install history.
   history AS (
     SELECT applicationId,appUserId,
-      coalesce(nullIf(anyIf(value,key='country'),''),anyIf(value,key='ipCountry')) AS country,
-      lower(trim(anyIf(value,key='acquisition_source')))!='meta'
-        AND lower(trim(anyIf(value,key='apple_search_ads_attribution')))='true' AS apple
+      coalesce(nullIf(anyIf(value,key='country' AND ts >= floor_ts - INTERVAL 1 DAY),''),
+        nullIf(anyIf(value,key='ipCountry' AND ts >= floor_ts - INTERVAL 1 DAY),''),
+        nullIf(anyIf(value,key='country' AND ts < floor_ts),''),anyIf(value,key='ipCountry' AND ts < floor_ts)) AS country,
+      anyIf(value,key='acquisition_source' AND ts >= floor_ts - INTERVAL 1 DAY) AS src,
+      lower(trim(anyIf(value,key='apple_search_ads_attribution' AND ts >= floor_ts - INTERVAL 1 DAY)))='true' AS recent_apple,
+      lower(trim(anyIf(value,key='acquisition_source' AND ts < floor_ts)))!='meta'
+        AND lower(trim(anyIf(value,key='apple_search_ads_attribution' AND ts < floor_ts)))='true' AS old_apple
     FROM sw.user_attributes_rep FINAL
-    WHERE applicationId IN (51393,58115) AND isSandbox=0 AND isDeleted=0 AND ts < floor_ts AND ts < now()
+    WHERE applicationId IN (51393,58115) AND isSandbox=0 AND isDeleted=0 AND ts < cutoff_ts
       AND key IN ('country','ipCountry','acquisition_source','apple_search_ads_attribution')
     GROUP BY applicationId,appUserId
   ),
   activity AS (
     SELECT s.app AS app,s.device AS device,s.active_day AS active_day,
-      if(notEmpty(p.device),p.country,upper(coalesce(nullIf(a.reported_country,''),h.country))) AS country,
-      if(notEmpty(p.device),p.channel='apple',if(notEmpty(a.src),lower(trim(a.src))!='meta' AND lower(trim(a.apple))='true',
-        lower(trim(a.apple))='true' OR h.apple)) AS apple,
+      if(notEmpty(p.device),p.country,upper(h.country)) AS country,
+      if(notEmpty(p.device),p.channel='apple',if(notEmpty(h.src),lower(trim(h.src))!='meta' AND h.recent_apple,
+        h.recent_apple OR h.old_apple)) AS apple,
       p.day AS install_day, p.paying AS paying,
       toUnixTimestamp64Milli(s.started) - p.installed_ms AS age_ms,
       s.truncated AS truncated
     FROM sessions s
     LEFT JOIN per_install p ON s.app=p.app AND s.device=p.device
-    LEFT JOIN attrs a ON toUInt64(s.app)=a.applicationId AND s.uid=a.appUserId
     LEFT JOIN history h ON toUInt64(s.app)=h.applicationId AND s.uid=h.appUserId
   )
 SELECT if(app=51393,'ios','android') AS platform,toString(day) AS date,country,
@@ -168,7 +184,7 @@ ORDER BY day,platform,country LIMIT 50000 FORMAT JSON`;
 export function reportSql(since: string, sessions?: { start: string; end: string }) {
   const base = people.replace("__SINCE__", since);
   return (
-    base +
+    base + (sessions ? payers : revenue) +
     "\n" +
     (sessions ? activity.replaceAll("__START__", sessions.start).replace("__END__", sessions.end) : cohorts)
   );

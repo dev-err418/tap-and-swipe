@@ -58,7 +58,7 @@ export function createAnalyticsSnapshotCache() {
   const memory = new Map<string, { checkedAt: number; snapshot: Snapshot<object>; revision?: string; fallback?: boolean }>();
   const reads = new Map<string, Promise<Snapshot<object> | undefined>>();
   const pending = new Map<string, Promise<object>>();
-  return async function snapshot<T extends object>(key: string, load: () => Promise<T>, options: SnapshotOptions<T> = {}): Promise<T & SnapshotMetadata> {
+  async function resolve<T extends object>(key: string, load: (() => Promise<T>) | null, options: SnapshotOptions<T> = {}): Promise<(T & SnapshotMetadata) | undefined> {
     const directory = analyticsSnapshotDirectory();
     const identity = (name: string) => `${directory}:${VERSION}:${name}`;
     const fileFor = (name: string) => directory ? path.join(directory, VERSION, `${createHash("sha256").update(name).digest("hex")}.json`) : null;
@@ -99,6 +99,9 @@ export function createAnalyticsSnapshotCache() {
     }
 
     let saved = await readSaved(key);
+    // A page can paint the last compatible snapshot without starting or waiting
+    // for a refresh. Never fall back to a different key on this path.
+    if (!load) return saved && stamp(saved);
     if (!saved && !force) {
       for (const fallback of options.fallbackKeys ?? []) {
         const candidate = await readSaved(fallback);
@@ -151,7 +154,13 @@ export function createAnalyticsSnapshotCache() {
     })();
     pending.set(id, work);
     try { return await work; } finally { pending.delete(id); }
-  };
+  }
+  async function snapshot<T extends object>(key: string, load: () => Promise<T>, options: SnapshotOptions<T> = {}): Promise<T & SnapshotMetadata> {
+    return (await resolve(key, load, options))!;
+  }
+  return Object.assign(snapshot, {
+    peek: <T extends object>(key: string) => resolve<T>(key, null),
+  });
 }
 
 export const analyticsSnapshot = createAnalyticsSnapshotCache();

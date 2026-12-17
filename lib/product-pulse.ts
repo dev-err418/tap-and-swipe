@@ -4,9 +4,11 @@ export const milestones = { ready: "Ready for dev", launched: "Launched", analyz
 export type Milestone = keyof typeof milestones;
 export const phases = ["In design", "Ready for dev", "In development", "Shipped, gathering data", "To analyze"] as const;
 export type Interval = "Day" | "Week";
+export const labMaxAge = 300_000;
 export const day = 86400000;
 export const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-export const short = (date: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" }).format(Date.parse(date));
+const shortDate = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+export const short = (date: string) => shortDate.format(Date.parse(date));
 export function monday(date: string) {
   return iso(Date.parse(date) - ((new Date(date).getUTCDay() + 6) % 7) * day);
 }

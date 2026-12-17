@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import {
   change,
+  dashboardSnapshot,
   datesFor,
   measures,
   periods,
@@ -204,4 +205,61 @@ test("Meta ads shares the Product pulse cards and result tables without the manu
   assert.match(ready, /aria-label="Daily ROAS"/);
   assert.match(ready, /pp-results ads-results/);
   assert.match(ready, /pp-lift ads-return/);
+});
+
+test("the session query skips revenue aggregation and resolves reinstall ties just like the cohort query", () => {
+  const sessions = reportSql(date, { start: date, end: "2026-12-17" });
+  assert.doesNotMatch(sessions, /subscriptions AS|groupArrayIf|first_bill|LEFT JOIN attrs a ON toUInt64\(s\.app\)/);
+  assert.match(sessions, /max\(in_window AND refund=0 AND ifNull\(price,0\)>0\) AS paying/);
+  assert.match(reportSql(date), /subscriptions AS/);
+  for (const sql of [sessions, reportSql(date)]) {
+    assert.match(sql, /tuple\(priority,d.installed,d.uid,d.install_country\)/);
+  }
+});
+
+test("smaller payloads preserve all reports, including coverage outside ad markets", () => {
+  const s = sample();
+  s.cohorts.push({ ...person, country: "JP" });
+  s.activity = Array.from({ length: 15 }, (_, i) => {
+    const row = { date: shift("2026-12-02", i), active: 3, paidRetained: 0, incomplete: 0 };
+    return [
+      { ...row, platform: "ios" as const, country: "FR", paidRetained: i === 0 ? 1 : 0 },
+      { ...row, platform: "android" as const, country: "JP" },
+      { ...row, platform: "android" as const, country: "ES", incomplete: i === 14 ? 1 : 0 },
+    ];
+  }).flat();
+  const compact = dashboardSnapshot(s);
+  assert.equal(compact.cohorts.length, 2);
+  assert.equal(compact.activity?.length, 30);
+  assert.equal(report(compact, "mature", "").total.dau, 3);
+  assert.equal(report(compact, "mature", "").total.paidRetentionD7, null);
+  for (const period of Object.keys(periods) as Period[]) {
+    for (const platform of ["", "ios", "android"] as const) {
+      assert.deepEqual(report(compact, period, platform), report(s, period, platform));
+    }
+  }
+});
+
+test("Meta ads reads saved data only for an owner and marks it as refreshing", async () => {
+  let reads = 0;
+  let viewer: { canManage: boolean } | null = null;
+  const { default: page } = loadTestModule<typeof import("../../app/meta-ads/page")>("app/meta-ads/page.tsx", {
+    "@/lib/analytics-session": { getPulseViewer: async () => viewer },
+    "@/lib/meta-ads/server": { savedMetaAds: async () => { reads++; return sample(); } },
+    "@/components/analytics/meta-ads/MetaAds": { MetaAds },
+    "next/navigation": {
+      redirect: () => { throw Error("redirect"); },
+      notFound: () => { throw Error("not found"); },
+    },
+  });
+  await assert.rejects(page(), /redirect/);
+  viewer = { canManage: false };
+  await assert.rejects(page(), /not found/);
+  assert.equal(reads, 0);
+  viewer = { canManage: true };
+  const html = renderToStaticMarkup(await page());
+  assert.equal(reads, 1);
+  assert.match(html, /Refreshing saved results/);
+  assert.match(html, /<table/);
+  assert.match(html, /rel="preload" href="\/api\/analytics\/meta-ads\?refresh=1"/);
 });

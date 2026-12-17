@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { preload } from "react-dom";
 import { CalendarDays } from "lucide-react";
 import { day, iso, monday, short, type Interval } from "@/lib/product-pulse";
 import { entries, parisDate } from "@/lib/versy-content/activity";
@@ -29,6 +30,9 @@ async function request<T>(path: string, signal: AbortSignal): Promise<T> {
 type Metrics = { history: Reading[]; report?: Installs };
 const empty: Studio = { enabled: false, reels: [], sources: [], accounts: [] };
 export function useStudio(today: string, includeScheduled = false) {
+  for (const path of ["list", "series", "installs"]) {
+    preload("/api/content/" + path, { as: "fetch", crossOrigin: "anonymous" });
+  }
   const [studio, setStudio] = useState<Studio>();
   const [metrics, setMetrics] = useState<Metrics>({ history: [] });
   const [error, setError] = useState(false);
@@ -41,21 +45,27 @@ export function useStudio(today: string, includeScheduled = false) {
     const controller = new AbortController();
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
+    async function refresh(initial = false) {
       try {
-        if (document.visibilityState === "hidden" && timer) return;
-        const data = await request<Studio>("list", signal);
+        if (!initial && document.visibilityState === "hidden") return;
+        // These are independent reads. Handle optional failures immediately,
+        // even if the primary list fails or finishes last.
+        const list = request<Studio>("list", signal);
+        const series = request<Reading[]>("series", signal).catch(() => undefined);
+        const installs = request<Installs>("installs", signal).catch(() => undefined);
+        const data = await list;
+        if (signal.aborted) return;
         setStudio(data);
         setError(false);
         setChecked(Date.now());
         setCurrent(parisDate(Date.now()));
         if (data.reels.some((r) => r.published)) {
-          const history = await request<Reading[]>("series", signal);
-          setMetrics((previous) => ({ ...previous, history }));
-          const report = history.length
-            ? await request<Installs>("installs", signal).catch(() => undefined)
-            : undefined;
-          setMetrics({ history, report });
+          const history = await series;
+          if (!history) throw Error("Series unavailable");
+          if (signal.aborted) return;
+          if (initial) setMetrics({ history });
+          const report = history.length ? await installs : undefined;
+          if (!signal.aborted && (report || !initial)) setMetrics({ history, report });
         }
       } catch {
         if (!signal.aborted) setError(true);
@@ -63,14 +73,16 @@ export function useStudio(today: string, includeScheduled = false) {
         if (!signal.aborted) timer = setTimeout(refresh, 60000);
       }
     }
-    void refresh();
+    queueMicrotask(() => {
+      if (!signal.aborted) void refresh(true);
+    });
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
   }, []);
   const data = studio ?? empty;
-  const items = entries(data);
+  const items = useMemo(() => entries(data), [data]);
   const end =
     includeScheduled && period === periods[0]
       ? iso(Date.parse(monday(current)) + 6 * day)

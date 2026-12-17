@@ -166,7 +166,10 @@ export function releaseProgress(runs: LabRun[], rows: ArmResult[], now = Date.no
   return Object.fromEntries(runs.filter(r => r.plan && r.launched).map(run => [run.id, assess(run, rows, now)]));
 }
 
-export function proceedsRows(runs: LabRun[], app: Pick<MobileAppAnalytics, "yearlyPriceComparison" | "versyPaywallComparison">): ArmResult[] {
+export function proceedsRows(runs: LabRun[], app: {
+  yearlyPriceComparison: MobileAppAnalytics["yearlyPriceComparison"];
+  versyPaywallComparison?: Pick<NonNullable<MobileAppAnalytics["versyPaywallComparison"]>, "noteExperiment"> | null;
+}): ArmResult[] {
   const prices = app.yearlyPriceComparison;
   return runs.flatMap(run => {
     if (run.report !== "pricing" && run.report !== "paywalls") return [];

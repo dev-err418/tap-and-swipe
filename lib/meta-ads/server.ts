@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { analyticsSnapshot } from "../analytics-snapshot";
 import { fetchExchangeRates, loadCampaignDelivery } from "../versy-meta-delivery";
-import { datesFor, parisDay, shift, type Snapshot } from "./report";
+import { dashboardSnapshot, datesFor, parisDay, shift, type Snapshot } from "./report";
 import { reportSql } from "./queries";
 
 const count = z.number().int().nonnegative();
@@ -96,14 +96,21 @@ async function load(): Promise<Snapshot> {
   return { time, historyStart, delivery, rates, cohorts, activity: sessions, incomplete };
 }
 
+const snapshotKey = "versy-meta-ads-v1";
+
+export async function savedMetaAds() {
+  const saved = await analyticsSnapshot.peek<Snapshot>(snapshotKey);
+  if (saved && parisDay(saved.time) === parisDay(Date.now())) return dashboardSnapshot(saved);
+}
+
 export async function getMetaAds(refresh: boolean) {
   const now = Date.now();
   // A failed refresh returns the previous private snapshot with its original timestamp.
   const maxAgeMs = refresh ? 0 : 300000;
-  const snapshot = await analyticsSnapshot("versy-meta-ads-v1", load, { maxAgeMs });
+  const snapshot = await analyticsSnapshot(snapshotKey, load, { maxAgeMs });
   const stale =
     now - snapshot.time > 600000 ||
     parisDay(now) !== parisDay(snapshot.time) ||
     Date.parse(snapshot.snapshotUpdatedAt ?? "") < now - maxAgeMs;
-  return { snapshot, stale };
+  return { snapshot: dashboardSnapshot(snapshot), stale };
 }

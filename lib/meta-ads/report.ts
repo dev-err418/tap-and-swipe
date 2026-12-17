@@ -38,6 +38,25 @@ export type Snapshot = {
   activity?: Activity[];
 };
 
+// Only countries with delivery can enter a report. Activity outside those
+// markets still determines whether each platform-day has complete coverage.
+export function dashboardSnapshot(snapshot: Snapshot): Snapshot {
+  const markets = new Set(snapshot.delivery.filter(r => r.spend > 0).map(r => r.country));
+  const cohorts = snapshot.cohorts.filter(r => r.channel !== "apple" && markets.has(r.country));
+  const coverage = new Map<string, Activity>();
+  const activity = snapshot.activity?.filter(row => {
+    if (markets.has(row.country)) return true;
+    const id = row.platform + row.date;
+    const other = coverage.get(id) ?? { ...row, country: "", active: 0, paidRetained: 0 };
+    other.active += row.active;
+    other.incomplete = Math.max(other.incomplete, row.incomplete);
+    coverage.set(id, other);
+    return false;
+  });
+  activity?.push(...coverage.values());
+  return { ...snapshot, cohorts, activity };
+}
+
 const DAY = 86400000;
 export const parisDay = (ms: number) => parisDatetimeLocalValue(new Date(ms)).slice(0, 10);
 export const shift = (date: string, days: number) =>

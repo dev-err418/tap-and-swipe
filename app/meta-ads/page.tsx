@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { MetaAds } from "@/components/analytics/meta-ads/MetaAds";
+import { savedMetaAds } from "@/lib/meta-ads/server";
 import { getPulseViewer } from "@/lib/analytics-session";
 
 export const metadata = {
@@ -21,7 +22,7 @@ export default async function MetaAdsPage() {
 
   return (
     <main className="pulse">
-      <MetaAds />
+      <MetaAds initial={await savedMetaAds()} />
     </main>
   );
 }

@@ -21,6 +21,7 @@ function pageFor(viewer: { canManage: boolean } | null) {
   const { default: page } = loadTestModule<Page>("app/analytics/page.tsx", {
     "@/lib/analytics-session": { getPulseViewer: async () => viewer },
     "@/lib/versy-lab": { labRuns },
+    "@/lib/versy-lab-snapshots": {savedLabReports: async () => ({})},
     "@/components/analytics/ProductPulse": { __esModule: true, default: ProductPulse },
     "next/navigation": {
       redirect: (url: string) => { throw new Error("redirect:" + url); },
@@ -94,7 +95,9 @@ test("every platform run includes one question or hypothesis and hides setup det
   for (const run of labRuns) {
     assert.equal([...sentences.segment(run.hypothesis)].length, 1, run.id);
     assert.match(run.hypothesis, /[.?]$/, run.id);
-    const html = renderToStaticMarkup(createElement(ExperimentRegister, {runs:[run], today:"2026-12-16"}));
+    const closed = renderToStaticMarkup(createElement(ExperimentRegister, {runs:[run], today:"2026-12-16"}));
+    assert.doesNotMatch(closed, /pp-detail|<table/);
+    const html = renderToStaticMarkup(createElement(ExperimentDetails, {run}));
     const hypothesis = renderToStaticMarkup(createElement("p", {className:"pp-hypothesis"}, run.hypothesis));
     assert.ok(html.includes('<footer class="pp-notes">' + hypothesis), run.id);
     assert.ok(!html.includes(run.id), run.id);

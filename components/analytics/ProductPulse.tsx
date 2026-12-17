@@ -8,6 +8,7 @@ import { Group, Picker } from "./DashboardFilters";
 import { day, iso, monday, short, series, milestones, phase, phases, type Interval, type Milestone } from "@/lib/product-pulse";
 import type { LabRun } from "@/lib/versy-lab";
 import { DashboardHeading } from "./DashboardHeading";
+import type { LabSnapshots } from "@/lib/versy-lab-snapshots";
 import { ExperimentRegister } from "./ExperimentRegister";
 
 const colors = ["light-dark(#ccc, #505050)", "light-dark(#aaa, #666)", "#7b7b7b", "light-dark(#626262, #aaa)", "light-dark(#414141, #ccc)"];
@@ -15,8 +16,8 @@ const tints = { ready: "var(--chart-1)", launched: "var(--chart-2)", analyzed: "
 const periods = ["This week", "Last 4 weeks", "Since Lab started"];
 const keys = Object.keys(milestones) as Milestone[];
 
-export default function ProductPulse({runs, today, initialScope}: {
-  runs: LabRun[]; today: string; initialScope: string;
+export default function ProductPulse({runs, today, initialScope, initialReports}: {
+  runs: LabRun[]; today: string; initialScope: string; initialReports?: LabSnapshots;
 }) {
   const first = runs.flatMap(r => [r.designed, r.ready, r.launched].filter((d): d is string => !!d)).sort()[0] ?? today;
   const fourWeeks = iso(Date.parse(monday(today)) - 21 * day);
@@ -65,7 +66,7 @@ export default function ProductPulse({runs, today, initialScope}: {
         />)}
       </div>
     </div>
-    <ExperimentRegister runs={visible} today={today} toolbar={<div className="pp-controls">
+    <ExperimentRegister initialReports={initialReports} runs={visible} today={today} toolbar={<div className="pp-controls">
       <Group label="Experiment list" items={["In progress", ...Object.values(milestones), "All"]}
         value={view === "open" ? "In progress" : view === "all" ? "All" : milestones[view]}
         choose={v => setView(keys.find(k => milestones[k] === v) ?? (v === "All" ? "all" : "open"))} />

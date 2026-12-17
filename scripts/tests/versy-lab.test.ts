@@ -113,6 +113,8 @@ test("only the owner can load a platform's aggregate results", async () => {
     "@/lib/analytics-session": {getPulseViewer: async () => ({canManage: owner})},
     "@/lib/analytics-snapshot": {analyticsSnapshot: (_: string, load: () => Promise<unknown>) => load()},
     "@/lib/versy-lab": {labRuns},
+    "@/lib/versy-lab-snapshots": {labKey: () => "test"},
+    "@/lib/product-pulse": {labMaxAge: 300_000},
     "@/lib/versy-lab-overlap": { overlaps },
     "@/lib/versy-lab-readiness": readiness,
     "@/lib/versy-lab-report": {labSql, parseLabRows},

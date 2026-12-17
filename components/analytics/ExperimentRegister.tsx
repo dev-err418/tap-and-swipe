@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { preload } from "react-dom";
 import { SiApple, SiAndroid } from "@icons-pack/react-simple-icons";
 import { Card } from "@/components/ui/card";
 import { ArrowRight } from "lucide-react";
@@ -9,39 +10,43 @@ import { ExperimentTable, variantName } from "./ExperimentTable";
 import type { LabReport } from "@/lib/versy-lab-report";
 import { calculateExperimentReadiness } from "@/lib/experiment-stats";
 import { ReadinessIndicator } from "./ExperimentStats";
-import { compareRuns, launchAge, phase } from "@/lib/product-pulse";
+import { compareRuns, labMaxAge, launchAge, phase } from "@/lib/product-pulse";
+import type { LabSource as Source, LabSnapshots } from "@/lib/versy-lab-snapshots";
 
-type Source = "release" | "journey" | "proceeds";
 const pending = calculateExperimentReadiness([], "conversion_rate");
 function source(run: LabRun): Source {
   return run.report === "journey" ? "journey" : run.report ? "proceeds" : "release";
 }
 
-function useReport(platform: LabRun["platform"], kind: Source, enabled: boolean) {
-  const [report, setReport] = useState<LabReport>();
+function useReport(platform: LabRun["platform"], kind: Source, enabled: boolean, initial?: LabReport) {
+  const endpoint = `/api/analytics/versy-lab?platform=${platform}&source=${kind}`;
+  if (enabled && !initial) preload(endpoint, { as: "fetch", crossOrigin: "anonymous" });
+  const [report, setReport] = useState(initial);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || (initial && Date.now() - Date.parse(initial.asOf) < labMaxAge)) return;
     const controller = new AbortController();
-    fetch(`/api/analytics/versy-lab?platform=${platform}&source=${kind}`, { signal: controller.signal, cache: "no-store" })
-      .then(async r => {
-        if (!r.ok) throw Error();
-        const value = await r.json();
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return;
+      try {
+        const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw Error();
+        const value = await response.json();
         if (!controller.signal.aborted) setReport(value);
-      })
-      .catch(() => {
+      } catch {
         if (!controller.signal.aborted) setReport({status: "unavailable", asOf: "", rows: []});
-      });
+      }
+    });
     return () => controller.abort();
-  }, [platform, kind, enabled]);
+  }, [endpoint, enabled, initial]);
   return report;
 }
 
-function usePlatformReports(platform: LabRun["platform"], runs: LabRun[]) {
+function usePlatformReports(platform: LabRun["platform"], runs: LabRun[], initial: LabSnapshots) {
   const has = (kind: Source) => runs.some(run => run.platform === platform && source(run) === kind);
   return {
-    release: useReport(platform, "release", has("release")),
-    journey: useReport(platform, "journey", has("journey")),
-    proceeds: useReport(platform, "proceeds", has("proceeds")),
+    release: useReport(platform, "release", has("release"), initial[`${platform}-release`]),
+    journey: useReport(platform, "journey", has("journey"), initial[`${platform}-journey`]),
+    proceeds: useReport(platform, "proceeds", has("proceeds"), initial[`${platform}-proceeds`]),
   };
 }
 
@@ -88,8 +93,18 @@ export function ExperimentDetails({run, report}: { run: LabRun; report?: LabRepo
   </div>;
 }
 
-export function ExperimentRegister({runs, today, toolbar}: {runs: LabRun[]; today: string; toolbar?: ReactNode}) {
-  const reports = { ios: usePlatformReports("ios", runs), android: usePlatformReports("android", runs) };
+function ExperimentRow({children, run, report}: {children: ReactNode; run: LabRun; report?: LabReport}) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{children}</summary>
+    {open && <ExperimentDetails run={run} report={report}/>}
+  </details>;
+}
+
+export function ExperimentRegister({runs, today, toolbar, initialReports = {}}: {
+  runs: LabRun[]; today: string; toolbar?: ReactNode; initialReports?: LabSnapshots;
+}) {
+  const reports = { ios: usePlatformReports("ios", runs, initialReports), android: usePlatformReports("android", runs, initialReports) };
   const visible = [...runs].sort(compareRuns);
   return <Card className="pp-frame pp-register gap-0 py-0">
     {toolbar}
@@ -103,8 +118,8 @@ export function ExperimentRegister({runs, today, toolbar}: {runs: LabRun[]; toda
         const readiness = sample ? {...sample, observed: sample.credited} : {
           ...pending, reason: !run.launched ? "Enrollment has not started." : report ? "Sample data unavailable." : "Loading Superwall…",
         };
-        return <details key={run.platform + run.id}>
-          <summary><ArrowRight size={16} aria-hidden/><b className="flex items-center gap-2">
+        return <ExperimentRow key={run.platform + run.id} run={run} report={report}>
+          <ArrowRight size={16} aria-hidden/><b className="flex items-center gap-2">
             {!report && run.launched ? <span role="status" aria-label="Loading sample" className="pp-loading motion-safe:animate-spin"/> :
               <ReadinessIndicator sampleOnly waitingForWeek={sample?.waitingForWeek && !run.analyzed} readiness={readiness}/>}{run.title}
           </b><PlatformLabel platform={run.platform}/>
@@ -112,9 +127,8 @@ export function ExperimentRegister({runs, today, toolbar}: {runs: LabRun[]; toda
             <span className="pp-eta">{run.launched && !run.analyzed && (!report
               ? <span className="block h-3 w-14 rounded-md bg-accent motion-safe:animate-pulse"/>
               : days == null ? "ETA pending" : days === 0 ? "Target met" : `~${count(days)}d left`)}</span>
-            <span title={run.launched}>{launchAge(run.launched, today)}</span></summary>
-          <ExperimentDetails run={run} report={report}/>
-        </details>;
+            <span title={run.launched}>{launchAge(run.launched, today)}</span>
+        </ExperimentRow>;
       })}
     </div>
   </Card>;

@@ -156,3 +156,22 @@ test("projection cannot hide an incomplete source report from the refresh valida
   await assert.rejects(refreshAnalyticsSnapshots(() => cache("projected", async () => ({ users: 3, ignored: { status: "unavailable" } }), options)));
   assert.equal((await cache("projected", async () => ({ users: 99 }), options)).users, 2);
 });
+
+test("owner page previews never trigger or wait for an upstream refresh", async (t) => {
+  const { cache } = await fixture(t);
+  assert.equal(await cache.peek("ads"), undefined);
+  const old = await cache("ads", async () => ({ spend: 10 }));
+  const restarted = createAnalyticsSnapshotCache();
+  assert.deepEqual(await restarted.peek("ads"), old);
+  assert.equal(await restarted.peek("ads-v2"), undefined);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const refresh = restarted("ads", async () => {
+    await waiting;
+    return { spend: 20 };
+  }, { maxAgeMs: 0 });
+  assert.deepEqual(await restarted.peek("ads"), old);
+  release();
+  assert.equal((await refresh).spend, 20);
+  assert.equal((await restarted.peek<{ spend: number }>("ads"))?.spend, 20);
+});

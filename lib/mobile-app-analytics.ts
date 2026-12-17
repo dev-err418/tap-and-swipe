@@ -3,7 +3,7 @@ import { VERSY_ANDROID_ATTRIBUTE_KEYS, VERSY_ANDROID_RECOVERY_EXPERIMENT, VERSY_
 import { VERSY_ANDROID_INSTALL_VERSION, type VersyAnalyticsPlatform } from "./versy-analytics-platform";
 import { buildVersyAndroidJourney } from "./versy-android-journey";
 import { VERSY_ONBOARDING_REPORT, VERSY_ONBOARDING_V2_VARIANTS, VERSY_VERSO_ALLOCATION, VERSY_VERSO_EXPERIMENT, VERSY_VERSO_ROUTES, VERSY_WIDGET_LEARN_ALLOCATION, VERSY_WIDGET_LEARN_EXPERIMENT, VERSY_WIDGET_LEARN_ROUTES, VERSY_WIDGET_ONBOARDING_EXPERIMENT, VERSY_WIDGET_ROUTES } from "./versy-onboarding-routes";
-import { versyNoteExperiment, VERSY_NOTE_ATTRIBUTE } from "./versy-paywall-note";
+import { buildVersyNoteReport, versyNoteExperiment, VERSY_NOTE_ATTRIBUTE } from "./versy-paywall-note";
 import { VERSY_SCROLL_ACCESS_ATTRIBUTE, VERSY_SCROLL_ONBOARDING_EXPERIMENT } from "./versy-scroll-paywall-access";
 import { buildDailyAppReport } from "./daily-app-report";
 import { loadCompleteAttributeRows } from "./analytics-attribute-batches";
@@ -429,21 +429,32 @@ async function getVersyAnalytics(period: Period, includeCountries = false, sessi
   const apiKey = process.env.SUPERWALL_VERSY_API_KEY?.trim();
   if (!apiKey) throw new Error("SUPERWALL_VERSY_API_KEY is not configured");
 
-  return getSuperwallAppAnalytics(
-    period,
-    {
-      id: "versy",
-      name: "Versy",
-      iconUrl: VERSY_ICON_URL,
-      organizationId: VERSY_SUPERWALL_ORGANIZATION_ID,
-      applicationId: platform === "android" ? VERSY_ANDROID_APPLICATION_ID : VERSY_SUPERWALL_APPLICATION_ID,
-      apiKey,
-      platform,
+  return getSuperwallAppAnalytics(period, versyConfig(apiKey, platform), includeCountries, sessions, includeReports);
+}
+
+function versyConfig(apiKey: string, platform: VersyAnalyticsPlatform): SuperwallAppConfig {
+  return {
+    id: "versy", name: "Versy", iconUrl: VERSY_ICON_URL,
+    organizationId: VERSY_SUPERWALL_ORGANIZATION_ID,
+    applicationId: platform === "android" ? VERSY_ANDROID_APPLICATION_ID : VERSY_SUPERWALL_APPLICATION_ID,
+    apiKey, platform,
+  };
+}
+
+// Product pulse needs only the price and team-note cohorts. Keep the same install,
+// production, transaction-chain and maturity logic as the full mobile report.
+export async function getVersyLabProceeds(platform: VersyAnalyticsPlatform, key: string, asOf: number) {
+  const { since, before } = periodRange("month");
+  const facts = await loadAppFacts(versyConfig(key, platform), clickhouseDate(since), clickhouseDate(before),
+    since.getTime(), before.getTime(), false, false, "lab");
+  const { installs, events } = facts.comparisonCohort ?? facts;
+  const { attributes } = facts;
+  return {
+    yearlyPriceComparison: buildVersyYearlyPriceComparison(installs, events, attributes, asOf, platform, true),
+    versyPaywallComparison: {
+      noteExperiment: buildVersyNoteReport(installs, events, attributes, 0, asOf + 1, asOf, "assignment", false, platform),
     },
-    includeCountries,
-    sessions,
-    includeReports,
-  );
+  };
 }
 
 async function getSuperwallAppAnalytics(
@@ -787,10 +798,14 @@ async function loadAppFacts(
   endMs: number,
   includeSessions: boolean,
   includeReports: boolean,
+  view: "full" | "lab" = "full",
 ): Promise<AppFacts> {
   const android = app.platform === "android";
   const environmentKey = android ? "build_environment" : app.id === "versy" ? "versy_tracking_environment" : app.id === "poky" ? "poky_tracking_environment" : null;
-  const keys = android ? VERSY_ANDROID_ATTRIBUTE_KEYS : [...new Set([...(includeReports ? attributeKeysFor(app.id) : ACQUISITION_ATTRIBUTE_KEYS), ...journeyCohortAttributeKeys(app.id),
+  const keys = android ? VERSY_ANDROID_ATTRIBUTE_KEYS : view === "lab"
+    ? ["versy_tracking_environment", VERSY_NOTE_ATTRIBUTE, ...VERSY_YEARLY_PRICE_ATTRIBUTE_KEYS,
+        ...VERSY_RECOVERY_PRICE_ATTRIBUTE_KEYS, ...ACQUISITION_ATTRIBUTE_KEYS]
+    : [...new Set([...(includeReports ? attributeKeysFor(app.id) : ACQUISITION_ATTRIBUTE_KEYS), ...journeyCohortAttributeKeys(app.id),
     ...(app.id === "glow" || app.id === "versy" ? APPLE_ADS_KEYWORD_ATTRIBUTE_KEYS : []),
     ...(app.id === "glow" ? GLOW_PAYWALL_COHORT_KEYS : []), ...(app.id === "versy" ? VERSY_ATTRIBUTE_KEYS : []),
     ...(app.id === "poky" ? POKY_TRIAL_OFFER_ATTRIBUTE_KEYS : []),
@@ -807,7 +822,7 @@ async function loadAppFacts(
   const installPromise = fetchInstallCohort(app, fetchStart, end, minimumInstallVersion);
   const [installResult, attributeResult, eventResult, sessionResult] = await Promise.allSettled([
     installPromise,
-    keys.length ? fetchUserAttributes(app, keys) : Promise.resolve([]),
+    view === "lab" ? fetchLabAttributes(app, keys) : keys.length ? fetchUserAttributes(app, keys) : Promise.resolve([]),
     // Keep a full monthly transaction window even for Today/Yesterday, while retaining
     // older events required to attribute experiment subscription chains correctly.
     installPromise.then((installs) => fetchAttributedEvents(app, clickhouseDate(new Date(
@@ -931,6 +946,22 @@ FORMAT JSON
       },
     ];
   });
+}
+
+// Group once per user instead of repeatedly splitting saturated key batches.
+// Fail closed at the user limit, just as the raw attribute reader does for a single key.
+async function fetchLabAttributes(app: SuperwallQueryApp, keys: string[]) {
+  const rows = await querySuperwall<{ appUserId: string; attrs: [string, string][] }>(`
+SELECT appUserId, groupArray(tuple(key, value)) AS attrs
+FROM sw.user_attributes_rep FINAL
+WHERE applicationId = ${app.applicationId}
+  AND isSandbox = 0 AND isDeleted = 0 AND ts < now()
+  AND key IN (${keys.map(key => `'${key}'`).join(", ")})
+GROUP BY appUserId
+LIMIT 80000
+FORMAT JSON`, app.organizationId, app.apiKey);
+  if (!rows.length || rows.length >= 80000) throw new Error("Incomplete experiment attributes");
+  return rows.flatMap(({ appUserId, attrs }) => attrs.map(([key, value]) => ({ appUserId, key, value })));
 }
 
 async function fetchUserAttributes(

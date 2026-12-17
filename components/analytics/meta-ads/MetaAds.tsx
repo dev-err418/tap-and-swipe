@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { preload } from "react-dom";
 import { CalendarDays } from "lucide-react";
 import { parisDay, periods, report, type Period, type Platform, type Snapshot } from "@/lib/meta-ads/report";
 import { DashboardHeading } from "../DashboardHeading";
@@ -8,6 +9,7 @@ import { Group, Picker } from "../DashboardFilters";
 import { Blended, Breakdown, Calendar } from "./Performance";
 import { AdsSkeleton } from "./AdsSkeleton";
 
+const endpoint = "/api/analytics/meta-ads?refresh=1";
 const platforms = { "iOS & Android": "", iOS: "ios", Android: "android" } as const;
 const periodNames = Object.values(periods);
 
@@ -52,10 +54,12 @@ export function AdsReport({
   );
 }
 
-export function MetaAds() {
+export function MetaAds({ initial }: { initial?: Snapshot } = {}) {
+  preload(endpoint, { as: "fetch", crossOrigin: "anonymous" });
   const [period, setPeriod] = useState<Period>("mature");
   const [os, setOs] = useState<keyof typeof platforms>("iOS & Android");
-  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [snapshot, setSnapshot] = useState(initial);
+  const [refreshing, setRefreshing] = useState(true);
   const [warning, setWarning] = useState(false);
 
   useEffect(() => {
@@ -65,9 +69,10 @@ export function MetaAds() {
     async function refresh() {
       if (pending) return;
       pending = true;
+      setRefreshing(true);
       lastAttempt = Date.now();
       try {
-        const response = await fetch("/api/analytics/meta-ads?refresh=1", {
+        const response = await fetch(endpoint, {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -85,6 +90,7 @@ export function MetaAds() {
         if (!controller.signal.aborted) setWarning(true);
       } finally {
         pending = false;
+        if (!controller.signal.aborted) setRefreshing(false);
       }
     }
     const tick = () => {
@@ -95,12 +101,13 @@ export function MetaAds() {
       )
         void refresh();
     };
-    const initial = window.setTimeout(refresh, 0);
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void refresh();
+    });
     const timer = setInterval(tick, 60000);
     document.addEventListener("visibilitychange", tick);
     return () => {
       controller.abort();
-      clearTimeout(initial);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
@@ -120,6 +127,9 @@ export function MetaAds() {
         value={periods[period]}
         choose={(v) => setPeriod((Object.keys(periods) as Period[]).find((k) => periods[k] === v) ?? "mature")}
       />
+      {snapshot && refreshing && (
+        <span role="status" aria-busy="true" aria-label="Refreshing saved results" className="pp-loading motion-safe:animate-spin" />
+      )}
     </>
   );
   return (

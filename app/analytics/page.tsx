@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import ProductPulse from "@/components/analytics/ProductPulse";
 import { getPulseViewer } from "@/lib/analytics-session";
+import { savedLabReports } from "@/lib/versy-lab-snapshots";
 import { labRuns } from "@/lib/versy-lab";
 
 export const metadata = {
@@ -20,5 +21,5 @@ export default async function AnalyticsPage({ searchParams }: {
   const { platform } = await searchParams;
   const scope = platform === "ios" ? "iOS" : platform === "android" ? "Android" : "Everyone";
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
-  return <main><ProductPulse key={scope} runs={labRuns} today={today} initialScope={scope} /></main>;
+  return <main><ProductPulse key={scope} runs={labRuns} today={today} initialScope={scope} initialReports={await savedLabReports()} /></main>;
 }
