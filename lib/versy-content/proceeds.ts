@@ -19,8 +19,8 @@ export type Benchmarks = {
   rows: z.infer<typeof cohort>[];
 };
 
-export async function readBenchmarks(): Promise<Benchmarks | undefined> {
-  const snapshot = await analyticsSnapshot<Benchmarks>(
+export function refreshBenchmarks() {
+  return analyticsSnapshot<Benchmarks>(
     "reel-appu-d8-v1-" + trackedCountries.join("-"),
     async () => {
       const key = process.env.SUPERWALL_VERSY_API_KEY?.trim();
@@ -37,7 +37,11 @@ export async function readBenchmarks(): Promise<Benchmarks | undefined> {
       return { start, end: shift(until, -1), rows };
     },
     { maxAgeMs: 6 * hour },
-  ).catch(() => undefined);
+  );
+}
+
+export async function readBenchmarks(): Promise<Benchmarks | undefined> {
+  const snapshot = await refreshBenchmarks().catch(() => undefined);
   if (!snapshot || snapshot.end < parisDay(Date.now() - 11 * 24 * hour)) return;
   return { start: snapshot.start, end: snapshot.end, rows: snapshot.rows };
 }

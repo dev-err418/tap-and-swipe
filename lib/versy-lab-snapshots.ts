@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { analyticsSnapshot } from "./analytics-snapshot";
-import { labMaxAge } from "./product-pulse";
 import { labRuns } from "./versy-lab";
 import type { LabReport } from "./versy-lab-report";
 
@@ -18,9 +17,16 @@ export async function savedLabReports(): Promise<LabSnapshots> {
   const sources = ["release", "journey", "proceeds"] as const;
   await Promise.all((["ios", "android"] as const).flatMap(platform => sources.map(async source => {
     const report = await analyticsSnapshot.peek<LabReport>(labKey(platform, source));
-    if (report?.status === "ready" && Date.now() - Date.parse(report.asOf) < labMaxAge) {
-      reports[`${platform}-${source}`] = report;
+    if (report?.status === "ready" && Date.now() - Date.parse(report.asOf) < 15 * 60_000) {
+      reports[`${platform}-${source}`] = displayLabReport(report);
     }
   })));
   return reports;
+}
+
+export function displayLabReport(report: LabReport): LabReport {
+  const stale = report.status === "ready" && (report.stale === true || Date.now() - Date.parse(report.asOf) > 10 * 60_000);
+  const progress = stale && report.progress ? Object.fromEntries(Object.entries(report.progress).map(([id, stats]) =>
+    [id, {...stats, previews: {}, estimatedDaysRemaining: null, estimatedCompletionAt: null}])) : report.progress;
+  return { ...report, progress, stale };
 }

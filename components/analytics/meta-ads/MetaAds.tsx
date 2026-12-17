@@ -55,7 +55,9 @@ export function AdsReport({
 }
 
 export function MetaAds({ initial }: { initial?: Snapshot } = {}) {
-  preload(endpoint, { as: "fetch", crossOrigin: "anonymous" });
+  // A preload delays the window load event. With a saved report, let the
+  // effect revalidate in the background without holding up the page.
+  if (!initial) preload(endpoint, { as: "fetch", crossOrigin: "anonymous" });
   const [period, setPeriod] = useState<Period>("mature");
   const [os, setOs] = useState<keyof typeof platforms>("iOS & Android");
   const [snapshot, setSnapshot] = useState(initial);

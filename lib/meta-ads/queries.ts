@@ -1,4 +1,4 @@
-const people = (organicOnly = false) => `WITH
+const people = (organicOnly = false, liveSince?: string) => `WITH
   toDateTime64('__SINCE__ 00:00:00', 6, 'Europe/Paris') AS floor_ts,
   now64(3) AS cutoff_ts,
   toUnixTimestamp64Milli(cutoff_ts) AS cutoff_ms,
@@ -55,7 +55,8 @@ const people = (organicOnly = false) => `WITH
         if(match(i.install_country,'^[A-Za-z]{2}$'), i.install_country, 'ZZ'))) AS country,
       multiIf(lower(trim(src))='meta', if(match(raw_cid,'^[0-9]+$'),raw_cid,'unknown'),
               lower(trim(apple))='true','apple','organic') AS channel
-    FROM installs i LEFT JOIN attrs a ON toUInt64(i.applicationId)=a.applicationId AND i.uid=a.appUserId
+    FROM ${liveSince ? `(SELECT * FROM installs WHERE installed >= toDateTime64('${liveSince} 00:00:00',6,'Europe/Paris'))` : "installs"} i
+    LEFT JOIN attrs a ON toUInt64(i.applicationId)=a.applicationId AND i.uid=a.appUserId
     ${organicOnly ? "WHERE lower(trim(src)) IN ('','organic') AND lower(trim(apple))!='true' AND empty(raw_cid)" : ""}
   ),
   ledger AS (
@@ -181,6 +182,14 @@ ARRAY JOIN if(paying AND age_ms>=604800000 AND age_ms<691200000, [active_day,ins
 WHERE day>=toDate('__START__')
 GROUP BY app,day,country
 ORDER BY day,platform,country LIMIT 50000 FORMAT JSON`;
+
+// Filter after device deduplication. Shortening the attribution lookback can
+// change the owner or country of a reinstall. Keep the same transaction ledger.
+export function liveCohortSql(historyStart: string, liveSince: string) {
+  if (![historyStart, liveSince].every(date => /^\d{4}-\d{2}-\d{2}$/.test(date)) || liveSince < historyStart)
+    throw Error("Invalid cohort dates");
+  return people(false, liveSince).replace("__SINCE__", historyStart) + revenue + "\n" + cohorts;
+}
 
 export function reportSql(since: string, sessions?: { start: string; end: string }) {
   const base = people().replace("__SINCE__", since);

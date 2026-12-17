@@ -261,5 +261,6 @@ test("Meta ads reads saved data only for an owner and marks it as refreshing", a
   assert.equal(reads, 1);
   assert.match(html, /Refreshing saved results/);
   assert.match(html, /<table/);
-  assert.match(html, /rel="preload" href="\/api\/analytics\/meta-ads\?refresh=1"/);
+  assert.doesNotMatch(html, /rel="preload" href="\/api\/analytics\/meta-ads/);
+  assert.match(renderToStaticMarkup(createElement(MetaAds)), /rel="preload" href="\/api\/analytics\/meta-ads\?refresh=1"/);
 });

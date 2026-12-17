@@ -78,6 +78,31 @@ This implementation targets the existing single Next.js application process. Use
 one scheduler. Multiple replicas must share the mounted directory, and a distributed
 refresh lock should be added before scaling out; in-process requests are deduplicated.
 
+## Versy dashboard
+
+A separate Cloudflare schedule runs at minutes 02, 12, 22, 32, 42 and 52 UTC.
+It uses the same protected refresh endpoint and private volume. Its fixed jobs
+are `meta-history`, `lab-ios`, `lab-android` and, every four hours at minute 02,
+`reel-benchmarks`. Each uses appId `versy` and period `month`. Failed jobs
+retain the previous snapshot and do not block later jobs.
+
+- Meta ads refreshes the 60-day report, session coverage and ECB reference
+  rates together. Each reload fetches today's Meta totals and country delivery,
+  plus new Superwall results for every Paris install date still within 192 hours.
+  The live query keeps the full lookback for attribution and transaction ownership.
+  Live rows replace whole dates, including disappeared rows. Earlier corrections
+  arrive with the next scheduled report. A missing history, Paris date change or
+  history at least 30 minutes old triggers a full refresh on demand.
+- Product pulse starts with saved results up to 15 minutes old and independently
+  rechecks the visible sources on every visit. Never use stale forecasts or
+  significance for decisions. Combinations keep their existing five-minute cache.
+- Reel radar precomputes the D8 reference from complete days. Both content
+  tools continue to request current content, readings and first opens on load.
+
+Deploy the web app before updating the Worker. To warm a new volume immediately,
+submit the four fixed jobs once through the same authenticated endpoint. Success
+returns only the job identity and snapshot update time.
+
 ## Cloudflare scheduler
 
 From the repository root, using an authenticated Cloudflare account:

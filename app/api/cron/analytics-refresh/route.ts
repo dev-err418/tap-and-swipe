@@ -8,6 +8,9 @@ import { getGlowProductReport } from "@/lib/glow-product-queries";
 import { getVersyProductReport } from "@/lib/versy-product-queries";
 import { getWinbackPaywallReport } from "@/lib/winback-paywall-queries";
 import { getVersyPaywallPlacements } from "@/lib/versy-paywall-placement-queries";
+import { refreshMetaHistory } from "@/lib/meta-ads/server";
+import { refreshLabPlatform } from "@/lib/versy-lab-loader";
+import { refreshBenchmarks } from "@/lib/versy-content/proceeds";
 import { getVersyMetaRoas } from "@/lib/versy-meta-roas-server";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +35,10 @@ export async function POST(request: NextRequest) {
   if (!job) return reply({ error: "Invalid analytics refresh job" }, 400);
   try {
     const report = await refreshAnalyticsSnapshots(async () => {
+      if (job.kind === "meta-history") return refreshMetaHistory();
+      if (job.kind === "lab-ios") return refreshLabPlatform("ios");
+      if (job.kind === "lab-android") return refreshLabPlatform("android");
+      if (job.kind === "reel-benchmarks") return refreshBenchmarks();
       if (job.kind === "meta-roas") return getVersyMetaRoas({ refresh: true });
       if (job.kind === "data") return getMobileAppById(job.period, job.appId, { sessions: false, includeReports: false });
       if (job.kind === "experiments") return getMobileAppById("month", job.appId);

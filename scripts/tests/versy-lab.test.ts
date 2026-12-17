@@ -109,9 +109,9 @@ test("launch locks protect stored arms and bucket order while allowing lifecycle
 test("only the owner can load a platform's aggregate results", async () => {
   let queries = 0;
   let owner = false;
-  const {GET} = loadTestModule<{GET: (request: NextRequest) => Promise<Response>}>("app/api/analytics/versy-lab/route.ts", {
-    "@/lib/analytics-session": {getPulseViewer: async () => ({canManage: owner})},
-    "@/lib/analytics-snapshot": {analyticsSnapshot: (_: string, load: () => Promise<unknown>) => load()},
+  const loader = loadTestModule<typeof import("../../lib/versy-lab-loader")>("lib/versy-lab-loader.ts", {
+    "server-only": {},
+    "@/lib/analytics-snapshot": {analyticsSnapshot: (_: string, load: () => Promise<unknown>, opts: {maxAgeMs: number}) => { assert.equal(opts.maxAgeMs, 0); return load(); }},
     "@/lib/versy-lab": {labRuns},
     "@/lib/versy-lab-snapshots": {labKey: () => "test"},
     "@/lib/product-pulse": {labMaxAge: 300_000},
@@ -119,6 +119,11 @@ test("only the owner can load a platform's aggregate results", async () => {
     "@/lib/versy-lab-readiness": readiness,
     "@/lib/versy-lab-report": {labSql, parseLabRows},
     "@/lib/mobile-app-analytics": {querySuperwall: async () => { queries++; return []; }},
+  }, {SUPERWALL_VERSY_API_KEY:"fake"});
+  const {GET} = loadTestModule<{GET: (request: NextRequest) => Promise<Response>}>("app/api/analytics/versy-lab/route.ts", {
+    "@/lib/analytics-session": {getPulseViewer: async () => ({canManage: owner})},
+    "@/lib/versy-lab-loader": loader,
+    "@/lib/versy-lab-snapshots": {displayLabReport: (report: unknown) => report},
   }, {SUPERWALL_VERSY_API_KEY:"fake"});
   const get = (platform: string) => GET(new NextRequest("https://example.com/api/analytics/versy-lab?platform=" + platform));
   assert.equal((await get("ios")).status,401);

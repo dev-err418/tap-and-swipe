@@ -10,7 +10,7 @@ import { ExperimentTable, variantName } from "./ExperimentTable";
 import type { LabReport } from "@/lib/versy-lab-report";
 import { calculateExperimentReadiness } from "@/lib/experiment-stats";
 import { ReadinessIndicator } from "./ExperimentStats";
-import { compareRuns, labMaxAge, launchAge, phase } from "@/lib/product-pulse";
+import { compareRuns, launchAge, phase } from "@/lib/product-pulse";
 import type { LabSource as Source, LabSnapshots } from "@/lib/versy-lab-snapshots";
 
 const pending = calculateExperimentReadiness([], "conversion_rate");
@@ -22,8 +22,9 @@ function useReport(platform: LabRun["platform"], kind: Source, enabled: boolean,
   const endpoint = `/api/analytics/versy-lab?platform=${platform}&source=${kind}`;
   if (enabled && !initial) preload(endpoint, { as: "fetch", crossOrigin: "anonymous" });
   const [report, setReport] = useState(initial);
+  const [refreshing, setRefreshing] = useState(enabled);
   useEffect(() => {
-    if (!enabled || (initial && Date.now() - Date.parse(initial.asOf) < labMaxAge)) return;
+    if (!enabled) return;
     const controller = new AbortController();
     queueMicrotask(async () => {
       if (controller.signal.aborted) return;
@@ -31,14 +32,19 @@ function useReport(platform: LabRun["platform"], kind: Source, enabled: boolean,
         const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw Error();
         const value = await response.json();
+        if (value.status !== "ready") throw Error();
         if (!controller.signal.aborted) setReport(value);
       } catch {
-        if (!controller.signal.aborted) setReport({status: "unavailable", asOf: "", rows: []});
+        if (!controller.signal.aborted) setReport(previous => previous
+          ? { ...previous, stale: true }
+          : {status: "unavailable", asOf: "", rows: []});
+      } finally {
+        if (!controller.signal.aborted) setRefreshing(false);
       }
     });
     return () => controller.abort();
-  }, [endpoint, enabled, initial]);
-  return report;
+  }, [endpoint, enabled]);
+  return { report, refreshing: enabled && refreshing };
 }
 
 function usePlatformReports(platform: LabRun["platform"], runs: LabRun[], initial: LabSnapshots) {
@@ -106,15 +112,20 @@ export function ExperimentRegister({runs, today, toolbar, initialReports = {}}: 
 }) {
   const reports = { ios: usePlatformReports("ios", runs, initialReports), android: usePlatformReports("android", runs, initialReports) };
   const visible = [...runs].sort(compareRuns);
+  const sources = [...Object.values(reports.ios), ...Object.values(reports.android)];
+  const refreshing = sources.some(s => s.refreshing);
+  const stale = sources.some(s => s.report?.stale);
   return <Card className="pp-frame pp-register gap-0 py-0">
     {toolbar}
+    {refreshing && <span className="sr-only" role="status" aria-busy="true">Refreshing experiment results</span>}
+    {!refreshing && stale && <p role="alert">Some experiments couldn’t refresh. Showing saved results.</p>}
     <div className="pp-list">
       {visible.length === 0 && <p>No experiments match these filters.</p>}
       {visible.map(run => {
         const current = phase(run, today);
-        const report = reports[run.platform][source(run)];
+        const { report } = reports[run.platform][source(run)];
         const sample = run.launched ? report?.progress?.[run.id] : undefined;
-        const days = sample?.estimatedDaysRemaining;
+        const days = report?.stale ? null : sample?.estimatedDaysRemaining;
         const readiness = sample ? {...sample, observed: sample.credited} : {
           ...pending, reason: !run.launched ? "Enrollment has not started." : report ? "Sample data unavailable." : "Loading Superwall…",
         };

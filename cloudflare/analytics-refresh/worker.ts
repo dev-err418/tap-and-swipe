@@ -1,8 +1,9 @@
-import { analyticsRefreshJobs, type AnalyticsApp } from "../../lib/analytics-refresh-jobs";
+import { analyticsRefreshJobs, dashboardJobs, type AnalyticsApp } from "../../lib/analytics-refresh-jobs";
 import { type BridgeEnvironment, configuredOwner, reviewState } from "./versy-dot-events";
 
 export { VersyDotReviews } from "./versy-dot-events";
 const reviewSchedule = "*/5 * * * *";
+const dashboardSchedule = "2,12,22,32,42,52 * * * *";
 const schedules: Record<string, AnalyticsApp> = {
   "0,30 * * * *": "glow",
   "10,40 * * * *": "poky",
@@ -14,7 +15,7 @@ const worker = {
     const { serveVersyDot } = await import("./versy-dot");
     return serveVersyDot(...args);
   },
-  async scheduled(event: { cron: string }, env: BridgeEnvironment) {
+  async scheduled(event: { cron: string; scheduledTime?: number }, env: BridgeEnvironment) {
     if (event.cron === reviewSchedule) {
       if (!configuredOwner(env)) return;
       const state = reviewState(env);
@@ -24,16 +25,21 @@ const worker = {
       if (!response.ok) throw new Error("Versy review delivery will retry");
       return;
     }
-    const appId = schedules[event.cron];
+    const dashboard = event.cron === dashboardSchedule;
+    const appId = dashboard ? "versy" : schedules[event.cron];
     if (!appId || !env.CRON_SECRET) throw new Error("Analytics scheduler is not configured");
     const origin = new URL(env.ANALYTICS_ORIGIN);
     if (origin.protocol !== "https:") throw new Error("Analytics origin must use HTTPS");
     const url = new URL("/api/cron/analytics-refresh", origin);
     const failures: string[] = [];
-    const deadline = Date.now() + 13 * 60_000;
+    const deadline = Date.now() + (dashboard ? 8 : 13) * 60_000;
+    const time = new Date(event.scheduledTime ?? Date.now());
+    // The D8 benchmark only contains complete days. Refresh before its six-hour expiry.
+    const jobs = dashboard ? dashboardJobs.filter(job => job.kind !== "reel-benchmarks"
+      || (time.getUTCMinutes() === 2 && time.getUTCHours() % 4 === 0)) : analyticsRefreshJobs(appId);
     // Sequential requests avoid flooding the analytics providers. Each app refreshes
     // twice an hour, staggered so their expensive query batches rarely overlap.
-    for (const job of analyticsRefreshJobs(appId)) {
+    for (const job of jobs) {
       try {
         const remaining = deadline - Date.now();
         if (remaining <= 0) throw new Error("Schedule exceeded its time budget");

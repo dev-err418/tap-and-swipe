@@ -32,3 +32,21 @@ test("Worker refreshes each Poky job without following redirects or forwarding c
   assert.equal(requests.length, 7);
   assert.equal(new Set(requests.map((r) => r.body)).size, 7);
 });
+
+test("the dashboard refreshes independently every ten minutes and prewarms D8 every four hours", async t => {
+  const jobs: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    assert.equal(init.redirect, "manual");
+    jobs.push(JSON.parse(String(init.body)).kind);
+    return new Response("{}");
+  });
+  t.mock.method(console, "log", () => {});
+  const run = (time: string) => worker.scheduled({
+    cron: "2,12,22,32,42,52 * * * *", scheduledTime: Date.parse("2026-12-17T" + time + "Z"),
+  }, { ANALYTICS_ORIGIN: "https://example.com", CRON_SECRET: "test-only" });
+  await run("12:02");
+  await run("12:12");
+  await run("13:02");
+  const regular = ["meta-history", "lab-ios", "lab-android"];
+  assert.deepEqual(jobs, [...regular, "reel-benchmarks", ...regular, ...regular]);
+});
