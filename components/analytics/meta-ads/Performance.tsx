@@ -238,12 +238,6 @@ export function Breakdown({ data, daily = false, settled }: { data: Report; dail
   }
   return (
     <Card className="pp-frame pp-register gap-0 py-0">
-      <div className="pp-controls">
-        <h2>
-          <b>{title}</b>
-        </h2>
-        <span className="pp-meta">{data.range}</span>
-      </div>
       {!daily && !settled && <Warnings data={data} />}
       {!data.markets.length ? (
         <div className="pp-list">
@@ -263,6 +257,7 @@ export function Breakdown({ data, daily = false, settled }: { data: Report; dail
                   }
                 >
                   {daily ? "Install day" : "Country"}
+                  <span className="ads-range">{data.range}</span>
                 </TableHead>
                 {fields.map((field) => {
                   const dir = sort?.field === field ? (sort.desc ? "descending" : "ascending") : undefined;
@@ -383,20 +378,12 @@ export function Calendar({ data }: { data: Report }) {
     hi = Math.max(...values);
   return (
     <Card className="pp-frame pp-register gap-0 py-0">
-      <div className="pp-controls">
-        <h2
-          title={
-            data.range +
-            " · White marks the highest ROAS. Select Last 28 days incl. today for the same markets in the tables."
-          }
-        >
-          <b>Daily ROAS</b>
-        </h2>
-        <span className="pp-meta">
-          <Clock3 size={13} /> In progress
-        </span>
-      </div>
-      <div className="ads-calendar">
+      <div
+        className="ads-calendar"
+        role="group"
+        aria-label="Daily ROAS"
+        title={data.range + " · White marks the highest ROAS. Clocks mark dates still collecting proceeds."}
+      >
         <span title="Total net proceeds divided by total spend for the seven dates in each row.">Week avg</span>
         {data.daily.slice(0, 7).map((d) => (
           <span key={d.id}>{weekday.format(Date.parse(d.id))}</span>

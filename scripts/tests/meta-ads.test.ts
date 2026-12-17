@@ -189,13 +189,19 @@ test("Meta ads shares the Product pulse cards and result tables without the manu
   const ready = renderToStaticMarkup(
     createElement(AdsReport, { snapshot: sample(), period: "mature", platform: "" }),
   );
+  assert.match(loading, /class="pp-caption">Ad spend, blended returns, and paid retention/);
   for (const html of [loading, ready]) {
+    assert.doesNotMatch(html, />(By country|Daily breakdown|Daily ROAS)</);
+    assert.equal(html.match(/class="pp-controls"/g)?.length, 1);
     assert.match(html, /pp-frame pp-overview/);
     assert.equal(html.match(/\bpp-card /g)?.length, 4);
     assert.equal(html.match(/class="pp-chart /g)?.length, 4);
     assert.doesNotMatch(html, /Updated |Refresh|How Metrics Work/);
   }
   assert.equal(ready.match(/data-slot="table"/g)?.length, 2);
+  assert.match(ready, /aria-label="By country"/);
+  assert.match(ready, /aria-label="Daily breakdown"/);
+  assert.match(ready, /aria-label="Daily ROAS"/);
   assert.match(ready, /pp-results ads-results/);
   assert.match(ready, /pp-lift ads-return/);
 });

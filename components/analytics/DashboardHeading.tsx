@@ -1,16 +1,17 @@
 import { DashboardTools } from "./DashboardTools";
 
-export function DashboardHeading({tool}: {tool: "product" | "content" | "meta-ads"}) {
+const headings = {
+  product: { id: "product-pulse", title: "Product pulse", caption: "Experiments we get ready, launch and analyze." },
+  content: { id: "content-studio", title: "Content studio", caption: null },
+  "meta-ads": { id: "meta-ads", title: "Meta ads", caption: "Ad spend, blended returns, and paid retention." },
+};
+
+export function DashboardHeading({tool}: {tool: keyof typeof headings}) {
+  const { id, title, caption } = headings[tool];
   return <header className="pp-heading">
     <div>
-      {tool !== "product"
-        ? <h1 id={tool === "content" ? "content-studio" : "meta-ads"} className="scroll-mt-6" tabIndex={-1}>
-          {tool === "content" ? "Content studio" : "Meta ads"}
-        </h1>
-        : <>
-          <h1 id="product-pulse" className="scroll-mt-6" tabIndex={-1}>Product pulse</h1>
-          <p className="pp-caption">Experiments we get ready, launch and analyze.</p>
-        </>}
+      <h1 id={id} className="scroll-mt-6" tabIndex={-1}>{title}</h1>
+      {caption && <p className="pp-caption">{caption}</p>}
     </div>
     <DashboardTools current={tool}/>
   </header>;

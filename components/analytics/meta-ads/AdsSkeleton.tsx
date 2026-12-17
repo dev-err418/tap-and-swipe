@@ -34,14 +34,10 @@ export function AdsSkeleton({ controls }: { controls?: React.ReactNode }) {
           ))}
         </div>
       </div>
-      {["By country", "Daily ROAS", "Daily breakdown"].map((label, i) => (
-        <Card key={label} aria-hidden="true" className="pp-frame pp-register gap-0 py-0">
-          <div className="pp-controls">
-            <b>{label}</b>
-            <Skeleton className="pp-meta h-4 w-24" />
-          </div>
+      {[4, 5, 8].map((rows) => (
+        <Card key={rows} aria-hidden="true" className="pp-frame pp-register gap-0 py-0">
           <div className="pp-list space-y-3">
-            {Array.from({ length: [4, 5, 8][i] }, (_, j) => (
+            {Array.from({ length: rows }, (_, j) => (
               <Skeleton key={j} className="h-7" />
             ))}
           </div>
