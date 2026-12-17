@@ -7,7 +7,7 @@ export const metadata = {
   description: "Versy Content studio",
   robots: { index: false, follow: false },
   alternates: { canonical: "https://analytics.versyapp.com/content" },
-  openGraph: null, twitter: null, manifest: null, icons: { icon: "data:," },
+  openGraph: null, twitter: null, manifest: null, icons: { icon: "/community-icons/versy.png", apple: "/community-icons/versy.png" },
 };
 export const dynamic = "force-dynamic";
 

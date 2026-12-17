@@ -6,7 +6,7 @@ import { labRuns } from "@/lib/versy-lab";
 export const metadata = {
   title: {absolute:"Versy · Product pulse"}, description:"Versy experiment dashboard",
   robots:{index:false,follow:false}, alternates:{canonical:"https://analytics.versyapp.com/"},
-  openGraph:null, twitter:null, manifest:null, icons:{icon:"data:,"},
+  openGraph:null, twitter:null, manifest:null, icons:{icon:"/community-icons/versy.png",apple:"/community-icons/versy.png"},
 };
 export const dynamic = "force-dynamic";
 

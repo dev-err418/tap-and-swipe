@@ -1,5 +1,6 @@
 const site = "https://analytics.versyapp.com";
 const origin = "https://tap-and-swipe.com";
+const icon = "/community-icons/versy.png";
 const privateHeaders = {
   "Cache-Control":"private, no-store", "X-Robots-Tag":"noindex, nofollow, noarchive",
   "X-Content-Type-Options":"nosniff", "Referrer-Policy":"no-referrer",
@@ -20,6 +21,8 @@ function signIn(error: string | null, platform: string, content: boolean) {
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <title>Versy · Sign in</title>
+    <link rel="icon" type="image/png" href="${icon}">
+    <link rel="apple-touch-icon" href="${icon}">
     <style>
       :root {
         color-scheme: light dark;
@@ -53,7 +56,7 @@ function signIn(error: string | null, platform: string, content: boolean) {
   </body>
 </html>`, {
     headers:{...privateHeaders,"Content-Type":"text/html; charset=utf-8",
-      "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"},
+      "Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"},
   });
 }
 
@@ -74,17 +77,18 @@ const gateway = {
       return signIn(searchParams.get("error"), platform, content || (pathname === "/login" && searchParams.get("tool") === "content"));
     }
     if (pathname === "/analytics") return Response.redirect(site + "/" + (platform ? "?platform="+platform : ""),302);
-    const asset = /^\/_next\/static\/[\w./~-]+$/.test(pathname);
+    const favicon = pathname === icon || pathname === "/favicon.ico";
+    const asset = favicon || /^\/_next\/static\/[\w./~-]+$/.test(pathname);
     const report = pathname === "/api/analytics/versy-lab";
     const login = pathname === "/api/auth/discord";
     const callback = pathname === "/api/auth/discord/callback";
     if (!asset && !dashboard && !content && !report && !login && !callback) return failure(404);
     if (report && !session) return failure(401);
     const target = new URL(origin);
-    target.pathname = dashboard ? "/analytics" : login ? "/api/versy-pulse/login"
+    target.pathname = favicon ? icon : dashboard ? "/analytics" : login ? "/api/versy-pulse/login"
       : callback ? "/api/versy-pulse/callback" : pathname;
     if (login && searchParams.get("tool") === "content") target.searchParams.set("tool","content");
-    else if (platform && !content) target.searchParams.set("platform",platform);
+    else if (platform && !content && !asset) target.searchParams.set("platform",platform);
     for (const key of callback ? ["code","state","error","iss"] : report ? ["source"] : []) {
       if (searchParams.has(key)) target.searchParams.set(key,searchParams.get(key)!);
     }

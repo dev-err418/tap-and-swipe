@@ -10,6 +10,8 @@ test("the public gateway isolates the dashboard, assets, session and report endp
   const login = await request("/");
   const html = await login.text();
   assert.match(html,/Continue with Discord/);
+  assert.ok(html.includes('rel="icon" type="image/png" href="/community-icons/versy.png"'));
+  assert.ok(login.headers.get("content-security-policy")?.includes("img-src 'self'"));
   assert.match(html,/color-scheme: light dark/);
   assert.equal(html.match(/<a /g)?.length,1);
   assert.doesNotMatch(html,/<h1|<p |<script|box-shadow|Product pulse/);
@@ -25,6 +27,24 @@ test("the public gateway isolates the dashboard, assets, session and report endp
   assert.equal((await request("/api/auth/discord","POST")).status,404);
   assert.equal((await worker.fetch(new Request("https://example.com/"),{PULSE_KEY:"test"})).status,404);
   assert.equal(auth.fromPulse(new Headers({"x-versy-pulse":"wrong"})),false);
+});
+
+test("only the Versy icon is public and the asset request never forwards cookies or gateway credentials", async t => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url:URL, init:RequestInit) => {
+    calls++;
+    assert.equal(url.href, "https://tap-and-swipe.com/community-icons/versy.png");
+    assert.deepEqual(init.headers, {});
+    return new Response("icon", {headers:{"Content-Type":"image/png"}});
+  });
+  const request = (path:string) => worker.fetch(new Request(auth.pulseOrigin+path,{
+    headers:{cookie:auth.pulseSession+"=test"},
+  }),{PULSE_KEY:"test"});
+  for (const path of ["/community-icons/versy.png", "/favicon.ico?platform=ios"]) {
+    assert.equal((await request(path)).headers.get("content-type"),"image/png");
+  }
+  assert.equal((await request("/community-icons/other.png")).status,404);
+  assert.equal(calls,2);
 });
 
 test("Content studio forwards only its page and allowlisted login destination", async t => {
