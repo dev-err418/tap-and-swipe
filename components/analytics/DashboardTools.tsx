@@ -8,6 +8,7 @@ import { Kbd } from "@/components/ui/kbd";
 
 const tools = [
   { id: "product", label: "Product pulse", href: process.env.NODE_ENV === "development" ? "/analytics" : "/", anchor: "#product-pulse" },
+  { id: "meta-ads", label: "Meta ads", href: "/meta-ads", anchor: "#meta-ads" },
   { id: "content", label: "Content studio", href: "/content", anchor: "#content-studio" },
 ] as const;
 

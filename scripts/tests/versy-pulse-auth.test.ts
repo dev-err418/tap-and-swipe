@@ -17,6 +17,9 @@ test("the public gateway isolates the dashboard, assets, session and report endp
   assert.doesNotMatch(html,/<h1|<p |<script|box-shadow|Product pulse/);
   assert.match(await (await request("/?platform=ios")).text(),/href="\/api\/auth\/discord\?platform=ios"/);
   assert.match(await (await request("/content")).text(),/href="\/api\/auth\/discord\?tool=content"/);
+  assert.ok((await (await request("/meta-ads")).text()).includes('href="/api/auth/discord?tool=meta-ads"'));
+  assert.equal((await request("/api/analytics/meta-ads")).status,401);
+  assert.equal((await request("/meta-ads/edit")).status,404);
   const retry = await (await request("/login?tool=content&error=denied")).text();
   assert.match(retry,/doesn’t have access/);
   assert.match(retry,/discord\?tool=content/);
@@ -47,7 +50,7 @@ test("only the Versy icon is public and the asset request never forwards cookies
   assert.equal(calls,2);
 });
 
-test("Content studio forwards only its page and allowlisted login destination", async t => {
+test("Dashboard tools forward only allowlisted paths and parameters", async t => {
   const destinations: string[] = [];
   t.mock.method(globalThis, "fetch", async (url:URL) => {
     destinations.push(url.href);
@@ -56,10 +59,16 @@ test("Content studio forwards only its page and allowlisted login destination", 
   const request = (path:string) => worker.fetch(new Request(auth.pulseOrigin+path,{
     headers:{cookie:auth.pulseSession+"=test"},
   }),{PULSE_KEY:"test"});
+  await request("/meta-ads?next=/other");
+  await request("/api/analytics/meta-ads?refresh=1&source=sql");
+  await request("/api/auth/discord?tool=meta-ads");
   await request("/content?next=/other");
   await request("/api/auth/discord?tool=content");
   await request("/api/auth/discord?tool=https://example.com");
   assert.deepEqual(destinations,[
+    "https://tap-and-swipe.com/meta-ads",
+    "https://tap-and-swipe.com/api/analytics/meta-ads?refresh=1",
+    "https://tap-and-swipe.com/api/versy-pulse/login?tool=meta-ads",
     "https://tap-and-swipe.com/content",
     "https://tap-and-swipe.com/api/versy-pulse/login?tool=content",
     "https://tap-and-swipe.com/api/versy-pulse/login",
@@ -100,7 +109,7 @@ test("Discord verifies browser state, isolates token audiences, and grants only 
   assert.equal(await scoped.readPulseToken("session",session.value),"owner");
   assert.equal(await scoped.readPulseToken("state",session.value),null);
 
-  for (const [tool, path] of [["content","/content"],["https://example.com","/"]]) {
+  for (const [tool, path] of [["meta-ads","/meta-ads"],["content","/content"],["https://example.com","/"]]) {
     const start = await call("login","?tool="+tool);
     const token = new URL(start.headers.get("location")!).searchParams.get("state")!;
     const response = await call("callback","?code=test&state="+token,auth.pulseState+"="+token);

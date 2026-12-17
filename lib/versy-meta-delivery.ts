@@ -10,7 +10,7 @@ export type MetaDelivery = { totals: Delivery[]; markets: Delivery[]; metaThroug
 export type AdSetDelivery = { rows: { id: string; day: string; spend: number }[]; metaThrough: string; stale?: boolean };
 export const shift = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
 
-export async function fetchDelivery(since: string, today: string) {
+export async function loadCampaignDelivery(since: string, today: string) {
   const token = process.env.META_ACCESS_TOKEN?.trim();
   const load = async (byCountry: boolean) => {
     if (!token) throw new Error("AppSprint Meta token unavailable");
@@ -29,7 +29,7 @@ export async function fetchDelivery(since: string, today: string) {
       for (const r of page.data) {
         if (!/\bversy\b/i.test(r.campaign_name)) continue;
         if (r.account_currency !== "EUR" || !r.campaign_id || !/^\d{4}-\d{2}-\d{2}$/.test(r.date_start)
-          || r.date_start < since || r.date_start > today || r.spend == null || r.spend === "" || !Number.isFinite(Number(r.spend))) throw new Error("Invalid Meta delivery");
+          || r.date_start < since || r.date_start > today || r.spend == null || r.spend === "" || !Number.isFinite(Number(r.spend)) || Number(r.spend)<0) throw new Error("Invalid Meta delivery");
         const rowKey = `${r.date_start}:${r.campaign_id}:${r.country ?? ""}`;
         if (seenRows.has(rowKey)) throw new Error("Duplicate Meta delivery");
         seenRows.add(rowKey);
@@ -44,11 +44,13 @@ export async function fetchDelivery(since: string, today: string) {
       seenCursors.add(after);
     }
   };
+  const [totals, markets] = await Promise.all([load(false), load(true)]);
+  return { totals, markets, metaThrough: today, verifiedAt: Date.now() };
+}
+
+export async function fetchDelivery(since: string, today: string) {
   // A stable key lets a failed refresh retain verified days across midnight.
-  return analyticsSnapshot("versy-eur-meta-delivery-v1", async () => {
-    const [totals, markets] = await Promise.all([load(false), load(true)]);
-    return { totals, markets, metaThrough: today, verifiedAt: Date.now() };
-  }, { maxAgeMs: 300000 });
+  return analyticsSnapshot("versy-eur-meta-delivery-v1", () => loadCampaignDelivery(since, today), { maxAgeMs: 300000 });
 }
 
 export async function fetchTrackedAdSetDelivery(since: string, today: string) {

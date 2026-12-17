@@ -15,7 +15,8 @@ export async function GET(request: NextRequest, {params}: {params: Promise<{acti
     if (!clientId || !process.env.DISCORD_CLIENT_SECRET || !process.env.ADMIN_DISCORD_ID || !process.env.SESSION_SECRET)
       return new NextResponse(null,{status:503});
     const platform = ["ios","android"].find(p=>p===query.get("platform")) ?? "all";
-    const state = await pulseToken("state", query.get("tool") === "content" ? "content" : platform);
+    const tool = query.get("tool");
+    const state = await pulseToken("state", tool === "content" || tool === "meta-ads" ? tool : platform);
     const search = new URLSearchParams({ client_id:clientId, redirect_uri:pulseCallback,
       response_type:"code", scope:"identify", state });
     const res = NextResponse.redirect("https://discord.com/oauth2/authorize?"+search);
@@ -31,14 +32,15 @@ export async function GET(request: NextRequest, {params}: {params: Promise<{acti
   const code = query.get("code");
   const state = request.cookies.get(pulseState)?.value;
   const destination = state && state === query.get("state") ? await readPulseToken("state",state) : null;
-  const retry = (error: string) => finish("/login?error=" + error + (destination === "content" ? "&tool=content" : ""));
+  const tool = destination === "content" || destination === "meta-ads" ? destination : null;
+  const retry = (error: string) => finish("/login?error=" + error + (tool ? "&tool="+tool : ""));
   if (!destination || !code || query.has("error") || (query.has("iss") && query.get("iss") !== "https://discord.com"))
     return retry("expired");
   try {
     const {access_token} = await exchangeCode(code,pulseCallback);
     const user = await getUser(access_token);
     if (!pulseAccess(user.id)) return retry("denied");
-    const res = finish(destination === "content" ? "/content" :
+    const res = finish(tool ? "/"+tool :
       destination === "ios" || destination === "android" ? "/?platform="+destination : "/");
     res.cookies.set(pulseSession,await pulseToken("session",user.id),{...pulseCookie,maxAge:604800});
     return res;
