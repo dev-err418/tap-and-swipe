@@ -6,6 +6,7 @@ import {
   hour,
   minute,
   trackingWindow,
+  isTracking,
   readyToShare,
   type Reel,
   type Studio,
@@ -98,17 +99,17 @@ async function run() {
     );
     const identity = await profile(connection);
     if (command !== "verify-account") {
-      const collect = async (windowMs: number) => {
+      const collect = async () => {
         const studio: Studio = await send("list");
         if (studio.enabled || studio.accounts.length) throw Error("Use sync for a connected Worker.");
         const last24h = [];
         const skipped = [];
         let refreshed = 0;
-        const posts = await counters(connection, Date.now() - windowMs);
+        const posts = await counters(connection, Date.now() - trackingWindow);
         const sampled = Date.now();
         for (const post of posts) {
           const published = Date.parse(post.timestamp);
-          if (published < Date.now() - 30 * 24 * hour) continue;
+          if (!isTracking(published, sampled)) continue;
           const code = new URL(post.permalink).pathname.match(/\/reels?\/([a-zA-Z0-9_-]+)\/?$/)?.[1];
           if (!code) throw Error("Unexpected Instagram Reel URL.");
           let views: number;
@@ -142,7 +143,7 @@ async function run() {
         return { ...identity, sampled, refreshed, last24h, skipped };
       };
       if (command === "refresh") {
-        const result = await collect(30 * 24 * hour);
+        const result = await collect();
         if (result.skipped.length) process.exitCode = 1;
         return result;
       }
@@ -150,7 +151,6 @@ async function run() {
       const { readInstalls } = await import("../lib/versy-content/installs");
       let lastReport = -Infinity;
       let failures = 0;
-      let previousHour = -1;
       for (;;) {
         if (Date.now() - lastReport >= 15 * minute) {
           lastReport = Date.now();
@@ -159,9 +159,7 @@ async function run() {
             .catch(() => console.error("Superwall minute report unavailable"));
         }
         try {
-          const bucket = Math.floor(Date.now() / hour);
-          const result = await collect(bucket === previousHour ? trackingWindow : 30 * 24 * hour);
-          previousHour = bucket;
+          const result = await collect();
           failures = 0;
           console.log(
             new Date(result.sampled).toISOString(),
@@ -184,7 +182,7 @@ async function run() {
       }
     }
     const posts = await recent(connection);
-    const last = posts[0];
+    const last = posts.find((p) => isTracking(Date.parse(p.timestamp), Date.now()));
     const views = last ? await insights(connection, last.id) : null;
     return { ...identity, recent: posts.length, latestReel: last?.permalink, views, verified: "read only" };
   }

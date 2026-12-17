@@ -1,3 +1,4 @@
+import { trackedAccounts } from "../../lib/versy-content/markets";
 import { observations, type Frame, type RadarReel } from "../../lib/versy-content/frames";
 import type { D1Database, DurableObjectState, R2Bucket } from "@cloudflare/workers-types";
 import { z } from "zod";
@@ -5,6 +6,7 @@ import {
   hour,
   minute,
   trackingWindow,
+  isTracking,
   activeTrial,
   trialTarget,
   inWindow,
@@ -195,12 +197,19 @@ export class StudioQueue {
           views: z.number().int().nonnegative(),
           permalink: z
             .string()
-            .regex(/^https:\/\/www\.instagram\.com\/versy\.bible\.app\/reel\/[a-zA-Z0-9_-]+\/?$/),
+            .regex(/^https:\/\/www\.instagram\.com\/[a-z0-9._]+\/reel\/[a-zA-Z0-9_-]+\/?$/),
         })
         .parse(input);
+      const owner = trackedAccounts.find((a) => a.handle === new URL(row.permalink).pathname.split("/")[1]);
+      if (!owner) throw new Invalid("Unregistered Instagram handle.");
       if (row.published > row.sampled || row.sampled > Date.now())
         throw new Invalid("Invalid archive dates.");
       const old = this.reels().find((r) => shortcode(r.permalink) === shortcode(row.permalink));
+      if (
+        old &&
+        (old.handle !== owner.handle || old.country !== owner.country || old.language !== owner.language)
+      )
+        throw new Invalid("Archive market mismatch.");
       if (old?.media) return old;
       if (readings.some((p) => row.published + p.ageMinutes * 60000 > row.sampled))
         throw new Invalid("Invalid view timestamps.");
@@ -240,9 +249,9 @@ export class StudioQueue {
         asset: "",
         created: row.published,
         state: "published",
-        language: "fr",
-        country: "FR",
-        handle: "versy.bible.app",
+        language: owner.language,
+        country: owner.country,
+        handle: owner.handle,
       });
     }
     if (name === "draft") {
@@ -466,9 +475,7 @@ export class StudioQueue {
     for (const c of this.connections()) {
       try {
         const account = sample && new Date().getUTCMinutes() !== 0 ? null : await this.refresh(c);
-        const posts = sample
-          ? await ig.counters(c, Date.now() - (account ? 30 * 24 * hour : trackingWindow))
-          : await ig.recent(c);
+        const posts = sample ? await ig.counters(c, Date.now() - trackingWindow) : await ig.recent(c);
         for (const p of posts) {
           if ("views" in p && typeof p.views === "number") batch.set(p.id, p.views);
           const old = this.reels().find(
@@ -518,9 +525,8 @@ export class StudioQueue {
     const now = Date.now();
     const due = this.reels()
       .filter((r) => {
-        if (!r.media || !r.published || r.published <= now - 30 * 24 * hour) return false;
-        const interval = now - r.published < trackingWindow ? minute : hour;
-        return Math.floor((r.attempted ?? 0) / interval) < Math.floor(now / interval);
+        if (!r.media || !r.published || !isTracking(r.published, now)) return false;
+        return Math.floor((r.attempted ?? 0) / minute) < Math.floor(now / minute);
       })
       .sort((a, b) => (a.attempted ?? 0) - (b.attempted ?? 0));
     // The expanded media response covers all pages. Bound extra calls for
@@ -534,6 +540,7 @@ export class StudioQueue {
         const current = this.get(r.id);
         if (!current) continue;
         const sampled = Date.now();
+        if (!isTracking(r.published!, sampled)) continue;
         this.db.exec("INSERT OR REPLACE INTO observations VALUES(?,?,?)", r.id, sampled, views);
         // Qualification never implies Instagram actually changed distribution.
         const qualified =
@@ -556,10 +563,10 @@ export class StudioQueue {
       .all<Frame>();
     if (!frames.length) return;
     const { results: reels } = await radar
-      .prepare("SELECT id,code,published,title FROM reels")
+      .prepare("SELECT id,code,published,title,account FROM reels")
       .all<RadarReel>();
     for (const row of observations(reels, frames)) await this.action("archive", row);
-    this.save("radar", { id: "fr", minute: frames.at(-1)!.minute });
+    this.save("radar", { id: "accounts", minute: frames.at(-1)!.minute });
   }
 
   private async tick() {

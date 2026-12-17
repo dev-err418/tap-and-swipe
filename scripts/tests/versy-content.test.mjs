@@ -259,7 +259,7 @@ const minute = 60000;
 test("minute allocation shares one first open across concurrent videos and subtracts the background", () => {
   const start = 10 * 24 * hour,
     posted = start + 4 * 24 * hour;
-  const reels = ["A", "B"].map((id) => ({ id, country: "FR", published: posted }));
+  const reels = ["A", "B"].map((id) => ({ id, language: "fr", country: "FR", published: posted }));
   const history = reels.map(({ id }) => ({
     id,
     time: posted,
@@ -295,7 +295,7 @@ test("minute allocation shares one first open across concurrent videos and subtr
 });
 test("first 14 days exclude later readings, gaps and counter resets", () => {
   const posted = 4 * 24 * hour;
-  const reel = { id: "A", published: posted, country: "FR" };
+  const reel = { id: "A", published: posted, language: "fr", country: "FR" };
   const points = [5, 7, 9, 10].map((m, i) => ({
     id: "A",
     time: posted + m * minute,
@@ -577,7 +577,7 @@ test("minute sampling applies to direct Reels, stops at 14 days and retains comp
   await f.tick();
   f.clock += minute;
   await f.tick();
-  assert.equal((await f.api("history")).length, 5);
+  assert.equal((await f.api("history")).length, 4);
   assert.equal(f.attempts, 1);
 });
 
@@ -589,7 +589,9 @@ test("Live studio refreshes through D1 without an Instagram connection or publis
     { minute: 11, sampled: now - 60000, counters: '{"123":30}' },
     { minute: 12, sampled: now, counters: '{"123":40}' },
   ];
-  const reels = [{ id: "123", published: now - hour, title: "Test", code: "ig123" }];
+  const reels = [
+    { id: "123", account: "17841462956655740", published: now - hour, title: "Test", code: "ig123" },
+  ];
   f.env.RADAR = {
     prepare: (sql) => ({
       bind: (cursor) => ({ all: () => ({ results: frames.filter((p) => p.minute > cursor) }) }),
@@ -641,4 +643,60 @@ test("Download cards weight signed estimates by matched views and keep missing d
   assert.equal(cards[1].total, 3);
   assert.equal(cards[2].total, 0.06);
   assert.equal(radar(reels, "2026-12-14", "2026-12-16", "Week", "FR", scores).cards[2].bars[0].count, 0.06);
+});
+
+test("Only France contributes to French Reels and Spain to Spanish Reels, with separate baselines", () => {
+  const posted = 4 * 24 * hour,
+    end = posted + 90 * minute;
+  const reels = [
+    ["fr", "FR"],
+    ["es", "ES"],
+    ["fr", "CA"],
+    ["es", "MX"],
+    ["en", "FR"],
+    ["es", "FR"],
+    ["fr", "ES"],
+  ].map(([language, country]) => ({ id: language + country, language, country, published: posted }));
+  const history = reels.map(({ id }) => ({ id, time: posted, views: 1000, until: posted + 59 * minute }));
+  const counts = ["FR", "ES", "CA", "MX", "BE"].flatMap((country, i) =>
+    [0, 1].flatMap((d) =>
+      ["ios", "android"].map((platform) => ({
+        country,
+        stamp: (posted - d * 24 * hour) / 1000,
+        platform,
+        installs: (i + 1) * (d ? 3 : 2),
+        unknown: 0,
+      })),
+    ),
+  );
+  const report = { start: 0, end, coverage: [[0, end]], counts };
+  const out = impact(reels, history, report);
+  assert.equal(out.get("frFR").ios, 2);
+  assert.equal(out.get("frFR").android, 2);
+  assert.equal(out.get("esES").ios, 4);
+  assert.equal(out.get("esES").android, 4);
+  assert.ok(Math.abs(out.get("frFR").expectedIos - 0.375) < 1e-8);
+  assert.ok(Math.abs(out.get("esES").expectedIos - 0.75) < 1e-8);
+  for (const id of ["frCA", "esMX", "enFR", "esFR", "frES"]) assert.equal(out.get(id).minutes, 0);
+  const limited = impact(reels, history, {
+    ...report,
+    countryCoverage: { FR: [[0, end]], ES: [[posted, end]] },
+  });
+  assert.equal(limited.get("esES").minutes, 0);
+  assert.equal(limited.get("frFR").minutes, 60);
+});
+
+test("Adding a target country cannot reinterpret older France-only hours as zero installs", () => {
+  const { mergeMinutes } = require("../../lib/versy-content/coverage.ts");
+  const row = { stamp: 3600, platform: "ios", country: "FR", installs: 1, unknown: 1 };
+  const historic = mergeMinutes(undefined, { start: 0, end: 6 * hour, counts: [row] });
+  const next = mergeMinutes(historic, {
+    start: 4 * hour,
+    end: 10 * hour,
+    counts: [
+      { ...row, stamp: 18000 },
+      { ...row, stamp: 18000, country: "ES" },
+    ],
+  });
+  assert.deepEqual(next.countryCoverage, { FR: [[0, 10 * hour]], ES: [[4 * hour, 10 * hour]] });
 });

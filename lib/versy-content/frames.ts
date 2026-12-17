@@ -1,4 +1,6 @@
-export type RadarReel = { id: string; code: string; title: string; published: number };
+import { trackedAccounts } from "./markets";
+import { isTracking } from "./model";
+export type RadarReel = { account: string; id: string; code: string; title: string; published: number };
 export type Frame = { minute: number; sampled: number; counters: string };
 
 export function* observations(reels: RadarReel[], frames: Frame[]) {
@@ -10,15 +12,16 @@ export function* observations(reels: RadarReel[], frames: Frame[]) {
       byId.set(id, series);
     }
   }
-  for (const { id, code, title, published } of reels) {
-    const snapshots = byId.get(id);
-    if (!snapshots) continue;
+  for (const { id, code, title, published, account } of reels) {
+    const owner = trackedAccounts.find((a) => a.id === account);
+    const snapshots = byId.get(id)?.filter(([time]) => isTracking(published, time));
+    if (!owner || !snapshots?.length) continue;
     const [sampled, views] = snapshots.at(-1)!;
     yield {
       title,
       style: "Instagram",
       caption: title,
-      permalink: "https://www.instagram.com/versy.bible.app/reel/" + code + "/",
+      permalink: "https://www.instagram.com/" + owner.handle + "/reel/" + code + "/",
       published,
       sampled,
       views,

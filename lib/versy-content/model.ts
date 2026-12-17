@@ -52,6 +52,9 @@ export type Studio = { accounts: Account[]; sources: Source[]; reels: Reel[]; en
 export const hour = 3600000;
 export const minute = 60_000;
 export const trackingWindow = 14 * 24 * hour;
+export function isTracking(published: number, observed: number) {
+  return published <= observed && observed - published < trackingWindow;
+}
 export const trialTarget = 10000;
 export function activeTrial(r: Reel, now: number) {
   return (

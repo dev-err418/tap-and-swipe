@@ -1,3 +1,4 @@
+import { matchesMarket } from "../../lib/versy-content/markets";
 import { z } from "zod";
 import type { Account, Reel } from "../../lib/versy-content/model";
 
@@ -20,6 +21,8 @@ const account = z.object({
 export type Connection = z.infer<typeof account>;
 export function connections(raw?: string) {
   const accounts = z.array(account).parse(JSON.parse(raw || "[]"));
+  if (accounts.some((a) => !matchesMarket(a.language, a.country)))
+    throw Error("Unconfigured language or market");
   if (new Set(accounts.map((a) => a.id)).size !== accounts.length) throw Error("Duplicate Instagram account");
   return accounts;
 }
@@ -169,12 +172,12 @@ export async function counters(c: Connection, since: number) {
           fields:
             "id,media_product_type,permalink,caption,timestamp,is_shared_to_feed,insights.metric(views)",
           limit: "50",
-          since: String(Math.floor(since / 1000)),
+          since: String(Math.floor(since / 1000) + 1),
           ...(after ? { after } : {}),
         }),
       );
     for (const { insights, ...p } of response.data) {
-      if (p.media_product_type !== "REELS" || !(Date.parse(p.timestamp) >= since)) continue;
+      if (p.media_product_type !== "REELS" || !(Date.parse(p.timestamp) > since)) continue;
       const views = insights?.data.find((m) => m.name === "views")?.values[0]?.value;
       result.set(p.id, { ...p, views });
     }

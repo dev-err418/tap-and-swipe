@@ -8,6 +8,7 @@ import { activity, stages, type Entry } from "@/lib/versy-content/activity";
 import { references, readyToShare, type Studio } from "@/lib/versy-content/model";
 import { impact, type Result } from "@/lib/versy-content/impact";
 import { Group } from "./DashboardFilters";
+import { trackedAccounts } from "@/lib/versy-content/markets";
 import { scheduled } from "@/lib/versy-content/schedule";
 import { ConversionDetail } from "./ConversionDetail";
 import { StudioSchedule } from "./StudioSchedule";
@@ -122,8 +123,19 @@ export function ContentStudio({ today }: { today: string }) {
                     "@" + a.handle + " · " + a.zone + " · " + (a.error ?? number(a.followers) + " followers"),
                 )
                 .join(" / ")
-            : "@versy.bible.app · French · Europe/Paris · " +
-              (studio ? "Read-only tracking" : "Checking connection")}
+            : trackedAccounts
+                .map(
+                  (a) =>
+                    "@" +
+                    a.handle +
+                    " · " +
+                    a.country +
+                    " · " +
+                    a.zone +
+                    " · " +
+                    (studio ? "Read-only tracking" : "Checking connection"),
+                )
+                .join(" / ")}
         </p>
         <p>
           {studio && (data.enabled ? "Publishing on" : "Publishing off")} · 07:00–22:00 local time · Direct

@@ -16,6 +16,7 @@ const stored = z.object({
   end: z.number(),
   counts: z.array(count),
   coverage: z.array(z.tuple([z.number(), z.number()])),
+  countryCoverage: z.record(z.string(), z.array(z.tuple([z.number(), z.number()]))).optional(),
 });
 
 const mirrorFile = "versy-reel-radar-cloud.json";

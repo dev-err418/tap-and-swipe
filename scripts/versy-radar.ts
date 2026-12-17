@@ -24,7 +24,7 @@ async function pull(send: Send) {
     const end = (await cloudInstalls())?.end ?? 0;
     if (!Number.isSafeInteger(cursor) || !Number.isSafeInteger(end)) throw Error("Invalid mirror cursor");
     const sql = [
-      "SELECT id,code,published,title FROM reels",
+      "SELECT id,code,published,title,account FROM reels",
       "SELECT minute,sampled,counters FROM frames WHERE minute>" + cursor + " ORDER BY minute LIMIT 720",
       "SELECT start,end,counts FROM reports WHERE end>" + end + " ORDER BY slot",
       "SELECT source,attempted,status FROM health",

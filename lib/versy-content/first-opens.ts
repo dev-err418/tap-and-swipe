@@ -1,3 +1,4 @@
+import { trackedCountries } from "./markets";
 import { z } from "zod";
 import { hour } from "./model";
 
@@ -34,13 +35,16 @@ SELECT if(i.applicationId=51393,'ios','android') AS platform,
   toUInt32(countIf(lower(trim(src)) IN ('','organic') AND lower(trim(apple))!='true' AND empty(campaign))) AS installs,
   toUInt32(countIf(empty(trim(src)) AND lower(trim(apple))!='true' AND empty(campaign))) AS unknown
 FROM first_opens i LEFT JOIN attrs a ON toUInt64(i.applicationId)=a.applicationId AND i.uid=a.appUserId
-WHERE country='FR'
+WHERE country IN (${trackedCountries.map((country) => "'" + country + "'").join(",")})
 GROUP BY platform,stamp,country ORDER BY stamp LIMIT 50000 FORMAT JSON`;
 
 export const count = z.object({
   platform: z.enum(["ios", "android"]),
   stamp: z.number().int().multipleOf(60),
-  country: z.literal("FR"),
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .refine((c) => trackedCountries.includes(c)),
   installs: z.number().int().nonnegative(),
   unknown: z.number().int().nonnegative(),
 });

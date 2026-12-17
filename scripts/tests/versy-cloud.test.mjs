@@ -224,3 +224,28 @@ test("Cloudflare cron stores counters once per minute, keeps both platform aggre
   const owner = await studio.fetch(new Request(endpoint, { headers: { "x-studio-owner": "1" } }), { RADAR });
   assert.deepEqual(await owner.json(), report);
 });
+
+test("Even on the hourly tick the collector stops at 14 days and excludes an unconfigured handle", async (t) => {
+  const RADAR = fixture("reel-radar/schema.sql", t);
+  const now = Date.parse("2026-12-17T10:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  const boundary = now - 14 * 86400000;
+  RADAR.db.prepare("INSERT INTO reports(slot,start,end,counts) VALUES(1,?,?,?)").run(now - 1, now, "[]");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(init.method, "GET");
+    assert.equal(Number(new URL(url).searchParams.get("since")), boundary / 1000 + 1);
+    return Response.json({
+      data: [boundary - 1000, boundary, boundary + 1000, boundary + 2000].map((time, i) => ({
+        id: String(i),
+        media_product_type: "REELS",
+        timestamp: new Date(time).toISOString(),
+        permalink:
+          "https://www.instagram.com/" + (i === 3 ? "other" : "versy.bible.app") + "/reel/code" + i + "/",
+        insights: { data: [{ name: "views", values: [{ value: 100 + i }] }] },
+      })),
+    });
+  });
+  await collector.scheduled(null, { RADAR, INSTAGRAM_TOKEN: "test", SUPERWALL_KEY: "test" });
+  assert.deepEqual(JSON.parse(RADAR.db.prepare("SELECT counters FROM frames").get().counters), { 2: 102 });
+  assert.equal(RADAR.db.prepare("SELECT account FROM reels").get().account, "17841462956655740");
+});

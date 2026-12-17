@@ -1,3 +1,4 @@
+import { matchesMarket } from "./markets";
 import { hour, minute, trackingWindow, type Reel } from "./model";
 
 export type Reading = { id: string; time: number; views: number; until?: number };
@@ -5,6 +6,7 @@ export type Installs = {
   start: number;
   end: number;
   coverage: [number, number][];
+  countryCoverage?: Record<string, [number, number][]>;
   counts: {
     platform: "ios" | "android";
     stamp: number;
@@ -68,7 +70,8 @@ function market(report: Installs, country: string) {
     expectedIos = array(),
     expectedAndroid = array();
   const valid = new Uint8Array(length);
-  for (const [a, b] of report.coverage) valid.fill(1, index(a) - start, index(b) - start);
+  for (const [a, b] of report.countryCoverage ? (report.countryCoverage[country] ?? []) : report.coverage)
+    valid.fill(1, index(a) - start, index(b) - start);
   for (const c of report.counts) {
     if (c.country !== country) continue;
     const t = index(c.stamp * 1000) - start;
@@ -138,6 +141,7 @@ export function impact(reels: Reel[], history: Reading[], report?: Installs) {
       if (last >= 6 && age < 7) result.at6 ??= p.views;
       if (last >= 24 && age < 25) result.at24 ??= p.views;
     }
+    if (!matchesMarket(r.language, r.country)) continue;
     if (!countries.has(r.country)) countries.set(r.country, []);
     countries.get(r.country)!.push(r);
   }

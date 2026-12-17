@@ -1,9 +1,15 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { fetchFirstOpens } from "../../lib/versy-content/first-opens";
-import { hour, minute, trackingWindow } from "../../lib/versy-content/model";
+import { trackedAccounts } from "../../lib/versy-content/markets";
+import { hour, minute, trackingWindow, isTracking, type Account } from "../../lib/versy-content/model";
 
-type Env = { RADAR: D1Database; INSTAGRAM_TOKEN: string; SUPERWALL_KEY: string };
-const account = "17841462956655740";
+type Env = {
+  [name: `INSTAGRAM_TOKEN_${string}`]: string | undefined;
+  RADAR: D1Database;
+  INSTAGRAM_TOKEN: string;
+  SUPERWALL_KEY: string;
+};
+
 const day = 24 * hour;
 type Media = {
   id: string;
@@ -50,24 +56,26 @@ function failureCode(e: unknown) {
   return [name, category, point].filter(Boolean).join(" ");
 }
 
-async function instagram(env: Env, now: number) {
-  const full = Math.floor(now / minute) % 60 === 0;
-  const since = now - (full ? 30 * day : trackingWindow);
+async function instagram(env: Env, now: number, account: Account) {
+  const credential =
+    account.id === "17841462956655740" ? env.INSTAGRAM_TOKEN : env[`INSTAGRAM_TOKEN_${account.id}`];
+  if (!credential) throw Error("Missing collector secret");
+  const since = now - trackingWindow;
   const readings: Record<string, number> = {};
   const metadata = new Map<string, [string, number, string]>();
   let after = "";
   for (let page = 0; page < 10; page++) {
-    const url = new URL("https://graph.facebook.com/v27.0/" + account + "/media");
+    const url = new URL("https://graph.facebook.com/v27.0/" + account.id + "/media");
     url.searchParams.set(
       "fields",
       "id,media_product_type,permalink,caption,timestamp,insights.metric(views)",
     );
     url.searchParams.set("limit", "50");
-    url.searchParams.set("since", String(Math.floor(since / 1000)));
+    url.searchParams.set("since", String(Math.floor(since / 1000) + 1));
     if (after) url.searchParams.set("after", after);
     const response = await fetch(url, {
       method: "GET",
-      headers: { Authorization: "Bearer " + env.INSTAGRAM_TOKEN },
+      headers: { Authorization: "Bearer " + credential },
       signal: AbortSignal.timeout(18000),
       redirect: "manual",
     });
@@ -78,10 +86,12 @@ async function instagram(env: Env, now: number) {
     };
     for (const item of data) {
       const published = Date.parse(item.timestamp);
-      if (item.media_product_type !== "REELS" || !(published >= since && published <= Date.now())) continue;
-      const code = item.permalink.match(
-        /^https:\/\/(?:www\.)?instagram\.com\/(?:versy\.bible\.app\/)?reels?\/([\w-]+)\/?$/,
-      )?.[1];
+      if (item.media_product_type !== "REELS" || !isTracking(published, now)) continue;
+      const match = item.permalink.match(
+        /^https:\/\/(?:www\.)?instagram\.com\/(?:([a-zA-Z0-9._]+)\/)?reels?\/([\w-]+)\/?$/,
+      );
+      if (match?.[1] && match[1].toLowerCase() !== account.handle) continue;
+      const code = match?.[2];
       if (!code || !/^\d+$/.test(item.id)) continue;
       const title =
         item.caption
@@ -97,9 +107,14 @@ async function instagram(env: Env, now: number) {
     after = next;
   }
   const sampled = Date.now();
-  // One read and up to two writes per minute regardless of the number of Reels.
-  const known = await env.RADAR.prepare("SELECT id FROM reels WHERE published>=?")
-    .bind(since)
+  for (const [id, [, published]] of metadata) {
+    if (!isTracking(published, sampled)) {
+      metadata.delete(id);
+      delete readings[id];
+    }
+  }
+  const known = await env.RADAR.prepare("SELECT id FROM reels WHERE account=? AND published>?")
+    .bind(account.id, sampled - trackingWindow)
     .all<{ id: string }>();
   const missing = new Set(
     [...known.results.map((p) => p.id), ...metadata.keys()].filter((id) => readings[id] === undefined),
@@ -108,20 +123,16 @@ async function instagram(env: Env, now: number) {
   const batch = [...metadata]
     .filter(([id]) => !existing.has(id))
     .map(([id, [code, ts, title]]) =>
-      env.RADAR.prepare("INSERT OR IGNORE INTO reels(id,code,published,title) VALUES(?,?,?,?)").bind(
-        id,
-        code,
-        ts,
-        title,
-      ),
+      env.RADAR.prepare(
+        "INSERT OR IGNORE INTO reels(id,code,published,title,account) VALUES(?,?,?,?,?)",
+      ).bind(id, code, ts, title, account.id),
     );
   batch.push(
-    env.RADAR.prepare("INSERT OR IGNORE INTO frames(minute,sampled,counters,missing) VALUES(?,?,?,?)").bind(
-      Math.floor(sampled / minute),
-      sampled,
-      JSON.stringify(readings),
-      missing.size,
-    ),
+    env.RADAR.prepare(
+      `INSERT INTO frames(minute,sampled,counters,missing) VALUES(?,?,?,?)
+      ON CONFLICT(minute) DO UPDATE SET counters=json_patch(frames.counters,excluded.counters),
+      missing=frames.missing+excluded.missing`,
+    ).bind(Math.floor(sampled / minute), sampled, JSON.stringify(readings), missing.size),
   );
   await env.RADAR.batch(batch);
   return missing.size ? "partial" : "ok";
@@ -163,7 +174,11 @@ const collector = {
     if (!env.INSTAGRAM_TOKEN || !env.SUPERWALL_KEY) throw Error("Missing collector settings");
     const now = Date.now();
     const results = await Promise.allSettled([
-      collect(env, "instagram", () => instagram(env, now)),
+      ...trackedAccounts.map((account) =>
+        collect(env, account.id === "17841462956655740" ? "instagram" : "instagram-" + account.id, () =>
+          instagram(env, now, account),
+        ),
+      ),
       collect(env, "superwall", () => opens(env, now)),
     ]);
     if (Math.floor(now / minute) % 1440 === 0)

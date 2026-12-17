@@ -1,21 +1,14 @@
 import { day, iso } from "../product-pulse";
-import { localTime, type Account, type Reel, type Studio } from "./model";
+import { localTime, type Reel, type Studio } from "./model";
 
-// The offline dashboard can show the market without a Worker publishing credential.
-const frenchAccount: Account = {
-  id: "17841462956655740",
-  handle: "versy.bible.app",
-  zone: "Europe/Paris",
-  language: "fr",
-  country: "FR",
-};
+import { trackedAccounts } from "./markets";
 
 export function scheduled(r: Reel): r is Reel & { at: number } {
   return !!r.at && !r.published && ["queued", "processing", "publishing"].includes(r.state);
 }
 
 export function scheduleWeek(studio: Studio, now: number, scope = "All languages") {
-  const accounts = studio.accounts.length ? studio.accounts : [frenchAccount];
+  const accounts = studio.accounts.length ? studio.accounts : trackedAccounts;
   return accounts
     .filter((a) => scope === "All languages" || a.language.toUpperCase() === scope)
     .map((account) => {
