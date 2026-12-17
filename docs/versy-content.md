@@ -1,10 +1,12 @@
 # Versy Content studio
 
-The viewing surface is /content in Tap & Swipe. The agent runs the [content skill](../skills/versy-content/SKILL.md) and owns all changes. The browser only reads. It polls once a minute while visible. Use the existing owner login in production. [Product pulse](versy-lab.md) and Content studio share the period controls, bar chart and expandable register styling.
+Open [Content studio](https://analytics.versyapp.com/content) or [Reel radar](https://analytics.versyapp.com/reel-radar) with the owner passkey. Both open on This week with daily bars in Paris time. Switch dashboards from Tools. The agent runs the [content skill](../skills/versy-content/SKILL.md) and owns all changes. The browser only reads. It polls once a minute while visible. [Product pulse](versy-lab.md) and Content studio share the period controls, bar chart and expandable register styling.
+
+Use `VERSY_CONTENT_LIVE=1 npm run --silent studio -- list` for the shared archive. Use the same prefix for reference, draft and reporting commands. The private R2 bucket holds original and delivery videos. Instagram credentials stay in the separate read-only collector. The studio has no publishing account and its publish switch is off. Do not copy production data back over a draft or schedule a post without explicit authorization.
 
 ## Local workflow
 
-From ~/Dev/tap-and-swipe use Node 22.19 or newer, FFmpeg and ffprobe. Start `npm run studio:dev` on loopback port 8787. Reuse an existing Next dev server or start `npm run dev -- --hostname 127.0.0.1 --port 3277`. Visit http://127.0.0.1:3277/content. The local Worker uses persistent emulated SQLite and R2 under cloudflare/versy-content/.wrangler. Keep that folder between sessions. The local agent token rotates when the emulator starts. The emulator has no Instagram credentials and publishing stays off. Run `npm run --silent studio -- refresh` to import current account observations from this Mac. Production is a separate store. No implicit promotion of old drafts.
+From ~/Dev/tap-and-swipe use Node 22.19 or newer, FFmpeg and ffprobe. Start `npm run studio:dev` on loopback port 8787. Reuse an existing Next dev server or start `npm run dev -- --hostname 127.0.0.1 --port 3277`. Visit http://127.0.0.1:3277/content. The local Worker uses persistent emulated SQLite and R2 under cloudflare/versy-content/.wrangler. Keep that folder between sessions. The local agent token rotates when the emulator starts. The emulator has no Instagram credentials and publishing stays off. Run `npm run --silent studio -- pull` to import current observations from Cloudflare. Production is a separate store. No implicit promotion of old drafts.
 
 Run `npm run --silent studio -- list` to read source IDs, draft IDs and destinations. Use `npm run --silent studio -- source /path/to/source.json` with a canonical TikTok or Instagram URL, the date of the observation, integer view count, topic and what worked. Rechecking the same URL retains the original sourcing date. The December 3 capture includes this example.
 
@@ -41,11 +43,14 @@ Use `archive /path/to/archive.json` for dated French Instagram evidence. Supply 
 
 ## Agent operations
 
-Prefix each command with `npm run --silent studio --`. The default target is local. The current task authorizes local work only.
+Prefix shared commands with `VERSY_CONTENT_LIVE=1 npm run --silent studio --`. For local development, omit the variable. Use watch, refresh, pull and mirror only for local development.
 
 | Command | Behavior |
 | --- | --- |
 | list | Sources, original renders, variants, posts, queue, account health and publish switch |
+| pull | Import missing Cloudflare counter samples and aggregate first opens into the local dashboard. Requires authenticated Wrangler. |
+| mirror | Run pull once a minute while the local dashboard is open. Catch up on wake. |
+| watch | Local fallback for a collector outage only. Stop with Ctrl+C when Cloudflare resumes. |
 | refresh | Read @versy.bible.app from this Mac, import current views into the offline dashboard and show the last 24 hours with feed status |
 | sync | On a connected Worker, verify account identity and fetch Reels from the latest 50 Instagram media items |
 | preview REEL_ID ACCOUNT_ID [ISO] | Check live followers, language and next available slot without publishing |
@@ -57,21 +62,37 @@ Prefix each command with `npm run --silent studio --`. The default target is loc
 | promotions | List active trials observed at 10,000 views or more within 24 hours, with the original media ID, handle and deadline |
 | shared REEL_ID ISO | Record verified public graduation of a trial |
 | history | Read cumulative Reel view observations from the last 30 days |
-| impact | Match tracked views to eligible first opens using the local Superwall key. No individual identifiers leave the query |
+| impact | Match tracked views to eligible first opens using the same aggregate report as Reel radar. No individual identifiers leave the query |
 
 The first slot is the earliest processing time. Cron ticks once a minute. A serial SQLite Durable Object handles reservations, checks the live Instagram identity and follower count again, creates one container and polls for FINISHED. It rechecks the local time window and spacing before media_publish. Direct posts use up to 200 followers. Trial posts above 200 use MANUAL graduation. The policy is deliberately stricter at exactly 200 than [Instagram eligibility](https://srt.facebook.com/help/instagram/1013292530224018/). Unclassified recent posts conservatively reserve three hours. Manual posts absent from the media API cannot be detected. Processing that crosses closing time moves to the next valid slot. Instagram rejection never triggers a direct fallback. A durable publishing record protects against repeated calls after timeouts. Review blocks that account until reconciled.
 
 ## Share winning trials
 
-While connected, cron checks each known, unshared trial every five minutes during its first 24 elapsed hours, plus a final check in the last minute. A reading of 10,000 or more by the deadline records qualification once. Late views, unknown distribution and direct posts cannot qualify. Instagram only exposes [manual sharing in the app or its own performance-based automatic graduation](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media). Keep MANUAL. A flag is a request to verify and share the original Reel. No API attempt to republish is made.
+While connected, cron checks each known, unshared trial each minute during its first 24 elapsed hours. A reading of 10,000 or more by the deadline records qualification once. Late views, unknown distribution and direct posts cannot qualify. Instagram only exposes [manual sharing in the app or its own performance-based automatic graduation](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media). Keep MANUAL. A flag is a request to verify and share the original Reel. No API attempt to republish is made.
 
 Check promotions on each agent pass. Verify the account, original media, current trial status, age and views before sharing. Only use Instagram’s native Share to everyone when authorized and available. Do not duplicate the video. Log the confirmed share timestamp. A previously shared Reel or expired window leaves the action queue. Detection depends on Meta reporting the views before the deadline. The local emulator has no live account and no autonomous Instagram actions.
 
 ## Measurement
 
-The four cards chart unique sources by initial observation, original renders and variations by creation date, and posts by publication date. Reporting days and weeks use Paris time and Mondays. A published render still contributes its creation milestone. All shows it once. Queue includes all dates. Use the account’s IANA time zone for dispatch.
+[Reel radar](https://analytics.versyapp.com/reel-radar) groups latest cumulative views by publication date. A bar for Monday includes all recorded views for Reels posted on Monday, even when a viewer watched later. Totals and medians use each measured Reel once. Missing measurements stay separate from zero. The 10k+ filter uses lifetime counts. Ready to share uses confirmed active trials and the first 24 hours. Open a row for its observation history and matching first opens. Dotted segments span gaps longer than two hours.
 
-The hourly sync collects cumulative views on Reels up to 30 days old. The first reading during hours 6–7 and 24–25 supplies each checkpoint. A late import cannot recover missed checkpoints. Hourly view differences require both boundary samples within ten minutes, no counter resets, and coverage of the tracked Reels. Match complete UTC hours from the latest 166 hours of Superwall first_seen by install country and platform. Exclude known paid sources, campaign IDs and Apple Search Ads. Unattributed installs may include paid traffic. A market-hour needs 500 tracked views and one Reel with at least 60% of the views. Assign that context once. Show first opens per 10,000 total tracked views in the qualifying hours. Market is a target country, not the viewer’s proven location. The rate is a comparison proxy. No person-level link or causal conversion is established. Review boosts, public graduation, store experiments and missing posts before interpreting it.
+Content studio charts Sourcing, Scheduled, Iteration and Published. Scheduled counts pending slots by posting date in the account time zone. The calendar week starts Monday and includes upcoming slots through Sunday. Next 7 days starts today in each account’s time zone, independent of the graph period. It includes queued, processing and publishing videos. Review holds, drafts, cancelled and published posts are excluded. The account row expands to show times and titles when populated. Original drafts remain in All. The Queue filter spans all dates.
+
+### Minute collection
+
+Cloudflare runs the scheduled-only Worker in `cloudflare/reel-radar` for @versy.bible.app. It reads Meta counters every minute for the first 14 days after each publication, including trials and public posts. It samples older posts through day 30 hourly and checks Superwall about every 15 minutes. The worker has no public URL, publishing code, content queue or R2 binding. Store INSTAGRAM_TOKEN and SUPERWALL_KEY only as Worker secrets. Update the Instagram secret separately when renewing the Mac credential. Check each source in the private D1 health table after rotation. A partial Instagram result means one or more measured Reels were missing counters. The stored times are observation times. Meta can delay updates.
+
+D1 keeps 60 days of minute counters and 38 days of overlapping aggregate reports. The deployed studio imports missing minutes from D1 automatically. For a local preview, run one `npm run --silent studio -- mirror` alongside studio:dev to update this Mac. The mirror reads D1 via Wrangler and records its minute cursor only after local import. It can stop or sleep without interrupting collection. Leave VERSY_CONTENT_LIVE unset. Use pull for a one-time catch-up. Do not copy tokens to the emulator. Network outages, missed API polls and time before collection started leave gaps.
+
+Use `history` for timestamped raw observations and `impact` for estimated first opens per Reel. The dashboard compresses flat runs of observed consecutive minutes. It never fills missed polls with zeroes. A reading in the hour beginning at age 6 or 24 hours provides the corresponding checkpoint. [Meta’s cumulative media insights](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights) can arrive late. Changes are newly reported views. Expand a Reel and open Minute readings to inspect new views beside same-minute iOS and Android totals in the target market.
+
+### Estimating first opens
+
+- France is the only market currently configured. Deduplicate Superwall first_seen by app and device inside each bounded raw query. Exclude sandbox, deleted, known paid, campaign-tagged and Apple Search Ads events. Keep unknown-source counts visible. Aggregate by platform and UTC minute. Leave a 15-minute reporting buffer and refresh about 166 hours of overlap to revise attribution. Preserve complete ranges locally for 38 days including baseline history. Cache files contain aggregate counts only.
+- Require adjacent view counters for all tracked Reels under 14 days in that market, complete install follow-up and at least three comparable prior days. Skip missing readings and counter resets. No retrospective minute counts are fabricated.
+- Estimate background traffic separately per platform from the same UTC hour on up to seven previous days. Each eligible minute of new views competes for first opens from that minute through minute 29. Allocate each first open and its expected background once in proportion to competing views. Include all Reels before applying display filters.
+- Divide weighted first opens above background by matched views. Display an exploratory estimate after at least 60 matched minutes and 500 matched views. These defaults and the 30-minute lag are modeling choices. Record negative residuals and show no lift for a nonpositive combined result. Both platform contributions use the same total views because device-level viewer data is unavailable.
+- First opens are a proxy for downloads. Unknown sources can include paid installs. Market, actual viewer geography, repeat views, unrelated traffic, other campaigns and delayed counters can all change the result. Do not claim person-level attribution or a causal conversion rate.
 
 ## Meta connection and future deployment
 
@@ -79,19 +100,19 @@ On December 17, 2026, the owner connected only @versy.bible.app (178414629566557
 
 To renew, use the app’s Instagram API setup with Unified Login and Generate token for the existing tester. Check the Versy portfolio and exact handle on the final review screen. Meta can preselect unrelated accounts. Rotate before the expected February 15, 2027 expiration and rerun the verification below. See [Meta’s Unified Login setup](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started). Additional destinations need explicit approval.
 
-For a local review, run `refresh` before reading the dashboard. It reads the latest 50 media items, samples Reels up to 30 days old and writes the actual observation times. The Worker receives no Instagram token. Check skipped URLs if the command exits nonzero. A true sharedToFeed value rules out a pending trial share. False or missing cannot establish that the post is a trial. Check Instagram directly. The local archive has no scheduled checks or automatic sharing.
+Use `refresh` for a single reading when the collector is stopped. It pages through media, samples Reels up to 30 days old and writes the observation times. The local queue receives no Instagram token. Check skipped URLs if the command exits nonzero. A true sharedToFeed value rules out a pending trial share. False or missing cannot establish that the post is a trial. Check Instagram directly. The local collector never publishes or shares content.
 
 Keep credentials separate from the ad token. `npm run studio -- verify-account` reads VERSY_INSTAGRAM_TOKEN or macOS Keychain service versy-instagram-fr, account codex. It discovers the assigned account ID using Unified Login. Supply a numeric account ID explicitly for legacy login. It checks the handle, followers, recent media and latest Reel views read-only. A missing Reel leaves insights unverified. Publishing needs a separately authorized end-to-end post. This check neither stores the token nor enables publishing.
 
-Only after a separate release decision, provision the private versy-content-private R2 bucket. Keep public R2 and workers.dev routes disabled. Deploy cloudflare/versy-content/wrangler.jsonc before binding the gateway. Configure these Worker secrets through Wrangler secret input, never in the browser, repository, chat or shell arguments.
+Use the private versy-content-private R2 bucket. Keep public R2 and workers.dev routes disabled. Deploy cloudflare/versy-content/wrangler.jsonc before binding the gateway. Use Wrangler secret input for sensitive values. Keep them out of the browser, repository, chat and shell arguments.
 
-- CONTENT_ACCOUNTS is a JSON array with one object. Fields are id as a numeric string, handle versy.bible.app, language fr, country FR, zone Europe/Paris and token. Rotate before expiry.
-- CONTENT_SIGNING_KEY is a separate random secret of at least 32 bytes.
+- CONTENT_ACCOUNTS is currently empty. Only after a separate publishing release, replace it with a secret JSON array with one object. Fields are id as a numeric string, handle versy.bible.app, language fr, country FR, zone Europe/Paris and token. Rotate before expiry.
+- CONTENT_SIGNING_KEY is unused. The gateway blocks pull URLs while publishing is off. A future release needs a separate random signing secret of at least 32 bytes and a reviewed gateway change.
 - CONTENT_AGENT_SHA256 is the lowercase hex SHA-256 digest of a random 64-character hex token in Keychain service versy-content, account codex. The agent sends that token only to analytics.versyapp.com with VERSY_CONTENT_LIVE=1. The token grants content operations only.
 - Leave CONTENT_PUBLISH unset or off until separately enabled. Use on only after validating identity, permission scopes, storage and queue.
 
-Release the Next owner check and dashboard, then cloudflare/versy-pulse/wrangler.jsonc. Verify that anonymous reads and browser writes fail, owner reads succeed, the agent can sync, and assets require authentication or a valid expiring signature. Check both Workers with Wrangler deploy --dry-run before deployment. Tests use Node 22.19+ and simulated Graph calls.
+Release the Next owner check and dashboard, then cloudflare/versy-pulse/wrangler.jsonc. Verify that anonymous reads and browser writes fail, owner reads succeed, the agent can read the archive, and assets require authentication. Check both Workers with Wrangler deploy --dry-run before deployment. Tests use Node 22.19+ and simulated Graph calls.
 
 ```sh
-node --import tsx --test scripts/tests/versy-content.test.mjs scripts/tests/versy-pulse-auth.test.ts scripts/tests/analytics-page.test.ts scripts/tests/versy-lab.test.ts
+node --import tsx --test scripts/tests/versy-cloud.test.mjs scripts/tests/versy-content.test.mjs scripts/tests/versy-pulse-auth.test.ts scripts/tests/analytics-page.test.ts scripts/tests/versy-lab.test.ts
 ```

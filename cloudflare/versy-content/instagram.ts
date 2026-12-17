@@ -28,13 +28,18 @@ export function publicAccount({ id, handle, language, country, zone }: Connectio
 }
 
 export class GraphError extends Error {}
-async function graph(c: Pick<Connection, "token">, path: string, query: Record<string, string>, post = false) {
+async function graph(
+  c: Pick<Connection, "token">,
+  path: string,
+  query: Record<string, string>,
+  post = false,
+) {
   const params = new URLSearchParams(query);
   const response = await fetch("https://graph.facebook.com/v27.0/" + path + (post ? "" : "?" + params), {
     method: post ? "POST" : "GET",
     headers: { Authorization: "Bearer " + c.token },
     body: post ? params : undefined,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000),
   });
   const result = (await response.json()) as { error?: { code?: number; error_subcode?: number } };
@@ -44,7 +49,11 @@ async function graph(c: Pick<Connection, "token">, path: string, query: Record<s
       "Instagram " +
         (code ?? response.status) +
         (error_subcode ? " / " + error_subcode : "") +
-        (code === 190 ? " · reconnect account" : code === 10 ? " · check permissions and trial eligibility" : ""),
+        (code === 190
+          ? " · reconnect account"
+          : code === 10
+            ? " · check permissions and trial eligibility"
+            : ""),
     );
   }
   return result;
@@ -52,7 +61,10 @@ async function graph(c: Pick<Connection, "token">, path: string, query: Record<s
 export const message = (e: unknown) =>
   e instanceof GraphError ? e.message : "Instagram unavailable or response incomplete";
 export async function assignedId(token: string, handle: string) {
-  const result = await graph({ token }, "me/assigned_instagram_accounts", { fields: "id,username", limit: "100" });
+  const result = await graph({ token }, "me/assigned_instagram_accounts", {
+    fields: "id,username",
+    limit: "100",
+  });
   const found = z
     .object({ data: z.array(z.object({ id, username: z.string() })) })
     .parse(result)
@@ -122,4 +134,53 @@ export async function recent(c: Connection) {
       }),
     )
     .data.filter((p) => p.media_product_type === "REELS" && Number.isFinite(Date.parse(p.timestamp)));
+}
+
+// Fetch a page of counters in one round trip. Only send cursors back to our
+// fixed Graph endpoint, never follow a paging URL containing credentials.
+export async function counters(c: Connection, since: number) {
+  const item = post.extend({
+    insights: z
+      .object({
+        data: z.array(
+          z.object({
+            name: z.string(),
+            values: z.array(z.object({ value: z.number().int().nonnegative() })),
+          }),
+        ),
+      })
+      .nullish(),
+  });
+  const result = new Map<string, z.infer<typeof post> & { views?: number }>();
+  let after: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const response = z
+      .object({
+        data: z.array(item),
+        paging: z
+          .object({
+            next: z.string().optional(),
+            cursors: z.object({ after: z.string().optional() }).optional(),
+          })
+          .optional(),
+      })
+      .parse(
+        await graph(c, c.id + "/media", {
+          fields:
+            "id,media_product_type,permalink,caption,timestamp,is_shared_to_feed,insights.metric(views)",
+          limit: "50",
+          since: String(Math.floor(since / 1000)),
+          ...(after ? { after } : {}),
+        }),
+      );
+    for (const { insights, ...p } of response.data) {
+      if (p.media_product_type !== "REELS" || !(Date.parse(p.timestamp) >= since)) continue;
+      const views = insights?.data.find((m) => m.name === "views")?.values[0]?.value;
+      result.set(p.id, { ...p, views });
+    }
+    const next = response.paging?.cursors?.after;
+    if (!response.paging?.next || !next || !response.data.length || next === after) break;
+    after = next;
+  }
+  return [...result.values()];
 }

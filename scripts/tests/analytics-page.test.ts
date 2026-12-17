@@ -9,6 +9,7 @@ import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
 import { DashboardHeading } from "../../components/analytics/DashboardHeading";
 import {ContentStudio} from "../../components/analytics/ContentStudio";
+import { ReelRadar } from "../../components/analytics/ReelRadar";
 import ContentLoading from "../../app/content/loading";
 import ProductPulse from "../../components/analytics/ProductPulse";
 import { labRuns } from "../../lib/versy-lab";
@@ -52,8 +53,10 @@ test("Content studio is an owner-only Reel workspace with the shared tools switc
   await assert.rejects(contentPage({canManage:false}), /not-found/);
   const html = renderToStaticMarkup(await contentPage({canManage:true}));
   assert.match(html, /Content studio/);
+  assert.match(html, /data-state="on"[^>]*>This week</);
+  assert.match(html, /data-state="on"[^>]*>Day</);
   assert.match(html, /aria-keyshortcuts="Meta\+K Control\+K"/);
-  assert.match(html,/Sourcing.*Creation.*Iteration.*Published/);
+  assert.match(html,/Sourcing.*Scheduled.*Iteration.*Published.*Next 7 days/);
   assert.doesNotMatch(html,/Product pulse|<form|Add reference|New draft|Schedule Reel/);
 });
 
@@ -221,4 +224,32 @@ test("the data table precedes the compact notes and a completed sample has no re
   const html = renderToStaticMarkup(createElement(ExperimentDetails,{run,report}));
   assert.match(html,/<\/table>.*pp-notes.*pp-hypothesis.*Sample ·.*Significance/);
   assert.doesNotMatch(html,/still needed|Pending|Baseline/);
+});
+
+test("every analytics tool renders a subtitle under its title", () => {
+  for (const tool of ["product", "content", "meta-ads", "reel-radar"] as const) {
+    const html = renderToStaticMarkup(createElement(DashboardHeading, { tool }));
+    assert.match(html, /<\/h1><p class="pp-caption">[^<]+<\/p>/);
+  }
+});
+
+test("Reel radar requires the owner and opens on the current week with daily bars", async () => {
+  const page = (viewer: {canManage:boolean} | null) =>
+    loadTestModule<{default():Promise<ReactElement>}>("app/reel-radar/page.tsx", {
+      "@/lib/analytics-session": { getPulseViewer: async () => viewer },
+      "@/components/analytics/DashboardHeading": { DashboardHeading },
+      "@/components/analytics/ReelRadar": { ReelRadar },
+      "next/navigation": {
+        redirect: (url:string) => { throw new Error("redirect:"+url); },
+        notFound: () => { throw new Error("not-found"); },
+      },
+    }).default();
+  await assert.rejects(page(null), /login\?tool=reel-radar/);
+  await assert.rejects(page({canManage:false}), /not-found/);
+  const html = renderToStaticMarkup(await page({canManage:true}));
+  assert.match(html, /Reel radar/);
+  assert.match(html, /data-state="on"[^>]*>This week</);
+  assert.match(html, /data-state="on"[^>]*>Day</);
+  assert.match(html, /Total views.*Median views.*Top Reel.*10k\+ Reels/);
+  assert.doesNotMatch(html, /Lifetime views grouped|Latest reading|Estimated conversion uses|Baseline uses|Superwall through|6 h and 24 h show|Only confirmed trials/);
 });

@@ -1,68 +1,195 @@
-import { hour, type Reel } from "./model";
+import { hour, minute, trackingWindow, type Reel } from "./model";
 
-export type Reading = { id: string; time: number; views: number };
+export type Reading = { id: string; time: number; views: number; until?: number };
 export type Installs = {
   start: number;
   end: number;
-  counts: { platform: "ios" | "android"; stamp: number; country: string; installs: number }[];
+  coverage: [number, number][];
+  counts: {
+    platform: "ios" | "android";
+    stamp: number;
+    country: string;
+    installs: number;
+    unknown: number;
+  }[];
 };
-type MarketHour = { total: number; deltas: Map<string, number>; incomplete: boolean };
-export type Result = { hours: number; views: number; ios: number; android: number; at6?: number; at24?: number };
+export type Result = {
+  at6?: number;
+  at24?: number;
+  minutes: number;
+  views: number;
+  ios: number;
+  android: number;
+  expectedIos: number;
+  expectedAndroid: number;
+  unknown: number;
+};
+export const lagMinutes = 30;
+export const minViews = 500;
+export const minMinutes = 60;
 
-// A proxy for context, never user-level attribution. A market-hour goes to
-// at most one Reel. Ignore resets, long gaps, partial hours and absent markets.
+export function conversion(r?: Result) {
+  if (!r || r.views < minViews || r.minutes < minMinutes) return;
+  const ios = r.ios - r.expectedIos,
+    android = r.android - r.expectedAndroid;
+  // Retain negative residuals through aggregation. Clipping every quiet minute
+  // would manufacture a positive lift, even with no Reel effect.
+  return { ios, android, net: ios + android, rate: (100 * (ios + android)) / r.views };
+}
+
+const index = (t: number) => Math.floor(t / minute);
+
+// A flat run is compacted only across consecutive observed minutes.
+// A missed poll or a reset must never be treated as traffic in the next minute.
+export function minuteDeltas(r: Reel, points: Reading[], visit: (m: number, n: number) => void) {
+  const first = index(r.published!);
+  let prev = first - 1,
+    views = 0;
+  for (const p of points) {
+    const from = index(p.time),
+      to = index(p.until ?? p.time);
+    if (from < first) continue;
+    if (from === prev + 1 && p.views >= views) visit(from, p.views - views);
+    for (let m = from + 1; m <= to; m++) visit(m, 0);
+    prev = to;
+    views = p.views;
+  }
+}
+
+// Estimate a platform-specific background from the same UTC hour on the
+// preceding seven days. Only full observed hours count, including zeroes.
+function market(report: Installs, country: string) {
+  const start = index(report.start),
+    length = index(report.end) - start;
+  const array = () => new Float64Array(length + 1);
+  const ios = array(),
+    android = array(),
+    unknown = array(),
+    expectedIos = array(),
+    expectedAndroid = array();
+  const valid = new Uint8Array(length);
+  for (const [a, b] of report.coverage) valid.fill(1, index(a) - start, index(b) - start);
+  for (const c of report.counts) {
+    if (c.country !== country) continue;
+    const t = index(c.stamp * 1000) - start;
+    if (t < 0 || t >= length) continue;
+    (c.platform === "ios" ? ios : android)[t] += c.installs;
+    unknown[t] += c.unknown;
+  }
+  const baseline = new Uint8Array(length);
+  for (let t = 0; t < length; t += 60) {
+    let days = 0,
+      i = 0,
+      a = 0;
+    for (let d = 1; d <= 7; d++) {
+      const prior = t - d * 1440;
+      if (prior < 0 || valid.subarray(prior, prior + 60).includes(0)) continue;
+      days++;
+      for (let j = prior; j < prior + 60; j++) {
+        i += ios[j];
+        a += android[j];
+      }
+    }
+    if (days < 3) continue;
+    expectedIos.fill(i / (days * 60), t, t + 60);
+    expectedAndroid.fill(a / (days * 60), t, t + 60);
+    baseline.fill(1, t, t + 60);
+  }
+  const eligible = new Uint8Array(length);
+  let consecutive = 0;
+  for (let t = length - 1; t >= 0; t--) {
+    consecutive = valid[t] && baseline[t] ? consecutive + 1 : 0;
+    eligible[t] = Number(consecutive >= lagMinutes);
+  }
+  return {
+    start,
+    length,
+    eligible,
+    totals: array(),
+    weights: array(),
+    metrics: { ios, android, unknown, expectedIos, expectedAndroid },
+  };
+}
+
 export function impact(reels: Reel[], history: Reading[], report?: Installs) {
   const output = new Map<string, Result>();
-  const buckets = new Map<string, MarketHour>();
-  const observations = new Map<string, Reading[]>();
+  const series = new Map<string, Reading[]>();
   for (const p of history) {
-    if (!observations.has(p.id)) observations.set(p.id, []);
-    observations.get(p.id)!.push(p);
+    if (!series.has(p.id)) series.set(p.id, []);
+    series.get(p.id)!.push(p);
   }
+  const countries = new Map<string, Reel[]>();
   for (const r of reels) {
     if (!r.published || !r.country) continue;
-    const points = observations.get(r.id) ?? [];
-    const result: Result = { hours: 0, views: 0, ios: 0, android: 0 };
+    const result: Result = {
+      minutes: 0,
+      views: 0,
+      ios: 0,
+      android: 0,
+      unknown: 0,
+      expectedIos: 0,
+      expectedAndroid: 0,
+    };
     output.set(r.id, result);
-    const samples = new Map<number, number>();
-    const distances = new Map<number, number>();
+    const points = series.get(r.id) ?? [];
     for (const p of points) {
-      const age = (p.time - r.published) / hour;
-      if (age >= 6 && age < 7) result.at6 ??= p.views;
-      if (age >= 24 && age < 25) result.at24 ??= p.views;
-      const boundary = Math.round(p.time / hour) * hour;
-      const distance = Math.abs(p.time - boundary);
-      if (distance <= 10 * 60000 && distance < (distances.get(boundary) ?? Infinity)) {
-        samples.set(boundary, p.views);
-        distances.set(boundary, distance);
+      const age = (p.time - r.published) / hour,
+        last = ((p.until ?? p.time) - r.published) / hour;
+      if (last >= 6 && age < 7) result.at6 ??= p.views;
+      if (last >= 24 && age < 25) result.at24 ??= p.views;
+    }
+    if (!countries.has(r.country)) countries.set(r.country, []);
+    countries.get(r.country)!.push(r);
+  }
+  if (!report || !report.coverage || report.end <= report.start) return output;
+  for (const [country, posts] of countries) {
+    if (!report.counts.some((c) => c.country === country)) continue;
+    const { start, length, eligible, totals, weights, metrics } = market(report, country);
+    const deltas = new Float64Array(length);
+    // Evaluate all competing Reels before applying dashboard filters.
+    for (const r of posts) {
+      const from = Math.max(0, index(r.published!) - start);
+      const to = Math.min(length, index(r.published! + trackingWindow) - start);
+      if (to <= from) continue;
+      deltas.fill(-1, from, to);
+      minuteDeltas(r, series.get(r.id) ?? [], (m, n) => {
+        const t = m - start;
+        if (t >= from && t < to) deltas[t] = n;
+      });
+      for (let t = from; t < to; t++) {
+        if (deltas[t] < 0) eligible[t] = 0;
+        else totals[t] += deltas[t];
       }
     }
-    if (!report) continue;
-    for (let t = Math.max(report.start, Math.ceil(r.published / hour) * hour); t < report.end; t += hour) {
-      if (t >= r.published + 30 * 24 * hour) break;
-      const key = r.country + "-" + t;
-      const b: MarketHour = buckets.get(key) ?? { total: 0, deltas: new Map(), incomplete: false };
-      const first = samples.get(t),
-        last = samples.get(t + hour);
-      if (first === undefined || last === undefined || last < first) b.incomplete = true;
-      else {
-        b.total += last - first;
-        b.deltas.set(r.id, last - first);
+    // A first open is split once across eligible views in the last 30 minutes.
+    for (let t = 0; t < length; t++)
+      if (eligible[t]) {
+        weights[t] += totals[t];
+        weights[t + lagMinutes] -= totals[t];
       }
-      buckets.set(key, b);
+    const keys = Object.keys(metrics) as (keyof typeof metrics)[];
+    let running = 0;
+    for (let t = 0; t < length; t++) {
+      running += weights[t];
+      for (const key of keys) {
+        const arr = metrics[key];
+        arr[t] = (t ? arr[t - 1] : 0) + (running > 0 ? arr[t] / running : 0);
+      }
+    }
+    for (const r of posts) {
+      const out = output.get(r.id)!;
+      minuteDeltas(r, series.get(r.id) ?? [], (m, n) => {
+        const t = m - start;
+        if (!eligible[t] || m >= index(r.published! + trackingWindow)) return;
+        out.minutes++;
+        out.views += n;
+        if (!n) return;
+        for (const key of keys) {
+          const arr = metrics[key];
+          out[key] += n * (arr[t + lagMinutes - 1] - (t ? arr[t - 1] : 0));
+        }
+      });
     }
   }
-  if (report)
-    for (const [key, b] of buckets) {
-      if (b.incomplete || b.total < 500) continue;
-      const winner = [...b.deltas].find(([, delta]) => delta >= b.total * 0.6);
-      if (!winner) continue;
-      const rows = report.counts.filter((c) => c.country + "-" + c.stamp * 1000 === key);
-      if (!rows.length) continue;
-      const out = output.get(winner[0])!;
-      out.hours++;
-      out.views += b.total;
-      for (const row of rows) out[row.platform] += row.installs;
-    }
   return output;
 }

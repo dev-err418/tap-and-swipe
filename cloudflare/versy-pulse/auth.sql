@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS pairing (
+  slot INTEGER PRIMARY KEY CHECK(slot=1), browser TEXT NOT NULL, expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS passkey (
+  slot INTEGER PRIMARY KEY CHECK(slot=1), id TEXT UNIQUE NOT NULL, public_key TEXT NOT NULL,
+  counter INTEGER NOT NULL, activated INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS used_challenges (nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS used_expiry ON used_challenges(expires);

@@ -2,9 +2,23 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, openAsBlob } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { uploadFile } from "../lib/versy-content/upload";
-import { hour, readyToShare, type Reel, type Studio } from "../lib/versy-content/model";
-import { assignedId, connections, profile, recent, insights } from "../cloudflare/versy-content/instagram";
-import { impact, type Reading } from "../lib/versy-content/impact";
+import {
+  hour,
+  minute,
+  trackingWindow,
+  readyToShare,
+  type Reel,
+  type Studio,
+} from "../lib/versy-content/model";
+import {
+  assignedId,
+  connections,
+  counters,
+  profile,
+  recent,
+  insights,
+} from "../cloudflare/versy-content/instagram";
+import { conversion, impact, type Reading, type Installs } from "../lib/versy-content/impact";
 
 const [command, arg, account, time] = process.argv.slice(2);
 const local = process.env.VERSY_CONTENT_LIVE !== "1";
@@ -56,9 +70,13 @@ function probe(path: string) {
     throw Error("Check the 1080 × 1920 Instagram export. See docs/versy-content.md.");
 }
 async function run() {
-  if (command === "verify-account" || command === "refresh") {
-    if (command === "refresh" && (!local || arg))
-      throw Error("Run refresh locally without arguments for @versy.bible.app.");
+  if (command === "pull" || command === "mirror") {
+    if (!local || arg) throw Error("Mirror only runs locally without arguments.");
+    return (await import("./versy-radar")).mirror(send, command === "mirror");
+  }
+  if (command === "verify-account" || command === "refresh" || command === "watch") {
+    if (command !== "verify-account" && (!local || arg))
+      throw Error("Run the collector locally without arguments for @versy.bible.app.");
     if (arg && !/^\d+$/.test(arg)) throw Error("Supply the Instagram professional account ID.");
     const credential =
       process.env.VERSY_INSTAGRAM_TOKEN ||
@@ -79,44 +97,93 @@ async function run() {
       ]),
     );
     const identity = await profile(connection);
-    const posts = await recent(connection);
-    if (command === "refresh") {
-      const studio: Studio = await send("list");
-      if (studio.enabled || studio.accounts.length) throw Error("Use sync for a connected Worker.");
-      const last24h = [];
-      const skipped = [];
-      let refreshed = 0;
-      for (const post of posts) {
-        const published = Date.parse(post.timestamp);
-        if (published < Date.now() - 30 * 24 * hour) continue;
-        const code = new URL(post.permalink).pathname.match(/\/reels?\/([a-zA-Z0-9_-]+)\/?$/)?.[1];
-        if (!code) throw Error("Unexpected Instagram Reel URL.");
-        let views: number;
-        try {
-          views = await insights(connection, post.id);
-        } catch {
-          skipped.push(post.permalink);
-          continue;
-        }
+    if (command !== "verify-account") {
+      const collect = async (windowMs: number) => {
+        const studio: Studio = await send("list");
+        if (studio.enabled || studio.accounts.length) throw Error("Use sync for a connected Worker.");
+        const last24h = [];
+        const skipped = [];
+        let refreshed = 0;
+        const posts = await counters(connection, Date.now() - windowMs);
         const sampled = Date.now();
-        const permalink = "https://www.instagram.com/versy.bible.app/reel/" + code + "/";
-        await send("archive", {
-          title: post.caption?.split("\n")[0].slice(0, 90) || "Instagram Reel",
-          style: "Instagram",
-          caption: post.caption ?? "",
-          permalink,
-          published,
-          sampled,
-          views,
-          observed: true,
-        });
-        refreshed++;
-        if (sampled - published < 24 * hour)
-          last24h.push({ permalink, published: post.timestamp, views, sharedToFeed: post.is_shared_to_feed ?? null });
+        for (const post of posts) {
+          const published = Date.parse(post.timestamp);
+          if (published < Date.now() - 30 * 24 * hour) continue;
+          const code = new URL(post.permalink).pathname.match(/\/reels?\/([a-zA-Z0-9_-]+)\/?$/)?.[1];
+          if (!code) throw Error("Unexpected Instagram Reel URL.");
+          let views: number;
+          try {
+            views = post.views ?? (await insights(connection, post.id));
+          } catch {
+            skipped.push(post.permalink);
+            continue;
+          }
+
+          const permalink = "https://www.instagram.com/versy.bible.app/reel/" + code + "/";
+          await send("archive", {
+            title: post.caption?.split("\n")[0].slice(0, 90) || "Instagram Reel",
+            style: "Instagram",
+            caption: post.caption ?? "",
+            permalink,
+            published,
+            sampled,
+            views,
+            observed: true,
+          });
+          refreshed++;
+          if (sampled - published < 24 * hour)
+            last24h.push({
+              permalink,
+              published: post.timestamp,
+              views,
+              sharedToFeed: post.is_shared_to_feed ?? null,
+            });
+        }
+        return { ...identity, sampled, refreshed, last24h, skipped };
+      };
+      if (command === "refresh") {
+        const result = await collect(30 * 24 * hour);
+        if (result.skipped.length) process.exitCode = 1;
+        return result;
       }
-      if (skipped.length) process.exitCode = 1;
-      return { ...identity, refreshed, last24h, skipped };
+      if (!process.env.SUPERWALL_VERSY_API_KEY) process.loadEnvFile?.(".env.local");
+      const { readInstalls } = await import("../lib/versy-content/installs");
+      let lastReport = -Infinity;
+      let failures = 0;
+      let previousHour = -1;
+      for (;;) {
+        if (Date.now() - lastReport >= 15 * minute) {
+          lastReport = Date.now();
+          void readInstalls()
+            .then((report) => console.log("First opens through", new Date(report.end).toISOString()))
+            .catch(() => console.error("Superwall minute report unavailable"));
+        }
+        try {
+          const bucket = Math.floor(Date.now() / hour);
+          const result = await collect(bucket === previousHour ? trackingWindow : 30 * 24 * hour);
+          previousHour = bucket;
+          failures = 0;
+          console.log(
+            new Date(result.sampled).toISOString(),
+            "Reels",
+            result.refreshed,
+            "skipped",
+            result.skipped.length,
+          );
+        } catch (e) {
+          failures++;
+          console.error(
+            "Collector paused",
+            e instanceof Error && e.name === "GraphError"
+              ? e.message
+              : "check Instagram and the local studio",
+          );
+        }
+        const wait = failures ? Math.min(60, 2 ** failures) * minute : minute - (Date.now() % minute) + 2000;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
     }
+    const posts = await recent(connection);
     const last = posts[0];
     const views = last ? await insights(connection, last.id) : null;
     return { ...identity, recent: posts.length, latestReel: last?.permalink, views, verified: "read only" };
@@ -146,12 +213,12 @@ async function run() {
   if (command === "confirm-trial") return send("confirm-trial", { id: arg });
   if (command === "sync") return send("sync", {});
   if (command === "impact") {
-    if (!process.env.SUPERWALL_VERSY_API_KEY) process.loadEnvFile?.(".env.local");
+    if (local && !process.env.SUPERWALL_VERSY_API_KEY) process.loadEnvFile?.(".env.local");
     const { readInstalls } = await import("../lib/versy-content/installs");
     const [studio, history, installs] = await Promise.all([
       send("list") as Promise<Studio>,
-      send("history") as Promise<Reading[]>,
-      readInstalls(),
+      send("series") as Promise<Reading[]>,
+      local ? readInstalls() : (send("installs") as Promise<Installs>),
     ]);
     return {
       start: installs.start,
@@ -160,8 +227,8 @@ async function run() {
       results: Array.from(impact(studio.reels, history, installs), ([id, r]) => ({
         id,
         ...r,
-        iosPer10k: r.views ? (10000 * r.ios) / r.views : null,
-        androidPer10k: r.views ? (10000 * r.android) / r.views : null,
+        title: studio.reels.find((reel) => reel.id === id)?.title,
+        estimate: conversion(r) ?? null,
       })),
     };
   }
@@ -194,7 +261,7 @@ async function run() {
     const r: Reel = await send(command, { id: arg, account, at });
     return { ...r, utc: new Date(r.at!).toISOString() };
   }
-  return "studio list | verify-account [id] | refresh | sync | promotions | confirm-trial reel | source file.json | archive reels.json | draft file.json | check file.mp4 | preview reel account [ISO] | schedule reel account ISO | cancel reel | shared reel ISO | resolve reel media | history | impact";
+  return "studio list | verify-account [id] | refresh | watch | pull | mirror | sync | promotions | confirm-trial reel | source file.json | archive reels.json | draft file.json | check file.mp4 | preview reel account [ISO] | schedule reel account ISO | cancel reel | shared reel ISO | resolve reel media | history | impact";
 }
 function instant(t: string) {
   if (!/(Z|[+-]\d\d:\d\d)$/.test(t) || !Number.isFinite(Date.parse(t)))

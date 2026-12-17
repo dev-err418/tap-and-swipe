@@ -47,3 +47,97 @@
     width: min(100%, 220px);
   }
 }
+.cs-schedule {
+  margin-top: 24px;
+  color: var(--pp-text);
+  font-size: 13px;
+}
+.cs-schedule h2,
+.cs-week h3 {
+  font-weight: 500;
+  color: var(--foreground);
+  font-size: 14px;
+}
+.cs-week h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.cs-schedule .pp-controls {
+  padding: 14px 20px;
+}
+.cs-week,
+.cs-schedule > p {
+  padding: 16px 20px;
+}
+.cs-week {
+  display: grid;
+  grid-template-columns: minmax(195px, 22%) 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.cs-week + .cs-week {
+  border-top: 1px solid var(--border);
+}
+.cs-week span,
+.cs-days time {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.cs-week details {
+  grid-column: 1/-1;
+}
+.cs-week details p {
+  padding: 6px 0;
+}
+.cs-week summary {
+  cursor: pointer;
+}
+.cs-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  gap: 4px;
+}
+.cs-days > div {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-radius: 8px;
+}
+.cs-today {
+  background: var(--muted);
+}
+.cs-days strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 19px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.cs-days .cs-booked {
+  color: var(--analytics-blue);
+  font-weight: 600;
+}
+@media (max-width: 850px) {
+  .cs-week {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+  .cs-schedule .pp-controls {
+    padding: 12px;
+  }
+  .cs-days {
+    gap: 2px;
+  }
+  .cs-days time span {
+    display: block;
+  }
+  .cs-days time,
+  .cs-days time span {
+    font-size: 11px;
+  }
+  .cs-schedule .pp-meta {
+    margin-left: auto;
+  }
+}

@@ -50,6 +50,8 @@ export type Reel = {
 };
 export type Studio = { accounts: Account[]; sources: Source[]; reels: Reel[]; enabled: boolean };
 export const hour = 3600000;
+export const minute = 60_000;
+export const trackingWindow = 14 * 24 * hour;
 export const trialTarget = 10000;
 export function activeTrial(r: Reel, now: number) {
   return (

@@ -121,6 +121,8 @@ const nextConfig: NextConfig = {
           destination:"https://analytics.versyapp.com/", permanent:false },
         { source: "/meta-ads", missing: [{type:"header" as const, key:"x-versy-pulse"}],
           destination:"https://analytics.versyapp.com/meta-ads", permanent:false },
+        { source: "/reel-radar", missing: [{type:"header" as const, key:"x-versy-pulse"}],
+          destination:"https://analytics.versyapp.com/reel-radar", permanent:false },
         { source: "/content", missing: [{type:"header" as const, key:"x-versy-pulse"}],
           destination:"https://analytics.versyapp.com/content", permanent:false },
         { source: "/login", has: [{type:"query" as const, key:"redirect", value:"analytics"}],

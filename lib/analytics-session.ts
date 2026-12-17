@@ -17,5 +17,5 @@ export async function getPulseViewer() {
     return null;
   }
   const token = (await cookies()).get(pulseSession)?.value;
-  return pulseAccess(await readPulseToken("session",token));
+  return pulseAccess(await readPulseToken(token));
 }

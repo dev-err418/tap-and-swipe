@@ -1,3 +1,4 @@
+import { readReports } from "./reports";
 import type { DurableObjectNamespace } from "@cloudflare/workers-types";
 import { z } from "zod";
 import type { Settings } from "./queue";
@@ -11,7 +12,8 @@ async function agent(req: Request, env: Env) {
   if (!match || !env.CONTENT_AGENT_SHA256) return false;
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1]));
   return (
-    Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("") === env.CONTENT_AGENT_SHA256
+    Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("") ===
+    env.CONTENT_AGENT_SHA256
   );
 }
 const error = (status: number, message: string) => Response.json({ error: message }, { status });
@@ -30,6 +32,10 @@ const worker = {
       // No public route. The service binding sets this header only after an owner check.
       if (!(read && req.headers.get("x-studio-owner") === "1") && !(await agent(req, env)))
         return error(401, "Unauthorized");
+      if (read && path === "installs" && env.RADAR) {
+        const report = await readReports(env.RADAR);
+        return report ? Response.json(report) : error(503, "Waiting for first opens.");
+      }
       if (media && read) return await serve(req, env, media[2], false);
       if (!read && req.method !== "POST") return error(405, "Unsupported method");
       const size = Number(req.headers.get("content-length"));
@@ -40,7 +46,7 @@ const worker = {
       if (
         !(
           read
-            ? ["list", "history"]
+            ? ["list", "history", "series"]
             : [
                 "source",
                 "archive",

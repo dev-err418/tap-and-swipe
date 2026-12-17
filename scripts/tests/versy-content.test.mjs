@@ -12,10 +12,10 @@ const {
   nextSlot,
 } = require("../../lib/versy-content/model.ts");
 const { entries, activity } = require("../../lib/versy-content/activity.ts");
-const { impact } = require("../../lib/versy-content/impact.ts");
+const { impact, conversion, minuteDeltas } = require("../../lib/versy-content/impact.ts");
 const { StudioQueue } = require("../../cloudflare/versy-content/queue.ts");
 const worker = require("../../cloudflare/versy-content/worker.ts").default;
-const gateway = require("../../cloudflare/versy-pulse/worker.ts").default;
+const gateway = require("../../cloudflare/versy-pulse/proxy.ts").default;
 const { videoUrl, serve } = require("../../cloudflare/versy-content/media.ts");
 
 const account = {
@@ -52,7 +52,7 @@ function fixture(t) {
   const sql = {
     exec(query, ...args) {
       const rows = db.prepare(query).all(...args);
-      return { toArray: () => rows };
+      return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
     },
   };
   const env = {
@@ -242,36 +242,97 @@ test("no browser mutations, forged headers or unsigned downloads", async () => {
     403,
   );
 });
-test("dates count creation, variants and publications separately", () => {
+test("dates count scheduled posts, variants and publications separately", () => {
   const items = entries({
     sources: [source],
     reels: [
       { ...draft, created: now, published: now + 24 * hour },
       { ...draft, id: "child", created: now, parent: draft.id },
+      { ...draft, id: "slot", state: "queued", at: now, created: now - hour },
     ],
   });
-  for (const s of ["Sourcing", "Creation", "Iteration", "Published"])
+  for (const s of ["Sourcing", "Scheduled", "Iteration", "Published"])
     assert.equal(activity(items, s, "2026-12-01", "2026-12-18", "Week").total, 1);
   assert.equal(activity(items, "Published", "2026-12-17", "2026-12-17", "Day").total, 0);
 });
-test("country matching excludes ambiguous and incomplete hours and never double counts", () => {
-  const reels = ["A", "B"].map((id) => ({ id, country: "FR", published: hour }));
-  const history = [
-    ["A", 0, 700, 1100, 2000],
-    ["B", 0, 300, 700],
-  ].flatMap(([id, ...values]) => values.map((views, i) => ({ id, time: (i + 1) * hour, views })));
+const minute = 60000;
+test("minute allocation shares one first open across concurrent videos and subtracts the background", () => {
+  const start = 10 * 24 * hour,
+    posted = start + 4 * 24 * hour;
+  const reels = ["A", "B"].map((id) => ({ id, country: "FR", published: posted }));
+  const history = reels.map(({ id }) => ({
+    id,
+    time: posted,
+    views: id === "A" ? 700 : 300,
+    until: posted + 59 * minute,
+  }));
   const report = {
-    start: hour,
-    end: 4 * hour,
+    start,
+    end: posted + 90 * minute,
+    coverage: [[start, posted + 90 * minute]],
     counts: [
-      { country: "FR", stamp: 3600, platform: "ios", installs: 2 },
-      { country: "DE", stamp: 3600, platform: "ios", installs: 7 },
-      { country: "FR", stamp: 7200, platform: "ios", installs: 5 },
+      { country: "FR", platform: "ios", stamp: posted / 1000 + 60, installs: 2, unknown: 1 },
+      { country: "FR", platform: "android", stamp: posted / 1000 + 120, installs: 1, unknown: 0 },
+      { country: "FR", platform: "ios", stamp: (posted - 24 * hour) / 1000, installs: 4, unknown: 0 },
+      { country: "DE", platform: "ios", stamp: posted / 1000, installs: 35, unknown: 35 },
+      { country: "FR", platform: "ios", stamp: posted / 1000 + 1800, installs: 9, unknown: 0 },
     ],
   };
-  const m = impact(reels, history, report);
-  assert.deepEqual(m.get("A"), { views: 1000, hours: 1, ios: 2, android: 0 });
-  assert.equal(m.get("B").hours, 0);
+  const results = impact(reels, history, report);
+  const a = results.get("A"),
+    b = results.get("B");
+  assert.equal(a.minutes, 60);
+  assert.equal(a.views, 700);
+  assert.equal(a.ios + b.ios, 2);
+  assert.equal(a.android + b.android, 1);
+  assert.equal(a.unknown + b.unknown, 1);
+  assert.ok(Math.abs(a.expectedIos - 0.35) < 1e-8);
+  assert.ok(Math.abs(conversion(a).rate - 0.25) < 1e-8);
+  assert.equal(conversion(b), undefined);
+  assert.equal(impact(reels, history.slice(0, 1), report).get("A").views, 0);
+  assert.equal(impact(reels, history, { ...report, coverage: [[posted, report.end]] }).get("A").minutes, 0);
+  assert.equal(impact(reels, history, { ...report, end: posted + 28 * minute }).get("A").views, 0);
+});
+test("first 14 days exclude later readings, gaps and counter resets", () => {
+  const posted = 4 * 24 * hour;
+  const reel = { id: "A", published: posted, country: "FR" };
+  const points = [5, 7, 9, 10].map((m, i) => ({
+    id: "A",
+    time: posted + m * minute,
+    views: [20, 50, 45, 65][i],
+  }));
+  const seen = [];
+  minuteDeltas(reel, points, (m, n) => seen.push(n));
+  assert.deepEqual(seen, [20]);
+  const end = posted + 15 * 24 * hour;
+  const report = {
+    start: 0,
+    end,
+    coverage: [[0, end]],
+    counts: [{ country: "FR", platform: "ios", stamp: posted / 1000, installs: 1, unknown: 0 }],
+  };
+  const result = impact(
+    [reel],
+    [
+      ...points,
+      { id: "A", time: posted + 14 * 24 * hour - minute, views: 100 },
+      { id: "A", time: posted + 14 * 24 * hour, views: 300 },
+    ],
+    report,
+  ).get("A");
+  assert.equal(result.views, 20);
+});
+test("rolling Superwall reports revise overlaps without filling outage gaps", () => {
+  const { mergeMinutes } = require("../../lib/versy-content/installs.ts");
+  const row = { stamp: 3600, platform: "ios", country: "FR", installs: 3, unknown: 3 };
+  const old = mergeMinutes(undefined, { start: 0, end: 2 * hour, counts: [row] });
+  const revised = mergeMinutes(old, { start: hour, end: 3 * hour, counts: [{ ...row, installs: 5 }] });
+  assert.equal(revised.counts.length, 1);
+  assert.equal(revised.counts[0].installs, 5);
+  assert.deepEqual(mergeMinutes(revised, { start: 6 * hour, end: 9 * hour, counts: [] }).coverage, [
+    [0, 3 * hour],
+    [6 * hour, 9 * hour],
+  ]);
 });
 
 test("archive retries preserve the measured checkpoints and never queue historical posts", async (t) => {
@@ -299,7 +360,7 @@ test("archive retries preserve the measured checkpoints and never queue historic
   const score = impact(reels, history).get(reels[0].id);
   assert.equal(score.at6, 3000);
   assert.equal(score.at24, 12000);
-  assert.equal(score.hours, 0);
+  assert.equal(score.minutes, 0);
   await f.tick();
   assert.equal(f.attempts, 0);
 });
@@ -311,7 +372,7 @@ test("Unified Login discovery matches the exact handle and never publishes", asy
   await assert.rejects(assignedId(account.token, "other"), /missing/);
   assert.equal(f.attempts, 0);
 });
-test("10k watch checks every five minutes and separates qualification from sharing", async (t) => {
+test("10k watch checks every minute and separates qualification from sharing", async (t) => {
   const f = await setup(t);
   f.views = 9999;
   await f.tick();
@@ -319,7 +380,7 @@ test("10k watch checks every five minutes and separates qualification from shari
   const published = f.clock;
   assert.equal((await f.read()).qualified, undefined);
   f.views = 10000;
-  f.clock += 4 * 60000;
+  f.clock += 1000;
   await f.tick();
   assert.equal((await f.read()).views, 9999);
   f.clock += 60000;
@@ -381,12 +442,23 @@ test("local view refresh preserves curated archives and never infers trial statu
   f.env.CONTENT_PUBLISH = "off";
   f.env.CONTENT_ACCOUNTS = "[]";
   const post = {
-    title: "La croix", style: "Classic", caption: "Caption",
+    title: "La croix",
+    style: "Classic",
+    caption: "Caption",
     permalink: "https://www.instagram.com/versy.bible.app/reel/abc123/",
-    published: now - 20 * hour, sampled: now - hour, views: 100,
+    published: now - 20 * hour,
+    sampled: now - hour,
+    views: 100,
   };
   const old = await f.api("archive", post);
-  const sample = { ...post, title: "Generic", style: "Instagram", sampled: now, views: 10200, observed: true };
+  const sample = {
+    ...post,
+    title: "Generic",
+    style: "Instagram",
+    sampled: now,
+    views: 10200,
+    observed: true,
+  };
   await f.api("archive", sample);
   await f.api("archive", sample);
   await f.api("archive", { ...sample, sampled: now - 60000, views: 9400 });
@@ -397,5 +469,143 @@ test("local view refresh preserves curated archives and never infers trial statu
     { id: old.id, time: now - 60000, views: 9400 },
     { id: old.id, time: now, views: 10200 },
   ]);
+  assert.equal(f.attempts, 0);
+});
+
+test("Cloudflare catch-up preserves local overlap, missed polls and idempotent imports", async (t) => {
+  const f = fixture(t);
+  f.env.CONTENT_PUBLISH = "off";
+  f.env.CONTENT_ACCOUNTS = "[]";
+  const post = {
+    title: "Test",
+    style: "Instagram",
+    caption: "",
+    permalink: "https://www.instagram.com/versy.bible.app/reel/sample/",
+    published: now - hour,
+    sampled: now - 180000,
+    views: 100,
+    observed: true,
+  };
+  const old = await f.api("archive", post);
+  const batch = {
+    ...post,
+    sampled: now,
+    views: 180,
+    snapshots: [
+      [now - 178000, 101],
+      [now - 60000, 150],
+      [now, 180],
+    ],
+  };
+  await f.api("archive", batch);
+  await f.api("archive", batch);
+  await assert.rejects(f.api("archive", { ...batch, snapshots: [[now + 1, 200]] }));
+  assert.deepEqual(await f.api("history"), [
+    { id: old.id, time: now - 180000, views: 100 },
+    { id: old.id, time: now - 60000, views: 150 },
+    { id: old.id, time: now, views: 180 },
+  ]);
+  assert.equal(f.attempts, 0);
+});
+
+test("Reel radar counts measured Reels once by Paris publication date and keeps unknowns separate", () => {
+  const { radar } = require("../../lib/versy-content/radar.ts");
+  const post = { published: Date.parse("2026-12-13T23:10:00Z"), language: "fr", views: 10000 };
+  const reels = [
+    post,
+    { ...post, views: 0 },
+    { ...post, views: undefined },
+    { ...post, language: "en" },
+    { ...post, published: post.published - hour },
+    { ...post, published: undefined },
+  ];
+  const { rows, measured, cards } = radar(reels, "2026-12-14", "2026-12-17", "Day", "FR");
+  assert.equal(rows.length, 3);
+  assert.equal(measured, 2);
+  assert.deepEqual(
+    cards.map((c) => c.total),
+    [10000, 5000, 10000, 1],
+  );
+  assert.deepEqual(
+    cards[0].bars.map((b) => b.count),
+    [10000, undefined, undefined, undefined],
+  );
+  const week = radar(reels, "2026-12-07", "2026-12-17", "Week", "All languages");
+  assert.deepEqual(
+    week.cards[0].bars.map((b) => b.count),
+    [10000, 20000],
+  );
+  assert.equal(week.cards[3].total, 3);
+  assert.equal(radar([], "2026-12-14", "2026-12-17", "Day", "FR").cards[1].total, undefined);
+});
+
+test("local schedule uses seven calendar days per account and excludes drafts and review holds", () => {
+  const { scheduleWeek } = require("../../lib/versy-content/schedule.ts");
+  const at = Date.parse("2026-03-28T22:30Z");
+  const accounts = [account, { ...account, id: "uk", zone: "Europe/London", language: "en" }];
+  const reels = ["queued", "processing", "publishing", "review", "draft", "failed", "published"].map(
+    (state, i) => ({ id: String(i), account: account.id, at: at + hour, state }),
+  );
+  reels.push(
+    { id: "uk", account: "uk", at: at + hour, state: "queued" },
+    { id: "late", account: account.id, at: at + 7 * 24 * hour, state: "queued" },
+  );
+  const [fr, uk] = scheduleWeek({ accounts, reels }, at);
+  assert.equal(fr.days.length, 7);
+  assert.equal(fr.total, 3);
+  assert.equal(fr.days[1].reels.length, 3);
+  assert.equal(uk.days[0].reels.length, 1);
+  assert.equal(scheduleWeek({ accounts, reels }, at, "FR").length, 1);
+  assert.equal(scheduleWeek({ accounts: [], reels: [] }, at)[0].total, 0);
+});
+test("minute sampling applies to direct Reels, stops at 14 days and retains compact runs", async (t) => {
+  const f = await setup(t, 200);
+  await f.tick();
+  await f.tick();
+  const published = f.clock;
+  for (let i = 1; i <= 3; i++) {
+    f.clock = published + i * minute;
+    await f.tick();
+    await f.tick();
+  }
+  const points = await f.api("history");
+  assert.equal(points.length, 4);
+  const spans = await f.api("series");
+  assert.equal(spans.length, 1);
+  assert.equal(spans[0].until, published + 3 * minute);
+  f.clock = published + 14 * 24 * hour;
+  await f.tick();
+  f.clock += minute;
+  await f.tick();
+  assert.equal((await f.api("history")).length, 5);
+  assert.equal(f.attempts, 1);
+});
+
+test("Live studio refreshes through D1 without an Instagram connection or publishing", async (t) => {
+  const f = fixture(t);
+  f.env.CONTENT_PUBLISH = "off";
+  f.env.CONTENT_ACCOUNTS = "[]";
+  const frames = [
+    { minute: 11, sampled: now - 60000, counters: '{"123":30}' },
+    { minute: 12, sampled: now, counters: '{"123":40}' },
+  ];
+  const reels = [{ id: "123", published: now - hour, title: "Test", code: "ig123" }];
+  f.env.RADAR = {
+    prepare: (sql) => ({
+      bind: (cursor) => ({ all: () => ({ results: frames.filter((p) => p.minute > cursor) }) }),
+      all: () => {
+        assert.match(sql, /FROM reels/);
+        return { results: reels };
+      },
+    }),
+  };
+  await f.tick();
+  await f.tick();
+  const data = await f.api("list");
+  assert.equal(data.reels.length, 1);
+  assert.equal(data.reels[0].views, 40);
+  assert.equal(data.enabled, false);
+  assert.deepEqual(data.accounts, []);
+  assert.equal((await f.api("history")).length, 2);
   assert.equal(f.attempts, 0);
 });

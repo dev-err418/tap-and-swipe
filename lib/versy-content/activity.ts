@@ -1,17 +1,27 @@
 import { activitySeries, type Interval } from "../product-pulse";
+import { scheduled } from "./schedule";
 import { localTime, type Reel, type Source, type Studio } from "./model";
 
-export const stages = ["Sourcing", "Creation", "Iteration", "Published"] as const;
+export const stages = ["Sourcing", "Scheduled", "Iteration", "Published"] as const;
 export type Stage = (typeof stages)[number];
-export type Entry = { stage: Stage; date: string; source?: Source; reel?: Reel };
+export type Entry = { stage: Stage | "Draft"; date: string; source?: Source; reel?: Reel };
 export const parisDate = (time: number) => localTime(time, "Europe/Paris").slice(0, 10);
 
 export function entries(studio: Studio): Entry[] {
-  const result: Entry[] = studio.sources.map((source) => ({ stage: "Sourcing", date: source.observed, source }));
+  const result: Entry[] = studio.sources.map((source) => ({
+    stage: "Sourcing",
+    date: source.observed,
+    source,
+  }));
   for (const reel of studio.reels) {
     const source = studio.sources.find((s) => s.id === reel.source);
-    if (reel.asset)
-      result.push({ stage: reel.parent ? "Iteration" : "Creation", date: parisDate(reel.created), source, reel });
+    if (reel.asset && reel.parent)
+      result.push({ stage: "Iteration", date: parisDate(reel.created), source, reel });
+    if (scheduled(reel)) {
+      const zone = studio.accounts?.find((a) => a.id === reel.account)?.zone ?? "Europe/Paris";
+      result.push({ stage: "Scheduled", date: localTime(reel.at, zone).slice(0, 10), source, reel });
+    } else if (reel.asset && !reel.parent && !reel.published)
+      result.push({ stage: "Draft", date: parisDate(reel.created), source, reel });
     if (reel.published) result.push({ stage: "Published", date: parisDate(reel.published), source, reel });
   }
   return result.sort(

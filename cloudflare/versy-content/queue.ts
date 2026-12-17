@@ -1,7 +1,10 @@
-import type { DurableObjectState, R2Bucket } from "@cloudflare/workers-types";
+import { observations, type Frame, type RadarReel } from "../../lib/versy-content/frames";
+import type { D1Database, DurableObjectState, R2Bucket } from "@cloudflare/workers-types";
 import { z } from "zod";
 import {
   hour,
+  minute,
+  trackingWindow,
   activeTrial,
   trialTarget,
   inWindow,
@@ -16,6 +19,7 @@ import * as ig from "./instagram";
 import { Invalid, videoUrl, uuid } from "./media";
 
 export type Settings = {
+  RADAR?: D1Database;
   VIDEOS: R2Bucket;
   CONTENT_SIGNING_KEY: string;
   CONTENT_ACCOUNTS?: string;
@@ -108,11 +112,39 @@ export class StudioQueue {
       enabled: this.env.CONTENT_PUBLISH === "on",
       sources: this.read<Source>("source"),
       reels: this.reels(),
-      accounts: this.connections().map((c) => ({ ...cached.find((a) => a.id === c.id), ...ig.publicAccount(c) })),
+      accounts: this.connections().map((c) => ({
+        ...cached.find((a) => a.id === c.id),
+        ...ig.publicAccount(c),
+      })),
     };
   }
   private async action(name: string, input: unknown) {
     if (name === "list") return this.snapshot();
+    if (name === "series") {
+      // Stream rows in primary-key order. Keep the exact raw samples in SQLite,
+      // but send a single span for consecutive unchanged minute counters.
+      type Point = { id: string; time: number; views: number; until?: number };
+      const runs: Point[] = [];
+      const cutoff = Date.now() - hour * 24 * 30;
+      for (const { id } of this.reels()) {
+        const cursor = this.db.exec<{ time: number; views: number }>(
+          "SELECT time,views FROM observations WHERE id=? AND time>=? ORDER BY time",
+          id,
+          cutoff,
+        );
+        for (const p of cursor) {
+          const last = runs.at(-1);
+          if (
+            last?.id === id &&
+            last.views === p.views &&
+            Math.floor((last.until ?? last.time) / minute) + 1 === Math.floor(p.time / minute)
+          ) {
+            last.until = p.time;
+          } else runs.push({ id, ...p });
+        }
+      }
+      return runs;
+    }
     if (name === "history")
       return this.db
         .exec("SELECT * FROM observations WHERE time>=? ORDER BY time", Date.now() - hour * 24 * 30)
@@ -123,7 +155,8 @@ export class StudioQueue {
     }
     if (name === "source") {
       const s = source.parse(input);
-      if (s.observed > new Date().toISOString().slice(0, 10)) throw new Invalid("Observation must be in the past.");
+      if (s.observed > new Date().toISOString().slice(0, 10))
+        throw new Invalid("Observation must be in the past.");
       const old = this.read<Source>("source").find((o) => o.url === s.url || o.id === s.id);
       if (old && old.url !== s.url) throw new Invalid("Source ID already in use.");
       return this.save("source", {
@@ -134,11 +167,24 @@ export class StudioQueue {
       });
     }
     if (name === "archive") {
-      const { readings, observed, ...row } = z
+      const {
+        readings,
+        observed,
+        snapshots,
+        id: archiveId,
+        ...row
+      } = z
         .object({
+          id: uuid.optional(),
           observed: z.boolean().default(false),
+          snapshots: z
+            .array(z.tuple([z.number().int().positive(), z.number().int().nonnegative()]))
+            .max(750)
+            .default([]),
           readings: z
-            .array(z.object({ ageMinutes: z.number().int().positive(), views: z.number().int().nonnegative() }))
+            .array(
+              z.object({ ageMinutes: z.number().int().positive(), views: z.number().int().nonnegative() }),
+            )
             .max(500)
             .default([]),
           title: z.string().min(1).max(100),
@@ -152,12 +198,14 @@ export class StudioQueue {
             .regex(/^https:\/\/www\.instagram\.com\/versy\.bible\.app\/reel\/[a-zA-Z0-9_-]+\/?$/),
         })
         .parse(input);
-      if (row.published > row.sampled || row.sampled > Date.now()) throw new Invalid("Invalid archive dates.");
+      if (row.published > row.sampled || row.sampled > Date.now())
+        throw new Invalid("Invalid archive dates.");
       const old = this.reels().find((r) => shortcode(r.permalink) === shortcode(row.permalink));
       if (old?.media) return old;
       if (readings.some((p) => row.published + p.ageMinutes * 60000 > row.sampled))
         throw new Invalid("Invalid view timestamps.");
-      const id = old?.id ?? crypto.randomUUID();
+      if (!old && archiveId && this.get(archiveId)) throw new Invalid("Archive ID already in use.");
+      const id = old?.id ?? archiveId ?? crypto.randomUUID();
       for (const p of readings)
         this.db.exec(
           "INSERT OR IGNORE INTO observations VALUES(?,?,?)",
@@ -165,11 +213,26 @@ export class StudioQueue {
           row.published + p.ageMinutes * 60000,
           p.views,
         );
-      if (observed)
+      if (snapshots.some(([t]) => t < row.published || t > row.sampled) || (snapshots.length && !observed))
+        throw new Invalid("Invalid captured minute.");
+      // Local and Cloudflare collectors may overlap during a handover.
+      // Keep exactly one observed counter per minute for the conversion model.
+      for (const [t, n] of snapshots) {
+        const from = Math.floor(t / minute) * minute;
+        this.db.exec(
+          "INSERT OR IGNORE INTO observations SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM observations WHERE id=? AND time>=? AND time<?)",
+          id,
+          t,
+          n,
+          id,
+          from,
+          from + minute,
+        );
+      }
+      if (observed && !snapshots.length)
         this.db.exec("INSERT OR IGNORE INTO observations VALUES(?,?,?)", id, row.sampled, row.views);
       if (old && (old.sampled ?? 0) >= row.sampled) return old;
-      if (old && observed)
-        return this.save<Reel>("reel", { ...old, views: row.views, sampled: row.sampled });
+      if (old && observed) return this.save<Reel>("reel", { ...old, views: row.views, sampled: row.sampled });
       return this.save<Reel>("reel", {
         ...row,
         id,
@@ -188,7 +251,8 @@ export class StudioQueue {
       for (const asset of [d.asset, d.master])
         if (asset && !(await this.env.VIDEOS.head("reels/" + asset + ".mp4")))
           throw new Invalid("Finish uploading this video first.");
-      if (!this.read<Source>("source").some((s) => s.id === d.source)) throw new Invalid("Select a reference.");
+      if (!this.read<Source>("source").some((s) => s.id === d.source))
+        throw new Invalid("Select a reference.");
       if (d.parent && (d.parent === d.id || this.get(d.parent)?.source !== d.source))
         throw new Invalid("Check the original version.");
       const old = this.get(d.id);
@@ -197,7 +261,11 @@ export class StudioQueue {
         if (old.asset !== d.asset || old.source !== d.source || old.parent !== d.parent)
           throw new Invalid("Use a new version for a different file or reference.");
       }
-      return this.save<Reel>("reel", { ...d, state: "draft", created: d.created ?? old?.created ?? Date.now() });
+      return this.save<Reel>("reel", {
+        ...d,
+        state: "draft",
+        created: d.created ?? old?.created ?? Date.now(),
+      });
     }
     if (name === "schedule" || name === "preview") {
       const args = schedule.parse(input);
@@ -210,7 +278,9 @@ export class StudioQueue {
       if (args.at !== undefined && (args.at < now || args.at > now + 366 * 24 * hour))
         throw new Invalid("Choose a future time within a year.");
       const reels = this.reels();
-      if (reels.some((o) => o.id !== r.id && o.asset === r.asset && o.account === a.id && o.state !== "failed"))
+      if (
+        reels.some((o) => o.id !== r.id && o.asset === r.asset && o.account === a.id && o.state !== "failed")
+      )
         throw new Invalid("Already scheduled or posted on this account.");
       const at = nextSlot(a, reels, args.at ?? now + 60000);
       if (name === "preview") return { at, mode: modeFor(a.followers), account: a.handle };
@@ -343,14 +413,19 @@ export class StudioQueue {
         const url = await videoUrl(this.env, r.asset);
         if (!active()) return;
         const container = await ig.createContainer(c, { ...r, mode }, url);
-        if (active()) this.save<Reel>("reel", { ...r, state: "processing", mode, container, started: Date.now() });
+        if (active())
+          this.save<Reel>("reel", { ...r, state: "processing", mode, container, started: Date.now() });
         return;
       }
       const result = await ig.status(c, r.container);
       if (!active()) return;
       if (result === "IN_PROGRESS" && Date.now() - r.started! < 30 * 60000) return;
       if (result === "PUBLISHED") {
-        this.save<Reel>("reel", { ...r, state: "review", error: "Container already published. Check Instagram." });
+        this.save<Reel>("reel", {
+          ...r,
+          state: "review",
+          error: "Container already published. Check Instagram.",
+        });
         return;
       }
       if (result !== "FINISHED") throw new Invalid("Instagram processing stopped · " + result);
@@ -386,11 +461,16 @@ export class StudioQueue {
       else if (active()) this.save<Reel>("reel", { ...r, state: "failed", error: text(e) });
     }
   }
-  private async sync() {
+  private async sync(sample = false) {
+    const batch = new Map<string, number>();
     for (const c of this.connections()) {
       try {
-        const account = await this.refresh(c);
-        for (const p of await ig.recent(c)) {
+        const account = sample && new Date().getUTCMinutes() !== 0 ? null : await this.refresh(c);
+        const posts = sample
+          ? await ig.counters(c, Date.now() - (account ? 30 * 24 * hour : trackingWindow))
+          : await ig.recent(c);
+        for (const p of posts) {
+          if ("views" in p && typeof p.views === "number") batch.set(p.id, p.views);
           const old = this.reels().find(
             (r) =>
               r.media === p.id ||
@@ -400,7 +480,13 @@ export class StudioQueue {
           );
           if (old) {
             if (!old.permalink || !old.media)
-              this.save("reel", { ...old, media: p.id, handle: c.handle, account: c.id, permalink: p.permalink });
+              this.save("reel", {
+                ...old,
+                media: p.id,
+                handle: c.handle,
+                account: c.id,
+                permalink: p.permalink,
+              });
           } else if (!this.reels().some((r) => r.account === c.id && r.state === "publishing")) {
             this.save<Reel>("reel", {
               id: crypto.randomUUID(),
@@ -421,30 +507,30 @@ export class StudioQueue {
             });
           }
         }
-        this.save("account", account);
+        if (account) this.save("account", account);
       } catch (e) {
         this.save("account", { ...ig.publicAccount(c), error: text(e) });
       }
     }
+    return batch;
   }
-  private async sample() {
+  private async sample(batch: Map<string, number>) {
     const now = Date.now();
-    const watch = (r: Reel) => activeTrial(r, now) && !r.qualified;
     const due = this.reels()
       .filter((r) => {
         if (!r.media || !r.published || r.published <= now - 30 * 24 * hour) return false;
-        const attempted = r.attempted ?? 0;
-        const hourly = attempted < Math.floor(now / hour) * hour;
-        if (!watch(r)) return hourly;
-        // Include one final check in the last minute of the trial window.
-        const lastMinute = r.published + 24 * hour - 60000;
-        return hourly || now - attempted >= 300000 || (now >= lastMinute && attempted < lastMinute);
+        const interval = now - r.published < trackingWindow ? minute : hour;
+        return Math.floor((r.attempted ?? 0) / interval) < Math.floor(now / interval);
       })
-      .sort((a, b) => Number(watch(b)) - Number(watch(a)) || (a.attempted ?? 0) - (b.attempted ?? 0))
-      .slice(0, 35);
+      .sort((a, b) => (a.attempted ?? 0) - (b.attempted ?? 0));
+    // The expanded media response covers all pages. Bound extra calls for
+    // individual trial IDs absent from that list.
+    let remaining = 30;
     for (const r of due) {
       try {
-        const views = await ig.insights(this.account(r.account!), r.media!);
+        const measured = batch.get(r.media!);
+        if (measured === undefined && remaining-- <= 0) continue;
+        const views = measured ?? (await ig.insights(this.account(r.account!), r.media!));
         const current = this.get(r.id);
         if (!current) continue;
         const sampled = Date.now();
@@ -460,12 +546,33 @@ export class StudioQueue {
       }
     }
   }
+  private async importRadar(radar: D1Database) {
+    // The collector is the only service with an Instagram credential. Replay
+    // missed minutes in bounded batches, checkpointing only after every Reel.
+    const cursor = this.read<{ id: string; minute: number }>("radar")[0]?.minute ?? 0;
+    const { results: frames } = await radar
+      .prepare("SELECT minute,sampled,counters FROM frames WHERE minute>? ORDER BY minute LIMIT 120")
+      .bind(cursor)
+      .all<Frame>();
+    if (!frames.length) return;
+    const { results: reels } = await radar
+      .prepare("SELECT id,code,published,title FROM reels")
+      .all<RadarReel>();
+    for (const row of observations(reels, frames)) await this.action("archive", row);
+    this.save("radar", { id: "fr", minute: frames.at(-1)!.minute });
+  }
+
   private async tick() {
+    if (this.env.RADAR) await this.importRadar(this.env.RADAR);
     if (this.env.CONTENT_PUBLISH === "on") {
       const seen = new Set<string>();
       for (const r of this.reels().sort(byTime)) {
         if (r.state === "publishing")
-          this.save<Reel>("reel", { ...r, state: "review", error: "Interrupted during publish. Check Instagram." });
+          this.save<Reel>("reel", {
+            ...r,
+            state: "review",
+            error: "Interrupted during publish. Check Instagram.",
+          });
         if (!queued(r) || r.at! > Date.now() || seen.has(r.account!)) continue;
         seen.add(r.account!);
         await this.step(r);
@@ -474,9 +581,8 @@ export class StudioQueue {
     const minute = new Date().getUTCMinutes();
     if (minute === 0) {
       this.db.exec("DELETE FROM observations WHERE time<?", Date.now() - hour * 24 * 60);
-      await this.sync();
     }
-    await this.sample();
+    if (this.connections().length) await this.sample(await this.sync(true));
   }
   async fetch(req: Request) {
     const name = new URL(req.url).pathname.slice(1);

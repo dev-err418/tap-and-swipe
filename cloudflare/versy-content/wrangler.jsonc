@@ -4,8 +4,42 @@
   "compatibility_date": "2026-10-11",
   "workers_dev": false,
   "preview_urls": false,
-  "triggers": { "crons": ["* * * * *"] },
-  "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "versy-content-private" }],
-  "durable_objects": { "bindings": [{ "name": "STUDIO", "class_name": "StudioQueue" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StudioQueue"] }]
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "r2_buckets": [
+    {
+      "binding": "VIDEOS",
+      "bucket_name": "versy-content-private"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "STUDIO",
+        "class_name": "StudioQueue"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "StudioQueue"
+      ]
+    }
+  ],
+  "vars": {
+    "CONTENT_PUBLISH": "off",
+    "CONTENT_ACCOUNTS": "[]"
+  },
+  "d1_databases": [
+    {
+      "binding": "RADAR",
+      "database_name": "versy-reel-radar",
+      "database_id": "07db234d-9a69-4261-a61b-b03e7d8458fa"
+    }
+  ]
 }

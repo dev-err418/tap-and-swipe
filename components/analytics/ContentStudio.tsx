@@ -1,85 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowRight, ArrowUpRight, CalendarDays, Download, Film, Instagram } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowRight, ArrowUpRight, Download, Film, Instagram } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { day, iso, monday, short, type Interval } from "@/lib/product-pulse";
-import { activity, entries, parisDate, stages, type Entry } from "@/lib/versy-content/activity";
+import { short } from "@/lib/product-pulse";
+import { activity, stages, type Entry } from "@/lib/versy-content/activity";
 import { references, readyToShare, type Studio } from "@/lib/versy-content/model";
-import { impact, type Reading, type Installs, type Result } from "@/lib/versy-content/impact";
-import { Group, Picker } from "./DashboardFilters";
+import { impact, type Result } from "@/lib/versy-content/impact";
+import { Group } from "./DashboardFilters";
+import { scheduled } from "@/lib/versy-content/schedule";
+import { ConversionDetail } from "./ConversionDetail";
+import { StudioSchedule } from "./StudioSchedule";
 import { PulseActivityCard } from "./PulseActivityCard";
+import { date, number, tints, StudioControls, useStudio } from "./StudioControls";
 
-const periods = ["This week", "Last 4 weeks", "All time"];
-const tints = ["var(--chart-1)", "var(--chart-2)", "#9168cb", "var(--chart-3)"];
-const date = (t: number, zone = "Europe/Paris") =>
-  new Date(t).toLocaleString("en-GB", {
-    timeZone: zone,
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-const number = (n?: number) => (n === undefined ? "—" : n.toLocaleString("en-GB"));
 const asset = (id: string) => "/api/content/asset/" + id + ".mp4";
-async function request<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch("/api/content/" + path, { cache: "no-store", signal });
-  if (!response.ok) throw Error("Studio unavailable");
-  return response.json();
-}
 
-type Metrics = { history: Reading[]; report?: Installs };
-const empty: Studio = { enabled: false, reels: [], sources: [], accounts: [] };
 export function ContentStudio({ today }: { today: string }) {
-  const [studio, setStudio] = useState<Studio>();
-  const [metrics, setMetrics] = useState<Metrics>({ history: [] });
-  const [error, setError] = useState(false);
-  const [period, setPeriod] = useState(periods[1]);
-  const [unit, setUnit] = useState<Interval>("Week");
-  const [scope, setScope] = useState("All languages");
+  const filters = useStudio(today, true);
+  const { studio, data, metrics, error, checked, items, scope, start, end, unit } = filters;
   const [view, setView] = useState("All");
-  const [checked, setChecked] = useState(0);
-  const [end, setEnd] = useState(today);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        if (document.visibilityState === "hidden" && timer) return;
-        const data = await request<Studio>("list", signal);
-        setStudio(data);
-        setError(false);
-        setChecked(Date.now());
-        setEnd(parisDate(Date.now()));
-        if (data.reels.some((r) => r.published)) {
-          const history = await request<Reading[]>("history", signal);
-          setMetrics((previous) => ({ ...previous, history }));
-          const report = history.length
-            ? await request<Installs>("installs", signal).catch(() => undefined)
-            : undefined;
-          setMetrics({ history, report });
-        }
-      } catch {
-        if (!signal.aborted) setError(true);
-      } finally {
-        if (!signal.aborted) timer = setTimeout(refresh, 60000);
-      }
-    }
-    void refresh();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, []);
-  const data = studio ?? empty;
-  const items = entries(data);
-  const start =
-    period === periods[0]
-      ? monday(end)
-      : period === periods[1]
-        ? iso(Date.parse(monday(end)) - 21 * day)
-        : (items.at(-1)?.date ?? end);
   const filtered = items.filter(
     (e) =>
       scope === "All languages" ||
@@ -87,37 +27,26 @@ export function ContentStudio({ today }: { today: string }) {
         ? e.reel.language.toUpperCase() === scope
         : data.reels.some((r) => r.source === e.source?.id && r.language.toUpperCase() === scope)),
   );
-  const promotions = filtered.filter((e) => e.stage === "Published" && e.reel && readyToShare(e.reel, checked));
-  const queue = filtered
+  const promotions = filtered.filter(
+    (e) => e.stage === "Published" && e.reel && readyToShare(e.reel, checked),
+  );
+  const current = filtered.filter(
+    (e) => e.stage !== "Iteration" || !e.reel || (!e.reel.published && !scheduled(e.reel)),
+  );
+  const queue = current
     .filter((e) => e.reel && !["published", "draft"].includes(e.reel.state))
     .sort((a, b) => a.reel!.at! - b.reel!.at!);
   const visible =
     view === "Queue"
       ? [...promotions, ...queue]
-      : filtered.filter(
-          (e) =>
-            e.date >= start &&
-            e.date <= end &&
-            (view === "All" ? !(e.reel?.published && e.stage !== "Published") : view === e.stage),
+      : (view === "All" ? current : filtered).filter(
+          (e) => e.date >= start && e.date <= end && (view === "All" || view === e.stage),
         );
-  const scores = impact(data.reels, metrics.history, metrics.report);
+  const scores = useMemo(() => impact(data.reels, metrics.history, metrics.report), [data.reels, metrics]);
   return (
     <>
       <div className="pp-frame pp-overview">
-        <div className="pp-controls">
-          <Group label="Period" items={periods} value={period} choose={setPeriod} />
-          <Picker
-            label="Language"
-            items={["All languages", ...new Set(data.reels.map((r) => r.language.toUpperCase()))]}
-            value={scope}
-            choose={setScope}
-          />
-          <Group label="Interval" items={["Day", "Week"]} value={unit} choose={(v) => setUnit(v as Interval)} />
-          <span className="pp-meta">
-            <CalendarDays size={14} aria-hidden />
-            {short(start)} – {short(end)} · {(Date.parse(end) - Date.parse(start)) / day + 1} days · Paris
-          </span>
-        </div>
+        <StudioControls filters={filters} />
         <div className="pp-grid">
           {stages.map((stage, i) => (
             <PulseActivityCard
@@ -133,6 +62,7 @@ export function ContentStudio({ today }: { today: string }) {
           ))}
         </div>
       </div>
+      <StudioSchedule studio={studio} now={checked} scope={scope} />
       {promotions.length > 0 && (
         <div role="status" className="pp-notes cs-status">
           {promotions.map(({ reel: r }) => (
@@ -188,14 +118,16 @@ export function ContentStudio({ today }: { today: string }) {
           {data.accounts.length
             ? data.accounts
                 .map(
-                  (a) => "@" + a.handle + " · " + a.zone + " · " + (a.error ?? number(a.followers) + " followers"),
+                  (a) =>
+                    "@" + a.handle + " · " + a.zone + " · " + (a.error ?? number(a.followers) + " followers"),
                 )
                 .join(" / ")
-            : "@versy.bible.app · French · Europe/Paris · " + (studio ? "Not connected" : "Checking connection")}
+            : "@versy.bible.app · French · Europe/Paris · " +
+              (studio ? "Local tracking only" : "Checking connection")}
         </p>
         <p>
-          {studio && (data.enabled ? "Publishing on" : "Publishing off")} · 07:00–22:00 local time · Direct through
-          200 followers · Trial from 201, at least 3 hours apart · Share at 10,000 views within 24 h
+          {studio && (data.enabled ? "Publishing on" : "Publishing off")} · 07:00–22:00 local time · Direct
+          through 200 followers · Trial from 201, at least 3 hours apart · Share at 10,000 views within 24 h
         </p>
         <p>
           References{" "}
@@ -232,7 +164,7 @@ function ContentRow({ item, studio, score }: { item: Entry; studio: Studio; scor
         <span className="pp-goal">{r?.style ?? new URL(source!.url).pathname.split("/")[1]}</span>
         <span className="pp-phase">
           {stage}
-          {r && r.state !== "published" ? " · " + r.state : ""}
+          {r && !["published", "draft", "queued"].includes(r.state) ? " · " + r.state : ""}
         </span>
         <span className="pp-eta" title={checked ? "Views checked " + checked : undefined}>
           {views !== undefined ? number(views) + " views" : r?.at ? date(r.at, zone) : ""}
@@ -242,7 +174,13 @@ function ContentRow({ item, studio, score }: { item: Entry; studio: Studio; scor
       {open && (
         <div className="pp-detail cs-detail">
           {r?.asset && (
-            <video controls playsInline preload="metadata" aria-label={r.title} src={asset(r.asset) + "#t=0.1"} />
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              aria-label={r.title}
+              src={asset(r.asset) + "#t=0.1"}
+            />
           )}
           <div className="cs-info">
             {r && (
@@ -261,7 +199,8 @@ function ContentRow({ item, studio, score }: { item: Entry; studio: Studio; scor
                 )}
                 {r.qualified && (
                   <p>
-                    Reached 10,000 views · {date(r.qualified.at, zone)} · {number(r.qualified.views)} views at check
+                    Reached 10,000 views · {date(r.qualified.at, zone)} · {number(r.qualified.views)} views at
+                    check
                   </p>
                 )}
                 {r.at && !r.published && (
@@ -288,25 +227,7 @@ function ContentRow({ item, studio, score }: { item: Entry; studio: Studio; scor
                         (r.sampled ? "Views checked " + date(r.sampled, zone) : "Awaiting insights")}{" "}
                       · 6 h {number(score?.at6)} · 24 h {number(score?.at24)}
                     </p>
-                    {score?.views ? (
-                      <>
-                        <p>
-                          {score.hours} matched hours · {number(score.views)} views · {r.country}
-                        </p>
-                        <p>
-                          {score.ios} iOS and {score.android} Android first opens ·{" "}
-                          {((score.ios * 10000) / score.views).toFixed(1)} and{" "}
-                          {((score.android * 10000) / score.views).toFixed(1)} per 10,000 views respectively
-                        </p>
-                        <small>
-                          Organic or unattributed first opens during hours with at least 500 tracked views and 60%
-                          from this Reel. Views can include boosts and other countries. This comparison cannot
-                          attribute downloads.
-                        </small>
-                      </>
-                    ) : (
-                      <p>No matched install window.</p>
-                    )}
+                    <ConversionDetail score={score} country={r.country} />
                   </>
                 )}
               </>
