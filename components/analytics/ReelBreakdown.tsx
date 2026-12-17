@@ -3,28 +3,25 @@ import { Card } from "@/components/ui/card";
 import { breakdown } from "@/lib/versy-content/radar";
 import type { Result, Platform } from "@/lib/versy-content/impact";
 import type { Reel } from "@/lib/versy-content/model";
-import { formatInstalls } from "./ConversionDetail";
+import type { Benchmarks } from "@/lib/versy-content/proceeds";
+import { formatInstalls, formatUSD, formatRate } from "./ConversionDetail";
 import { Group } from "./DashboardFilters";
 import { number } from "./StudioControls";
 
 const modes = ["CTA & style", "Combinations"];
-function decimal(n?: number) {
-  if (n === undefined) return "—";
-  if (n > 0 && n < 0.1) return "<0.1";
-  return n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
-}
-
 export function ReelBreakdown({
   rows,
   scores,
   platform,
+  benchmarks,
 }: {
   rows: Reel[];
   scores: ReadonlyMap<string, Result>;
   platform: Platform;
+  benchmarks?: Benchmarks;
 }) {
   const [mode, setMode] = useState(modes[0]);
-  const sections = breakdown(rows, scores, mode === modes[1], platform);
+  const sections = breakdown(rows, scores, mode === modes[1], platform, benchmarks);
   const peak = Math.max(0, ...sections.flatMap((s) => s.groups.map((g) => g.rate ?? 0)));
   return (
     <Card className="pp-frame rr-breakdown gap-0 py-0" aria-label="Download conversion breakdown">
@@ -45,17 +42,25 @@ export function ReelBreakdown({
               </th>
               <th scope="col">Matched views</th>
               <th scope="col">Est. installs</th>
-              <th scope="col">Per 10k views</th>
+              <th scope="col" title="Estimated eight-day net proceeds per install">
+                Est. APPU
+              </th>
+              <th scope="col" title="Estimated eight-day net proceeds in USD">
+                Est. net $
+              </th>
               <th scope="col">Est. conversion</th>
             </tr>
           </thead>
           <tbody>
-            {groups.map(({ name, total, eligible, matched, downloads, rate }) => (
+            {groups.map(({ name, total, eligible, matched, downloads, rate, appu, proceeds }) => (
               <tr key={name}>
                 <th scope="row">
                   {name}
                   <small>
                     {eligible} of {total} Reels · {number(matched)} matched views
+                  </small>
+                  <small className="rr-mobile-value">
+                    APPU {formatUSD(appu)} · Net {formatUSD(proceeds)}
                   </small>
                 </th>
                 <td>
@@ -63,18 +68,15 @@ export function ReelBreakdown({
                 </td>
                 <td>{matched ? number(matched) : "—"}</td>
                 <td>{formatInstalls(downloads)}</td>
-                <td>{decimal(rate === undefined ? undefined : rate * 100)}</td>
+                <td>{formatUSD(appu)}</td>
+                <td>{formatUSD(proceeds)}</td>
                 <td>
                   <div className="rr-ratio">
                     <span aria-hidden="true">
                       {rate !== undefined && <i style={{ width: peak ? (rate * 100) / peak + "%" : "0%" }} />}
                     </span>
                     <strong title={rate === 0 ? "No lift above baseline" : undefined}>
-                      {rate === undefined
-                        ? "—"
-                        : rate > 0 && rate < 0.001
-                          ? "<0.001%"
-                          : rate.toFixed(3) + "%"}
+                      {formatRate(rate)}
                     </strong>
                   </div>
                 </td>

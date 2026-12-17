@@ -2,6 +2,29 @@ import { activitySeries, monday, type Interval } from "../product-pulse";
 import { parisDate } from "./activity";
 import { conversion, estimatedInstalls, type Platform, type Result } from "./impact";
 import { trialTarget, type Reel } from "./model";
+import type { Benchmarks } from "./proceeds";
+
+// Apply market-specific D8 proceeds to the same positive, unrounded lift
+// used for conversion. Never substitute another platform for a missing one.
+export function reelValue(
+  estimate: { ios: number; android: number } | undefined,
+  country: string | undefined,
+  platform: Platform,
+  benchmarks?: Benchmarks,
+): { appu?: number; proceeds?: number } {
+  if (!estimate || !country) return {};
+  const installs = estimatedInstalls(estimate.ios, estimate.android, platform);
+  if (!installs) return { proceeds: 0 };
+  let proceeds = 0;
+  for (const os of ["ios", "android"] as const) {
+    if (platform !== "All platforms" && platform.toLowerCase() !== os) continue;
+    if (estimate[os] <= 0) continue;
+    const row = benchmarks?.rows.find((b) => b.country === country && b.platform === os);
+    if (!row || row.missingMoney || row.installs <= 0) return {};
+    proceeds += estimate[os] * (row.net / row.installs);
+  }
+  return { appu: proceeds / installs, proceeds };
+}
 
 function summarize(posts: Reel[], scores: ReadonlyMap<string, Result>, platform: Platform) {
   let views = 0,
@@ -27,6 +50,8 @@ function summarize(posts: Reel[], scores: ReadonlyMap<string, Result>, platform:
   return {
     eligible,
     matched,
+    ios,
+    android,
     values: [
       posts.length ? views : undefined,
       matched ? downloads : undefined,
@@ -108,6 +133,7 @@ export function breakdown(
   scores: ReadonlyMap<string, Result>,
   combined: boolean,
   platform: Platform = "All platforms",
+  benchmarks?: Benchmarks,
 ) {
   const markets = new Map<string, Reel[]>();
   for (const r of rows) {
@@ -128,12 +154,21 @@ export function breakdown(
         }
         const groups = [...byLabel]
           .map(([name, group]) => {
-            const { eligible, matched, values } = summarize(
+            const { eligible, matched, values, ios, android } = summarize(
               group.filter((r) => r.views !== undefined),
               scores,
               platform,
             );
-            return { name, total: group.length, eligible, matched, downloads: values[1], rate: values[2] };
+            const value = reelValue(matched ? { ios, android } : undefined, market, platform, benchmarks);
+            return {
+              name,
+              total: group.length,
+              eligible,
+              matched,
+              downloads: values[1],
+              rate: values[2],
+              ...value,
+            };
           })
           .sort(
             (a, b) =>

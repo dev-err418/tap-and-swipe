@@ -929,3 +929,77 @@ test("platform lift is independent for rows, cards, bars and creative comparison
     }
   }
 });
+
+test("Reel proceeds use the unrounded platform mix and same-market eight-day APPU", () => {
+  const { reelValue, breakdown } = require("../../lib/versy-content/radar.ts");
+  const benchmarks = {
+    rows: [
+      { country: "ES", platform: "ios", installs: 100, net: 400, missingMoney: 0 },
+      { country: "FR", platform: "ios", installs: 100, net: 125, missingMoney: 0 },
+      { country: "FR", platform: "android", installs: 40, net: 10, missingMoney: 0 },
+    ],
+  };
+  const lift = { ios: 1.25, android: 0.75 };
+  const estimate = (market, os) => reelValue(lift, market, os, benchmarks);
+  assert.deepEqual(estimate("FR", "All platforms"), { appu: 0.875, proceeds: 1.75 });
+  assert.deepEqual(estimate("FR", "Android"), { appu: 0.25, proceeds: 0.1875 });
+  assert.deepEqual(estimate("ES", "All platforms"), {});
+  assert.deepEqual(estimate("ES", "iOS"), { appu: 4, proceeds: 5 });
+  assert.deepEqual(reelValue(undefined, "FR", "iOS", benchmarks), {});
+  assert.deepEqual(reelValue({ ios: -1, android: 0 }, "FR", "All platforms", benchmarks), { proceeds: 0 });
+  const a = { country: "FR", published: now, views: 1000, cta: "explain", videoStyle: "classic" };
+  const score = { ...lift, expectedIos: 0, expectedAndroid: 0, minutes: 60, views: 1000 };
+  const posts = [{ ...a, id: "1" }, { ...a, id: "2" }];
+  const scores = new Map([["1", score], ["2", { ...score, ios: 0, expectedIos: 2 }]]);
+  for (const combined of [true, false]) {
+    for (const section of breakdown(posts, scores, combined, "All platforms", benchmarks)) {
+      const row = section.groups.find((g) => g.matched);
+      assert.equal(row.downloads, 1.5);
+      assert.equal(row.appu, 0.25);
+      assert.equal(row.proceeds, 0.375);
+    }
+  }
+  benchmarks.rows[2].missingMoney = 1;
+  assert.deepEqual(estimate("FR", "All platforms"), {});
+  assert.deepEqual(estimate("FR", "iOS"), { appu: 1.25, proceeds: 1.5625 });
+});
+
+test("Reel APPU excludes tagged acquisitions and incomplete install dates", () => {
+  const { reelProceedsSql, reportSql } = require("../../lib/meta-ads/queries.ts");
+  const query = reelProceedsSql("2026-11-11", "2026-12-09", ["FR"]);
+  assert.match(query, /WHERE lower\(trim\(src\)\) IN \('','organic'\).*!='true' AND empty\(raw_cid\)/);
+  assert.match(query, /day < toDate\('2026-12-09'\) AND country IN \('FR'\)/);
+  assert.match(query, /l.occurred < p.installed_ms\+691200000/);
+  assert.match(query, /refund=1,-abs/);
+  assert.doesNotMatch(reportSql("2026-11-11"), /AND empty\(raw_cid\)/);
+});
+
+test("French Android keeps the pre-launch background in live and historical matches, even after raw expiry", () => {
+  const { androidBackground } = require("../../lib/versy-content/markets.ts");
+  const launch = Date.UTC(2026, 11, 9, 8);
+  assert.equal(androidBackground("FR", launch / minute - 1), undefined);
+  assert.equal(androidBackground("ES", launch / minute), undefined);
+  const weekly = Array.from({ length: 28 }, (_, i) => androidBackground("FR", launch / minute + 360 * i) * 360);
+  assert.ok(Math.abs(weekly.reduce((a, b) => a + b) - 26) < 1e-8);
+  const posted = launch + 45 * 24 * hour;
+  const start = posted - 7 * 24 * hour, end = posted + 4 * hour;
+  const counts = [];
+  for (let d = 0; d < 8; d++)
+    for (const platform of ["android", "ios"])
+      for (let h = 0; h < 3; h++)
+        counts.push({ stamp: (posted - d * 24 * hour + h * hour) / 1000, platform, country: "FR", installs: 2, unknown: 2 });
+  const report = { start, end, counts, coverage: [[start, end]] };
+  const reel = { id: "x", country: "FR", language: "fr", published: posted };
+  const chart = [15,30,45,60,90,120].map((m) => ({ id: "x", time: posted + m * minute, views: 5 * m }));
+  const live = Array.from({ length: 120 }, (_, m) => ({ id: "x", time: posted + m * minute, views: (m + 1) * 5 }));
+  const historic = impact([reel], chart, report).get("x");
+  assert.equal(historic.views, 600);
+  assert.equal(historic.chartHours, 2);
+  assert.equal(historic.android, 4);
+  assert.ok(Math.abs(historic.expectedIos - 4) < 1e-8);
+  assert.ok(Math.abs(historic.expectedAndroid - 8 * 2 / 42) < 1e-8);
+  const current = impact([reel], live, report).get("x");
+  assert.equal(current.views, 600);
+  assert.ok(Math.abs(current.expectedAndroid - 8 * 149 / (7 * 360)) < 1e-8);
+  assert.ok(Math.abs(current.expectedIos - 2 * 149 / 60) < 1e-8);
+});

@@ -7,10 +7,16 @@ export function formatInstalls(value?: number) {
   return value === undefined ? "—" : installs.format(value);
 }
 
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+export function formatUSD(value?: number) {
+  return value === undefined ? "—" : usd.format(value);
+}
+
+// The model returns percent. Convert to installs per thousand only for display.
 export function formatRate(rate?: number) {
   if (rate === undefined) return "—";
-  if (rate > 0 && rate < 0.001) return "<0.001%";
-  return rate.toFixed(3) + "%";
+  if (rate > 0 && rate < 0.001) return "<0.01‰";
+  return (rate * 10).toFixed(2) + "‰";
 }
 
 export function ConversionDetail({

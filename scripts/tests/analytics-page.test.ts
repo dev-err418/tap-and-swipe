@@ -9,7 +9,7 @@ import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
 import { DashboardHeading } from "../../components/analytics/DashboardHeading";
 import {ContentStudio} from "../../components/analytics/ContentStudio";
-import { ConversionDetail, formatInstalls } from "../../components/analytics/ConversionDetail";
+import { ConversionDetail, formatInstalls, formatRate } from "../../components/analytics/ConversionDetail";
 import { ReelRadar } from "../../components/analytics/ReelRadar";
 import ContentLoading from "../../app/content/loading";
 import ProductPulse from "../../components/analytics/ProductPulse";
@@ -243,6 +243,7 @@ test("Reel radar requires the owner and opens on all historical Reels with daily
       "@/lib/analytics-session": { getPulseViewer: async () => viewer },
       "@/components/analytics/DashboardHeading": { DashboardHeading },
       "@/components/analytics/ReelRadar": { ReelRadar },
+      "@/lib/versy-content/proceeds": { readBenchmarks: async () => undefined },
       "next/navigation": {
         redirect: (url:string) => { throw new Error("redirect:"+url); },
         notFound: () => { throw new Error("not-found"); },
@@ -259,6 +260,10 @@ test("Reel radar requires the owner and opens on all historical Reels with daily
 });
 
 test("Reel Radar rounds install counts only after calculating platform and overall rates", () => {
+  assert.equal(formatRate(0.033), "0.33‰");
+  assert.equal(formatRate(0.0007), "<0.01‰");
+  assert.equal(formatRate(0), "0.00‰");
+  assert.equal(formatRate(), "—");
   assert.equal(formatInstalls(), "—");
   assert.equal(formatInstalls(0.04), "0");
   assert.equal(formatInstalls(1234.5), "1,235");
@@ -267,7 +272,7 @@ test("Reel Radar rounds install counts only after calculating platform and overa
     ios: 3, expectedIos: 1.7, android: 4, expectedAndroid: 1.8,
   };
   const html = renderToStaticMarkup(createElement(ConversionDetail, { score }));
-  assert.match(html, /All platforms · 0\.035%<\/b> · 4 estimated installs/);
-  assert.match(html, /iOS · 0\.013% · 1 estimated installs/);
-  assert.match(html, /Android · 0\.022% · 2 estimated installs/);
+  assert.match(html, /All platforms · 0\.35‰<\/b> · 4 estimated installs/);
+  assert.match(html, /iOS · 0\.13‰ · 1 estimated installs/);
+  assert.match(html, /Android · 0\.22‰ · 2 estimated installs/);
 });

@@ -1,5 +1,5 @@
 import { matchSpikes, considerPeak } from "./spikes";
-import { matchesMarket } from "./markets";
+import { androidBackground, matchesMarket } from "./markets";
 import { hour, minute, trackingWindow, type Reel } from "./model";
 
 export type Reading = { id: string; time: number; views: number; until?: number };
@@ -106,7 +106,8 @@ function market(report: Installs, country: string) {
     }
     if (days < 3) continue;
     expectedIos.fill(i / (days * 60), t, t + 60);
-    expectedAndroid.fill(a / (days * 60), t, t + 60);
+    for (let j = t; j < Math.min(t + 60, length); j++)
+      expectedAndroid[j] = androidBackground(country, start + j) ?? a / (days * 60);
     baseline.fill(1, t, t + 60);
   }
   const eligible = new Uint8Array(length);
@@ -197,7 +198,7 @@ function calculate(reels: Reel[], history: Reading[], report?: Installs) {
     // older chart intervals. A first open can only contribute once.
     const reserved = weights.slice();
     for (let t = 1; t < length; t++) reserved[t] += reserved[t - 1];
-    matchSpikes(posts, series, output, start, valid, reserved, metrics, minViews);
+    matchSpikes(posts, series, output, start, valid, reserved, metrics, country);
     const keys = Object.keys(metrics) as (keyof typeof metrics)[];
     let running = 0;
     for (let t = 0; t < length; t++) {

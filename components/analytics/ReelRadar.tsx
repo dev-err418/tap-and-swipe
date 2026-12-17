@@ -17,26 +17,23 @@ import {
 } from "@/lib/versy-content/impact";
 import { minute, trackingWindow, readyToShare, trialTarget, type Reel } from "@/lib/versy-content/model";
 import { ReelBreakdown } from "./ReelBreakdown";
-import { radar, creativeLabels } from "@/lib/versy-content/radar";
-import { ConversionDetail, formatInstalls, formatRate } from "./ConversionDetail";
+import type { Benchmarks } from "@/lib/versy-content/proceeds";
+import { radar, creativeLabels, reelValue } from "@/lib/versy-content/radar";
+import { ConversionDetail, formatInstalls, formatRate, formatUSD } from "./ConversionDetail";
 import { Group, Picker } from "./DashboardFilters";
 import { date, number, tints, StudioControls, useStudio } from "./StudioControls";
 
 const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
 function metric(index: number, value?: number, small = false) {
   if (value === undefined) return "—";
-  if (!small && index === 2 && value === 0) return "0.000%";
-  if (index === 2) {
-    if (value > 0 && value < 0.001) return "<0.001%";
-    return value.toLocaleString("en-GB", { maximumFractionDigits: 3 }) + "%";
-  }
+  if (index === 2) return formatRate(value);
   if (index === 1) return formatInstalls(value);
   return small || value >= 1000000 ? compact.format(value) : number(value);
 }
 const filters = ["All Reels", "10k+ views", "Trials", "Ready to share"];
-const sorts = ["Most views", "Newest", "Est. conversion", "Est. installs"];
+const sorts = ["Most views", "Newest", "Est. conversion", "Est. installs", "Est. APPU", "Est. net $"];
 
-export function ReelRadar({ today }: { today: string }) {
+export function ReelRadar({ today, benchmarks }: { today: string; benchmarks?: Benchmarks }) {
   const state = useStudio(today, false, "All time");
   const { data, studio, metrics, error, checked, start, end, unit, scope } = state;
   const [platform, setPlatform] = useState<Platform>("All platforms");
@@ -52,10 +49,18 @@ export function ReelRadar({ today }: { today: string }) {
     scores,
     platform,
   );
+  const values = new Map(
+    rows.map((r) => [
+      r.id,
+      reelValue(conversion(scores.get(r.id), platform), r.country, platform, benchmarks),
+    ]),
+  );
   const rank = (r: Reel) => {
     if (order === sorts[1]) return r.published!;
     if (order === sorts[2]) return conversion(scores.get(r.id), platform)?.rate ?? -Infinity;
     if (order === sorts[3]) return conversion(scores.get(r.id), platform)?.net ?? -Infinity;
+    if (order === sorts[4]) return values.get(r.id)?.appu ?? -Infinity;
+    if (order === sorts[5]) return values.get(r.id)?.proceeds ?? -Infinity;
     return r.views ?? -1;
   };
   const visible = rows
@@ -86,7 +91,9 @@ export function ReelRadar({ today }: { today: string }) {
                   <i style={{ background: tints[i] }} />
                   {label}
                 </span>
-                <strong title={metric(i, total)}>{metric(i, total)}</strong>
+                <strong title={i === 2 ? "Estimated installs per 1,000 matched views" : metric(i, total)}>
+                  {metric(i, total)}
+                </strong>
                 <span>
                   {
                     [
@@ -131,7 +138,21 @@ export function ReelRadar({ today }: { today: string }) {
           ))}
         </div>
       </div>
-      {studio && <ReelBreakdown rows={rows} scores={scores} platform={platform} />}
+      {studio && (
+        <>
+          <ReelBreakdown rows={rows} scores={scores} platform={platform} benchmarks={benchmarks} />
+          <p className="rr-units">
+            ‰ = installs per 1,000 matched views.{" "}
+            {benchmarks ? (
+              <span title={"Install cohorts from " + benchmarks.start + " to " + benchmarks.end}>
+                APPU estimates 8-day net proceeds per install by country and platform.
+              </span>
+            ) : (
+              "Net proceeds data unavailable."
+            )}
+          </p>
+        </>
+      )}
       <Card className="pp-frame pp-register rr-list gap-0 py-0">
         <div className="pp-controls">
           <Group label="Reels" items={filters} value={filter} choose={setFilter} />
@@ -153,7 +174,9 @@ export function ReelRadar({ today }: { today: string }) {
               <span>Reel</span>
               <span>Published</span>
               <span>Est. installs</span>
-              <span>Est. conversion</span>
+              <span title="Estimated installs per 1,000 matched views">Est. conversion</span>
+              <span title="Estimated eight-day net proceeds per install">Est. APPU</span>
+              <span title="Estimated eight-day net proceeds in USD">Est. net $</span>
               <span>Views</span>
             </div>
           )}
@@ -161,6 +184,7 @@ export function ReelRadar({ today }: { today: string }) {
             <ReelRow
               key={r.id}
               reel={r}
+              value={values.get(r.id)}
               platform={platform}
               score={scores.get(r.id)}
               history={metrics.history}
@@ -176,6 +200,7 @@ export function ReelRadar({ today }: { today: string }) {
 
 function ReelRow({
   reel: r,
+  value,
   platform,
   score,
   history,
@@ -183,6 +208,7 @@ function ReelRow({
   report,
 }: {
   reel: Reel;
+  value?: ReturnType<typeof reelValue>;
   platform: Platform;
   score?: Result;
   history: Reading[];
@@ -222,6 +248,14 @@ function ReelRow({
           <span className="rr-label">Est. </span>
           {formatRate(estimate?.rate)}
         </span>
+        <span className="rr-appu">
+          <span className="rr-label">APPU </span>
+          {formatUSD(value?.appu)}
+        </span>
+        <span className="rr-net">
+          <span className="rr-label">Est. net </span>
+          {formatUSD(value?.proceeds)}
+        </span>
         <span className="pp-eta">
           {number(r.views)}
           <span className="rr-label"> views</span>
@@ -242,7 +276,15 @@ function ReelRow({
             {r.qualified && <p>Reached 10,000 views by {date(r.qualified.at)} Paris</p>}
             {r.shared && <p>Shared with everyone on {date(r.shared)} Paris</p>}
             {report || r.finalImpact ? (
-              <ConversionDetail score={score} country={r.country} platform={platform} />
+              <>
+                <ConversionDetail score={score} country={r.country} platform={platform} />
+                {r.country === "FR" && platform !== "iOS" && (
+                  <small>
+                    Android uses the week before 9 Dec 2026 as its baseline. Other organic traffic may
+                    contribute.
+                  </small>
+                )}
+              </>
             ) : (
               <p>First opens unavailable.</p>
             )}

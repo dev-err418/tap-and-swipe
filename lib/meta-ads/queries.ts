@@ -1,4 +1,4 @@
-const people = `WITH
+const people = (organicOnly = false) => `WITH
   toDateTime64('__SINCE__ 00:00:00', 6, 'Europe/Paris') AS floor_ts,
   now64(3) AS cutoff_ts,
   toUnixTimestamp64Milli(cutoff_ts) AS cutoff_ms,
@@ -56,6 +56,7 @@ const people = `WITH
       multiIf(lower(trim(src))='meta', if(match(raw_cid,'^[0-9]+$'),raw_cid,'unknown'),
               lower(trim(apple))='true','apple','organic') AS channel
     FROM installs i LEFT JOIN attrs a ON toUInt64(i.applicationId)=a.applicationId AND i.uid=a.appUserId
+    ${organicOnly ? "WHERE lower(trim(src)) IN ('','organic') AND lower(trim(apple))!='true' AND empty(raw_cid)" : ""}
   ),
   ledger AS (
     SELECT applicationId, assumeNotNull(vendorId) AS device, originalTransactionId,
@@ -182,10 +183,25 @@ GROUP BY app,day,country
 ORDER BY day,platform,country LIMIT 50000 FORMAT JSON`;
 
 export function reportSql(since: string, sessions?: { start: string; end: string }) {
-  const base = people.replace("__SINCE__", since);
+  const base = people().replace("__SINCE__", since);
   return (
     base + (sessions ? payers : revenue) +
     "\n" +
     (sessions ? activity.replaceAll("__START__", sessions.start).replace("__END__", sessions.end) : cohorts)
   );
+}
+
+// Use the same device, store ledger and eight-day net proceeds as the acquisition
+// report. For Reels also exclude any non-organic source and any tagged campaign.
+export function reelProceedsSql(since: string, until: string, countries: string[]) {
+  if (![since, until].every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)) ||
+      !countries.length || !countries.every((country) => /^[A-Z]{2}$/.test(country)))
+    throw Error("Invalid Reel cohort");
+  return people(true).replace("__SINCE__", since) + revenue + `
+SELECT if(app=51393,'ios','android') AS platform,country,
+  toUInt32(count()) AS installs, toUInt32(sum(missing_usd)) AS missingMoney,
+  toFloat64(sum(net_usd)) AS net
+FROM per_install
+WHERE day < toDate('${until}') AND country IN ('${countries.join("','")}')
+GROUP BY app,country ORDER BY country,platform FORMAT JSON`;
 }

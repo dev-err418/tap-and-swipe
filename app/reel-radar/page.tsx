@@ -1,6 +1,7 @@
 import { ReelRadar } from "@/components/analytics/ReelRadar";
 import { notFound, redirect } from "next/navigation";
 import { DashboardHeading } from "@/components/analytics/DashboardHeading";
+import { readBenchmarks } from "@/lib/versy-content/proceeds";
 import { getPulseViewer } from "@/lib/analytics-session";
 
 export const metadata = {
@@ -23,7 +24,10 @@ export default async function ReelRadarPage() {
   return (
     <main className="pulse">
       <DashboardHeading tool="reel-radar" />
-      <ReelRadar today={new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date())} />
+      <ReelRadar
+        benchmarks={await readBenchmarks()}
+        today={new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date())}
+      />
     </main>
   );
 }

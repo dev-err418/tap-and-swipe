@@ -1,3 +1,4 @@
+import { androidBackground } from "./markets";
 import { hour, minute, trackingWindow, type Reel } from "./model";
 import type { Reading, Result } from "./impact";
 
@@ -50,7 +51,7 @@ export function matchSpikes(
   valid: Uint8Array,
   reserved: Float64Array,
   metrics: Record<keyof Metrics, Float64Array>,
-  minimum: number,
+  country: string,
 ) {
   const spans = posts.flatMap((r) => hours(r, series.get(r.id) ?? [], start));
   const totals = new Float64Array(valid.length);
@@ -63,7 +64,7 @@ export function matchSpikes(
     if (
       from < 0 ||
       from + 60 > valid.length ||
-      views < minimum ||
+      views <= 0 ||
       valid.subarray(from, from + 60).includes(0) ||
       reserved.subarray(from, from + 60).some((n) => n > 0)
     )
@@ -75,17 +76,19 @@ export function matchSpikes(
     }
     if (prior.length < 3) continue;
     const part = { ...span, ios: 0, android: 0, expectedIos: 0, expectedAndroid: 0, unknown: 0 };
-    // Competing publication hours can start at different times. Use the same
-    // share for observed opens and their background. Even quiet Reels dilute it.
+    // Every complete hour with views competes, including quieter intervals.
+    // The eligibility threshold applies once per Reel, after summing hours.
     for (let m = 0; m < 60; m++) {
       const t = from + m,
         share = views / totals[t];
       part.ios += metrics.ios[t] * share;
       part.android += metrics.android[t] * share;
       part.unknown += metrics.unknown[t] * share;
+      const fixed = androidBackground(country, start + t);
+      if (fixed !== undefined) part.expectedAndroid += fixed * share;
       for (const p of prior) {
         part.expectedIos += (metrics.ios[p + m] * share) / prior.length;
-        part.expectedAndroid += (metrics.android[p + m] * share) / prior.length;
+        if (fixed === undefined) part.expectedAndroid += (metrics.android[p + m] * share) / prior.length;
       }
     }
     const out = output.get(id)!;

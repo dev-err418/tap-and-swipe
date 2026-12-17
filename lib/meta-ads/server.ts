@@ -3,6 +3,7 @@ import { z } from "zod";
 import { analyticsSnapshot } from "../analytics-snapshot";
 import { fetchExchangeRates, loadCampaignDelivery } from "../versy-meta-delivery";
 import { dashboardSnapshot, datesFor, parisDay, shift, type Snapshot } from "./report";
+import { queryVersyCohorts as query } from "../versy-cohort-query";
 import { reportSql } from "./queries";
 
 const count = z.number().int().nonnegative();
@@ -28,27 +29,6 @@ const cohort = row
       r.paid <= r.installs,
   );
 const activity = row.extend({ active: count, paidRetained: count, incomplete: count });
-
-async function query<T>(key: string, sql: string, schema: z.ZodType<T>) {
-  const response = await fetch("https://api.superwall.com/v2/organizations/25476/query", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + key, "Content-Type": "text/plain" },
-    body: sql,
-    cache: "no-store",
-    signal: AbortSignal.timeout(90000),
-  });
-  if (!response.ok) throw new Error("Superwall unavailable");
-  const result = await response.json();
-  if (
-    result.exception ||
-    !Array.isArray(result.data) ||
-    !result.rows ||
-    result.rows !== result.data.length ||
-    result.rows >= 50000
-  )
-    throw new Error("Incomplete Superwall response");
-  return z.array(schema).parse(result.data);
-}
 
 async function load(): Promise<Snapshot> {
   const time = Date.now(),

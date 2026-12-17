@@ -21,3 +21,17 @@ for (const account of trackedAccounts) {
     throw Error("Invalid tracking market");
 }
 export const trackedCountries = [...new Set(trackedAccounts.map((a) => a.country))];
+
+// France had no Android ad delivery during the launch. The seven full days
+// before Dec 9, 09:00 Paris had 26 non-paid first opens. Preserve the observed
+// UTC six-hour buckets after raw minutes expire. Review if acquisition changes.
+const androidFrance = {
+  from: Date.UTC(2026, 11, 9, 8) / 60000,
+  priorWeek: [1, 8, 6, 11],
+};
+
+export function androidBackground(country: string, utcMinute: number) {
+  if (country !== "FR" || utcMinute < androidFrance.from) return;
+  const block = Math.floor((utcMinute % 1440) / 360);
+  return androidFrance.priorWeek[block] / (7 * 360);
+}
