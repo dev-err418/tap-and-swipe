@@ -20,6 +20,18 @@ import { Group, Picker } from "./DashboardFilters";
 import { date, number, tints, StudioControls, useStudio } from "./StudioControls";
 
 const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
+function metric(index: number, value?: number, small = false) {
+  if (value === undefined) return "—";
+  if (index === 2) {
+    if (value > 0 && value < 0.001) return "<0.001%";
+    return value.toLocaleString("en-GB", { maximumFractionDigits: 3 }) + "%";
+  }
+  if (index === 1) {
+    if (value > 0 && value < 0.1) return "<0.1";
+    value = Math.round(value * 10) / 10;
+  }
+  return small || value >= 1000000 ? compact.format(value) : number(value);
+}
 const filters = ["All Reels", "10k+ views", "Trials", "Ready to share"];
 const sorts = ["Most views", "Newest", "Views at 6 h", "Views at 24 h", "Conversion"];
 
@@ -29,7 +41,7 @@ export function ReelRadar({ today }: { today: string }) {
   const [filter, setFilter] = useState(filters[0]);
   const [order, setOrder] = useState(sorts[0]);
   const scores = useMemo(() => impact(data.reels, metrics.history, metrics.report), [data.reels, metrics]);
-  const { rows, cards, measured } = radar(data.reels, start, end, unit, scope);
+  const { rows, cards, measured, eligible, matched } = radar(data.reels, start, end, unit, scope, scores);
   const rank = (r: Reel) => {
     if (order === sorts[1]) return r.published!;
     if (order === sorts[2]) return scores.get(r.id)?.at6 ?? -1;
@@ -58,15 +70,15 @@ export function ReelRadar({ today }: { today: string }) {
                   <i style={{ background: tints[i] }} />
                   {label}
                 </span>
-                <strong title={number(total)}>
-                  {total !== undefined && total >= 1000000 ? compact.format(total) : number(total)}
-                </strong>
+                <strong title={metric(i, total)}>{metric(i, total)}</strong>
                 <span>
                   {
                     [
                       measured + " of " + rows.length + " Reels measured",
-                      "Per measured Reel",
-                      "Highest view count",
+                      eligible
+                        ? "Est. across " + number(eligible) + (eligible === 1 ? " Reel" : " Reels")
+                        : "Awaiting matched data",
+                      matched ? "Est. · " + number(matched) + " matched views" : "Awaiting matched data",
                       "At least 10,000 views",
                     ][i]
                   }
@@ -77,7 +89,7 @@ export function ReelRadar({ today }: { today: string }) {
                       (unit === "Week" ? "Week of " : "") +
                       short(day) +
                       " · " +
-                      (count === undefined ? "No readings" : number(count));
+                      (count === undefined ? "No readings" : metric(i, count));
                     return (
                       <span
                         key={day}
@@ -89,7 +101,9 @@ export function ReelRadar({ today }: { today: string }) {
                           background: count ? tints[i] : "var(--border)",
                         }}
                       >
-                        {count !== undefined && bars.length <= 7 && <span>{compact.format(count)}</span>}
+                        {count !== undefined && bars.length <= (i === 2 ? 3 : 7) && (
+                          <span>{metric(i, count, true)}</span>
+                        )}
                       </span>
                     );
                   })}
@@ -277,8 +291,7 @@ function ReelHistory({ reel, series, report }: { reel: Reel; series: Reading[]; 
               <tbody>
                 {recent.map(([m, v]) => {
                   const available =
-                    report?.coverage.some(([a, b]) => m * minute >= a && m * minute < b) &&
-                    country.size > 0;
+                    report?.coverage.some(([a, b]) => m * minute >= a && m * minute < b) && country.size > 0;
                   return (
                     <tr key={m}>
                       <td>{date(m * minute)}</td>

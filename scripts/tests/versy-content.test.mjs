@@ -524,7 +524,7 @@ test("Reel radar counts measured Reels once by Paris publication date and keeps 
   assert.equal(measured, 2);
   assert.deepEqual(
     cards.map((c) => c.total),
-    [10000, 5000, 10000, 1],
+    [10000, undefined, undefined, 1],
   );
   assert.deepEqual(
     cards[0].bars.map((b) => b.count),
@@ -608,4 +608,37 @@ test("Live studio refreshes through D1 without an Instagram connection or publis
   assert.deepEqual(data.accounts, []);
   assert.equal((await f.api("history")).length, 2);
   assert.equal(f.attempts, 0);
+});
+
+test("Download cards weight signed estimates by matched views and keep missing days distinct", () => {
+  const { radar } = require("../../lib/versy-content/radar.ts");
+  const posted = Date.parse("2026-12-14T10:00:00Z");
+  const reels = ["one", "two", "few", "other", "quiet"].map((id, i) => ({
+    id,
+    published: posted + (i === 4 ? 86400000 : 0),
+    views: 50000,
+    language: id === "other" ? "en" : "fr",
+  }));
+  const result = { minutes: 60, views: 1000, ios: 4, android: 2, expectedIos: 1, expectedAndroid: 1 };
+  const scores = new Map([
+    ["one", result],
+    ["two", { ...result, ios: 1, android: 1, views: 3000 }],
+    ["few", { ...result, views: 499 }],
+    ["other", result],
+    ["quiet", { ...result, android: 0, ios: 1 }],
+  ]);
+  const { cards, eligible, matched } = radar(reels, "2026-12-14", "2026-12-16", "Day", "FR", scores);
+  assert.deepEqual(
+    cards[1].bars.map((p) => p.count),
+    [4, 0, undefined],
+  );
+  assert.deepEqual(
+    cards[2].bars.map((p) => p.count),
+    [0.1, 0, undefined],
+  );
+  assert.equal(eligible, 3);
+  assert.equal(matched, 5000);
+  assert.equal(cards[1].total, 3);
+  assert.equal(cards[2].total, 0.06);
+  assert.equal(radar(reels, "2026-12-14", "2026-12-16", "Week", "FR", scores).cards[2].bars[0].count, 0.06);
 });

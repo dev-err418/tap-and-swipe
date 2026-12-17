@@ -250,6 +250,6 @@ test("Reel radar requires the owner and opens on the current week with daily bar
   assert.match(html, /Reel radar/);
   assert.match(html, /data-state="on"[^>]*>This week</);
   assert.match(html, /data-state="on"[^>]*>Day</);
-  assert.match(html, /Total views.*Median views.*Top Reel.*10k\+ Reels/);
-  assert.doesNotMatch(html, /Lifetime views grouped|Latest reading|Estimated conversion uses|Baseline uses|Superwall through|6 h and 24 h show|Only confirmed trials/);
+  assert.match(html, /Total views.*Organic downloads.*Conversion to downloads.*10k\+ Reels/);
+  assert.doesNotMatch(html, /Median views|Top Reel|Lifetime views grouped|Latest reading|Estimated conversion uses|Baseline uses|Superwall through|6 h and 24 h show|Only confirmed trials/);
 });
