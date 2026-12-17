@@ -3,14 +3,6 @@ import ProductPulse from "@/components/analytics/ProductPulse";
 import { getPulseViewer } from "@/lib/analytics-session";
 import { labRuns } from "@/lib/versy-lab";
 
-export const viewport = {
-  colorScheme: "light dark",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f6f6" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
-  ],
-};
-
 export const metadata = {
   title: {absolute:"Versy · Product pulse"}, description:"Versy experiment dashboard",
   robots:{index:false,follow:false}, alternates:{canonical:"https://analytics.versyapp.com/"},

@@ -7,13 +7,14 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "
 import { Kbd } from "@/components/ui/kbd";
 
 const tools = [
-  { label: "Product pulse", href: "#product-pulse" },
-];
+  { id: "product", label: "Product pulse", href: process.env.NODE_ENV === "development" ? "/analytics" : "/", anchor: "#product-pulse" },
+  { id: "content", label: "Content studio", href: "/content", anchor: "#content-studio" },
+] as const;
 
 const subscribe = () => () => {};
 const shortcut = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
 
-export function DashboardTools() {
+export function DashboardTools({ current = "product" }: { current?: typeof tools[number]["id"] }) {
   const keys = useSyncExternalStore(subscribe, shortcut, () => "⌘ K");
   const [open, setOpen] = useState(false);
   const links = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -44,13 +45,14 @@ export function DashboardTools() {
       className="pp-frame gap-0 overflow-hidden bg-card p-0 text-card-foreground"
       onOpenAutoFocus={event => {
         event.preventDefault();
-        links.current[0]?.focus();
+        links.current[tools.findIndex(tool => tool.id === current)]?.focus();
       }}>
       <DialogTitle className="px-5 pt-4 pb-1 text-xs font-medium text-muted-foreground">Tools</DialogTitle>
       <nav aria-label="Dashboard tools" className="max-h-[60dvh] overflow-y-auto p-2">
-        {tools.map(({ label, href }, index) =>
+        {tools.map(({ id, label, href, anchor }, index) =>
           <DialogClose key={href} asChild>
-            <a href={href} ref={link => { links.current[index] = link; }}
+            <a href={current === id ? anchor : href} aria-current={current === id ? "page" : undefined}
+              ref={link => { links.current[index] = link; }}
               onKeyDown={event => {
                 const last = tools.length - 1;
                 const target = { ArrowDown: index === last ? 0 : index + 1,

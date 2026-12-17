@@ -8,13 +8,42 @@ import worker from "../../cloudflare/versy-pulse/worker";
 test("the public gateway isolates the dashboard, assets, session and report endpoints", async () => {
   const request = (path:string,method="GET") => worker.fetch(new Request(auth.pulseOrigin+path,{method}),{PULSE_KEY:"test"});
   const login = await request("/");
-  assert.match(await login.text(),/Continue with Discord/);
+  const html = await login.text();
+  assert.match(html,/Continue with Discord/);
+  assert.match(html,/color-scheme: light dark/);
+  assert.equal(html.match(/<a /g)?.length,1);
+  assert.doesNotMatch(html,/<h1|<p |<script|box-shadow|Product pulse/);
+  assert.match(await (await request("/?platform=ios")).text(),/href="\/api\/auth\/discord\?platform=ios"/);
+  assert.match(await (await request("/content")).text(),/href="\/api\/auth\/discord\?tool=content"/);
+  const retry = await (await request("/login?tool=content&error=denied")).text();
+  assert.match(retry,/doesn’t have access/);
+  assert.match(retry,/discord\?tool=content/);
+  assert.equal((await request("/content/calendar")).status,404);
   assert.match(login.headers.get("cache-control")!,/no-store/);
   assert.equal((await request("/api/analytics/versy-lab")).status,401);
   assert.equal((await request("/api/cron/analytics-refresh")).status,404);
   assert.equal((await request("/api/auth/discord","POST")).status,404);
   assert.equal((await worker.fetch(new Request("https://example.com/"),{PULSE_KEY:"test"})).status,404);
   assert.equal(auth.fromPulse(new Headers({"x-versy-pulse":"wrong"})),false);
+});
+
+test("Content studio forwards only its page and allowlisted login destination", async t => {
+  const destinations: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url:URL) => {
+    destinations.push(url.href);
+    return new Response("ok");
+  });
+  const request = (path:string) => worker.fetch(new Request(auth.pulseOrigin+path,{
+    headers:{cookie:auth.pulseSession+"=test"},
+  }),{PULSE_KEY:"test"});
+  await request("/content?next=/other");
+  await request("/api/auth/discord?tool=content");
+  await request("/api/auth/discord?tool=https://example.com");
+  assert.deepEqual(destinations,[
+    "https://tap-and-swipe.com/content",
+    "https://tap-and-swipe.com/api/versy-pulse/login?tool=content",
+    "https://tap-and-swipe.com/api/versy-pulse/login",
+  ]);
 });
 
 test("Discord verifies browser state, isolates token audiences, and grants only the owner a host-only session", async () => {
@@ -50,4 +79,11 @@ test("Discord verifies browser state, isolates token audiences, and grants only 
   assert.ok(session.httpOnly && session.secure && session.sameSite==="lax");
   assert.equal(await scoped.readPulseToken("session",session.value),"owner");
   assert.equal(await scoped.readPulseToken("state",session.value),null);
+
+  for (const [tool, path] of [["content","/content"],["https://example.com","/"]]) {
+    const start = await call("login","?tool="+tool);
+    const token = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const response = await call("callback","?code=test&state="+token,auth.pulseState+"="+token);
+    assert.equal(response.headers.get("location"),auth.pulseOrigin+path);
+  }
 });

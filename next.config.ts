@@ -119,6 +119,8 @@ const nextConfig: NextConfig = {
       ...(isProd ? [
         { source: "/analytics", missing: [{type:"header" as const, key:"x-versy-pulse"}],
           destination:"https://analytics.versyapp.com/", permanent:false },
+        { source: "/content", missing: [{type:"header" as const, key:"x-versy-pulse"}],
+          destination:"https://analytics.versyapp.com/content", permanent:false },
         { source: "/login", has: [{type:"query" as const, key:"redirect", value:"analytics"}],
           destination:"https://analytics.versyapp.com/", permanent:false },
         { source: "/api/auth/discord", has: [{type:"query" as const, key:"redirect", value:"analytics"}],

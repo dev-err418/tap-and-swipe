@@ -7,6 +7,7 @@ import { ExperimentTable } from "../../components/analytics/ExperimentTable";
 import { ExperimentDetails, ExperimentRegister } from "../../components/analytics/ExperimentRegister";
 import { ReadinessIndicator } from "../../components/analytics/ExperimentStats";
 import { assess } from "../../lib/versy-lab-readiness";
+import { DashboardTools } from "../../components/analytics/DashboardTools";
 import ProductPulse from "../../components/analytics/ProductPulse";
 import { labRuns } from "../../lib/versy-lab";
 import { loadTestModule } from "./helpers/load-test-module";
@@ -31,6 +32,25 @@ test("only the owner can see the Versy register, including via old bookmarks", a
   for (const app of ["", "poky", "versy"]) {
     await assert.rejects(pageFor({canManage: false})({app}), /not-found/);
   }
+});
+
+test("Content studio is a single empty, owner-only page with the shared tools switcher", async () => {
+  function contentPage(viewer: {canManage:boolean} | null) {
+    return loadTestModule<{default():Promise<ReactElement>}>("app/content/page.tsx", {
+      "@/lib/analytics-session": { getPulseViewer: async () => viewer },
+      "@/components/analytics/DashboardTools": { DashboardTools },
+      "next/navigation": {
+        redirect: (url:string) => { throw new Error("redirect:"+url); },
+        notFound: () => { throw new Error("not-found"); },
+      },
+    }).default();
+  }
+  await assert.rejects(contentPage(null), /redirect:https:\/\/analytics\.versyapp\.com\/login\?tool=content/);
+  await assert.rejects(contentPage({canManage:false}), /not-found/);
+  const html = renderToStaticMarkup(await contentPage({canManage:true}));
+  assert.match(html, /Content studio/);
+  assert.match(html, /aria-keyshortcuts="Meta\+K Control\+K"/);
+  assert.doesNotMatch(html, /Product pulse|Calendar|Queue|Library|Accounts|<table|<form/);
 });
 
 test("analytics renders only Product pulse, with one loading ring per active run and iOS first", async () => {

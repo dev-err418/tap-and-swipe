@@ -6,17 +6,52 @@ const privateHeaders = {
   "Strict-Transport-Security":"max-age=31536000",
 };
 
-function signIn(error: string | null, platform: string) {
+// Inline the Simple Icons Discord mark so the signed-out page needs no assets or scripts.
+const discordIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"></path></svg>';
+
+function signIn(error: string | null, platform: string, content: boolean) {
   const hint = error === "denied" ? "This Discord account doesn’t have access."
-    : error ? "Sign-in didn’t finish. Please try again." : "Sign in with the Discord account that has access.";
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Versy · Product pulse</title>
-    <style>*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#131313;color:#f5f5f5;font:14px/1.5 system-ui}
-    main{width:min(380px,92vw);padding:32px;background:#1b1b1b;border:1px solid #363636;border-radius:16px}
-    strong{color:#aaa;font-weight:500}h1{font-size:26px;margin:6px 0;letter-spacing:-.03em}p{color:#bbb;margin:0 0 24px}
-    a{display:block;color:white;text-decoration:none;background:#5059dc;padding:12px;border-radius:9px;text-align:center;font-weight:600}a:hover{background:#626af1}</style>
-    </head><body><main><strong>Versy</strong><h1>Product pulse</h1><p>${hint}</p>
-    <a href="/api/auth/discord${platform ? "?platform="+platform : ""}">Continue with Discord</a></main></body></html>`, {
+    : error ? "Sign-in didn’t finish. Please try again." : "";
+  const query = content ? "?tool=content" : platform ? "?platform="+platform : "";
+  return new Response(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Versy · Sign in</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --background: light-dark(#f6f6f6, #0a0a0a);
+        --foreground: light-dark(#171717, #fafafa);
+        --card: light-dark(#fff, #171717);
+        --muted: light-dark(#f4f4f4, #262626);
+        --border: light-dark(#e5e5e5, #303030);
+        --input: light-dark(#d9d9d9, #454545);
+      }
+      body {
+        margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+        background: var(--background); color: var(--foreground); font: 500 14px/20px system-ui, sans-serif;
+      }
+      main { position: relative; }
+      a {
+        display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 9px;
+        border: 1px solid var(--border); background: var(--card); color: inherit; text-decoration: none;
+      }
+      a:hover, a:focus-visible { background: var(--muted); border-color: var(--input); }
+      a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+      p { position: absolute; left: 50%; transform: translateX(-50%); width: min(320px,90vw); text-align: center;
+        font-size: 13px; font-weight: 400; color: light-dark(#666,#a3a3a3); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="/api/auth/discord${query}">${discordIcon}Continue with Discord</a>
+      ${hint ? `<p role="alert">${hint}</p>` : ""}
+    </main>
+  </body>
+</html>`, {
     headers:{...privateHeaders,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"},
   });
@@ -33,19 +68,23 @@ const gateway = {
     const cookies = (request.headers.get("cookie") ?? "").split(/;\s*/)
       .filter(c => /^__Host-pulse-(state|session)=[\w.-]+$/.test(c));
     const session = cookies.some(c => c.startsWith("__Host-pulse-session="));
-    if (pathname === "/login" || (pathname === "/" && !session)) return signIn(searchParams.get("error"),platform);
+    const dashboard = pathname === "/";
+    const content = pathname === "/content";
+    if (pathname === "/login" || ((dashboard || content) && !session)) {
+      return signIn(searchParams.get("error"), platform, content || (pathname === "/login" && searchParams.get("tool") === "content"));
+    }
     if (pathname === "/analytics") return Response.redirect(site + "/" + (platform ? "?platform="+platform : ""),302);
     const asset = /^\/_next\/static\/[\w./~-]+$/.test(pathname);
-    const dashboard = pathname === "/";
     const report = pathname === "/api/analytics/versy-lab";
     const login = pathname === "/api/auth/discord";
     const callback = pathname === "/api/auth/discord/callback";
-    if (!asset && !dashboard && !report && !login && !callback) return failure(404);
+    if (!asset && !dashboard && !content && !report && !login && !callback) return failure(404);
     if (report && !session) return failure(401);
     const target = new URL(origin);
     target.pathname = dashboard ? "/analytics" : login ? "/api/versy-pulse/login"
       : callback ? "/api/versy-pulse/callback" : pathname;
-    if (platform) target.searchParams.set("platform",platform);
+    if (login && searchParams.get("tool") === "content") target.searchParams.set("tool","content");
+    else if (platform && !content) target.searchParams.set("platform",platform);
     for (const key of callback ? ["code","state","error","iss"] : report ? ["source"] : []) {
       if (searchParams.has(key)) target.searchParams.set(key,searchParams.get(key)!);
     }
