@@ -35,7 +35,7 @@ function metric(index: number, value?: number, small = false) {
   return small || value >= 1000000 ? compact.format(value) : number(value);
 }
 const filters = ["All Reels", "10k+ views", "Trials", "Ready to share"];
-const sorts = ["Most views", "Newest", "Views at 6 h", "Views at 24 h", "Conversion"];
+const sorts = ["Most views", "Newest", "Conversion"];
 
 export function ReelRadar({ today }: { today: string }) {
   const state = useStudio(today, false, "All time");
@@ -46,9 +46,7 @@ export function ReelRadar({ today }: { today: string }) {
   const { rows, cards, measured, eligible, matched } = radar(data.reels, start, end, unit, scope, scores);
   const rank = (r: Reel) => {
     if (order === sorts[1]) return r.published!;
-    if (order === sorts[2]) return scores.get(r.id)?.at6 ?? -1;
-    if (order === sorts[3]) return scores.get(r.id)?.at24 ?? -1;
-    if (order === sorts[4]) return conversion(scores.get(r.id))?.rate ?? -Infinity;
+    if (order === sorts[2]) return conversion(scores.get(r.id))?.rate ?? -Infinity;
     return r.views ?? -1;
   };
   const visible = rows
@@ -138,8 +136,6 @@ export function ReelRadar({ today }: { today: string }) {
             <div className="rr-head" aria-hidden>
               <span>Reel</span>
               <span>Published</span>
-              <span>6 h</span>
-              <span>24 h</span>
               <span>Est. conversion</span>
               <span>Views</span>
             </div>
@@ -193,14 +189,6 @@ function ReelRow({
           {status && <small>{status}</small>}
         </b>
         <span title={date(r.published!)}>{short(parisDate(r.published!))}</span>
-        <span>
-          <span className="rr-label">6 h </span>
-          {number(score?.at6)}
-        </span>
-        <span>
-          <span className="rr-label">24 h </span>
-          {number(score?.at24)}
-        </span>
         <span className="rr-rate">
           <span className="rr-label">Est. </span>
           {rateLabel(score)}
