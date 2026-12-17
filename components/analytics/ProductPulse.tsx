@@ -75,7 +75,7 @@ export default function ProductPulse({runs, today, initialScope}: {
       <div className="pp-grid">
         <Card className="pp-card gap-0 py-0 shadow-none ring-0">
           <button type="button" className="pp-now" aria-pressed={view === "open"} onClick={() => setView("open")}>
-            <span className="pp-line" title="Today · not affected by Period">In progress now</span>
+            <span className="pp-line">In progress now<span className="sr-only">, independent of the selected period</span></span>
             <strong>{active.length}</strong>
             <span className="pp-stack">{counts.map((n, i) => <i key={i} style={{flex: n, background: colors[i]}}/>)}</span>
             {phases.map((label, i) => label === "Ready for dev" && !counts[i] ? null : <span className="pp-line" key={label}>
