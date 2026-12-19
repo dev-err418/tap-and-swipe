@@ -4,7 +4,7 @@ const PARTNERSHIPS_WEBHOOK = process.env.PARTNERSHIPS_DISCORD_WEBHOOK!;
 
 const TURNSTILE_SECRET = process.env.TURNSTILE_SECRET_KEY!;
 
-const VALID_INTEGRATIONS = ["website", "newsletter", "youtube"] as const;
+const VALID_INTEGRATIONS = ["website", "youtube"] as const;
 type Integration = (typeof VALID_INTEGRATIONS)[number];
 
 async function verifyTurnstile(token: string): Promise<boolean> {

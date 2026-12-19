@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { Hero } from "@/components/hero";
 import { EpisodesSection } from "@/components/episodes-section";
 import { getAllEpisodes } from "@/lib/episodes";
-import { BLOCKED_COUNTRIES } from "@/lib/blocked-countries";
 
 export const metadata: Metadata = {
   title: "Real Stories From People Building Mobile Apps",
@@ -106,15 +104,7 @@ function buildJsonLd() {
   return [videoSeries, person, webSite];
 }
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<{ country?: string }>;
-}) {
-  const h = await headers();
-  const sp = await searchParams;
-  const country = sp.country || h.get("cf-ipcountry") || "";
-  const showSubscribe = !BLOCKED_COUNTRIES.has(country);
+export default function Home() {
   const jsonLd = buildJsonLd();
 
   return (
@@ -123,7 +113,7 @@ export default async function Home({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <Hero showSubscribe={showSubscribe} />
+      <Hero />
       <EpisodesSection />
     </>
   );

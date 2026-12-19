@@ -57,7 +57,10 @@ export async function POST(req: Request) {
   if (!url) {
     return NextResponse.json({ error: "Newsletter not configured" }, { status: 500 });
   }
-  const action = body.subscribed ? "subscribe" : "unsubscribe";
+  if (body.subscribed) {
+    return NextResponse.json({ error: "The newsletter has ended." }, { status: 410 });
+  }
+  const action = "unsubscribe";
   try {
     const res = await fetchWithTimeout(
       `${url}/contacts/public/${encodeURIComponent(body.id)}/${action}`,

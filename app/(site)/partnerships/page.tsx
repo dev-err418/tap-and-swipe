@@ -7,11 +7,11 @@ const BASE_URL = "https://tap-and-swipe.com";
 export const metadata: Metadata = {
   title: "Partner with Arthur Spalanzani",
   description:
-    "Partner with Arthur Spalanzani to get your brand in front of 20K+ mobile app builders across YouTube, the website, and the newsletter.",
+    "Partner with Arthur Spalanzani to get your brand in front of 20K+ mobile app builders on YouTube and the website.",
   openGraph: {
     title: "Partner with Arthur Spalanzani",
     description:
-      "Partner with Arthur Spalanzani to get your brand in front of 20K+ mobile app builders across YouTube, the website, and the newsletter.",
+      "Partner with Arthur Spalanzani to get your brand in front of 20K+ mobile app builders on YouTube and the website.",
     url: `${BASE_URL}/partnerships`,
     type: "website",
     locale: "en_US",
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     creator: "@arthursbuilds",
     title: "Partner with Arthur Spalanzani",
     description:
-      "Partner with Arthur Spalanzani to get your brand in front of 20K+ mobile app builders across YouTube, the website, and the newsletter.",
+      "Partner with Arthur Spalanzani to get your brand in front of 20K+ mobile app builders on YouTube and the website.",
     images: ["/opengraph-image.png"],
   },
   alternates: {

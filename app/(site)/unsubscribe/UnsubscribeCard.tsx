@@ -32,7 +32,7 @@ export function UnsubscribeCard({ contactId }: { contactId: string | null }) {
     };
   }, [contactId]);
 
-  async function setSubscription(subscribed: boolean) {
+  async function unsubscribe() {
     if (!contact) return;
     setStatus("submitting");
     setErrorMsg(null);
@@ -40,7 +40,7 @@ export function UnsubscribeCard({ contactId }: { contactId: string | null }) {
       const res = await fetch("/api/newsletter/preference", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: contact.id, subscribed }),
+        body: JSON.stringify({ id: contact.id, subscribed: false }),
       });
       if (!res.ok) throw new Error("Something went wrong. Please try again.");
       const data = (await res.json()) as Contact;
@@ -82,42 +82,25 @@ export function UnsubscribeCard({ contactId }: { contactId: string | null }) {
 
   return (
     <CardShell>
-      <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight sm:text-4xl">
-        Manage your subscription
-      </h1>
-
-      <div className="mb-8 text-center text-base font-medium text-black/70">
-        We're sorry to see you go. Are you sure you want to unsubscribe{" "}
-        {contact.email} from receiving emails?
-      </div>
-
+      <p className="mb-6 text-center text-base font-medium text-black/70">
+        The Tap &amp; Swipe newsletter has ended. You won’t receive any more issues.
+      </p>
       {contact.subscribed ? (
         <button
           type="button"
-          onClick={() => setSubscription(false)}
+          onClick={unsubscribe}
           disabled={status === "submitting"}
           className="w-full cursor-pointer rounded-full bg-black px-6 py-3 text-sm font-bold text-white transition-all hover:bg-black/85 disabled:opacity-50"
         >
           {status === "submitting" ? "Unsubscribing…" : "Unsubscribe from Tap & Swipe"}
         </button>
       ) : (
-        <button
-          type="button"
-          onClick={() => setSubscription(true)}
-          disabled={status === "submitting"}
-          className="w-full cursor-pointer rounded-full border border-black/15 bg-white px-6 py-3 text-sm font-bold text-black transition-all hover:bg-black/5 disabled:opacity-50"
-        >
-          {status === "submitting" ? "Resubscribing…" : "Resubscribe"}
-        </button>
+        <p className="text-center text-sm text-black/60">You’re unsubscribed.</p>
       )}
 
       {errorMsg && status === "error" && (
         <p className="mt-4 text-center text-xs text-red-600">{errorMsg}</p>
       )}
-
-      <p className="mt-6 text-center text-xs text-black/50">
-        Changed your mind? You can flip this anytime.
-      </p>
     </CardShell>
   );
 }

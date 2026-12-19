@@ -1,7 +1,6 @@
 import { Linkedin } from "lucide-react";
 import { SiYoutube, SiX } from "@icons-pack/react-simple-icons";
 import PageTracker from "./PageTracker";
-import { SubscribeForm } from "./SubscribeForm";
 import { HeroMobileMarquee } from "./hero-mobile-icons";
 
 const SOCIAL_BADGES = [
@@ -51,7 +50,7 @@ const HERO_ICON_POSITIONS: HeroIcon[] = [
   { right: "5%", top: "85%", size: 40, rotate: 22, icon: "/app-icons/14.webp" },
 ];
 
-export function Hero({ showSubscribe = true }: { showSubscribe?: boolean }) {
+export function Hero() {
   return (
     <section
       className="relative flex min-h-[600px] flex-1 flex-col items-center justify-center px-6 text-center"
@@ -99,18 +98,6 @@ export function Hero({ showSubscribe = true }: { showSubscribe?: boolean }) {
             </a>
           ))}
         </div>
-
-        <div className="fade-in-up" style={{ animationDelay: "0.2s" }}>
-          <p className="mt-6 mx-auto max-w-xl text-base text-black/60 sm:text-lg">
-            One founder breakdown a week, plus everything I&apos;m learning building.
-          </p>
-        </div>
-
-        {showSubscribe && (
-          <div className="fade-in-up" style={{ animationDelay: "0.35s" }}>
-            <SubscribeForm />
-          </div>
-        )}
       </div>
     </section>
   );

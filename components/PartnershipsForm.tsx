@@ -26,7 +26,6 @@ function Spinner() {
 
 const INTEGRATION_OPTIONS = [
   { value: "website", label: "Website" },
-  { value: "newsletter", label: "Newsletter" },
   { value: "youtube", label: "YouTube" },
 ] as const;
 
